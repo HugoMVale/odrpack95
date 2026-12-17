@@ -6,5 +6,7 @@ option('build_tests', type: 'boolean', value: false,
        description: 'Build tests')
 option('build_shared', type: 'boolean', value: false,
        description: 'Build shared library')
+option('valgrind_tests', type: 'boolean', value: false,
+       description: 'Run tests and examples under Valgrind (requires valgrind)')
 option('build_benchmark', type: 'boolean', value: false,
        description: 'Build BLAS run-time benchmark')

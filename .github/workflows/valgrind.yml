@@ -1,0 +1,24 @@
+name: Valgrind
+
+on: [push, pull_request, workflow_dispatch]
+
+jobs:
+  valgrind:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran valgrind meson ninja-build
+
+      # The reference BLAS is used to avoid noise from the threads of an external BLAS
+      - name: Build
+        run: |
+          meson setup build_valgrind --buildtype=debug -Dblas_option=refblas -Dbuild_tests=true -Dbuild_examples=true -Dvalgrind_tests=true
+          meson compile -C build_valgrind
+
+      - name: Test with Valgrind
+        run: meson test -C build_valgrind --print-errorlogs

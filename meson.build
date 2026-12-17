@@ -162,6 +162,16 @@ odrpack_dep = declare_dependency(
   link_with: [odrpack_lib]
 )
 
+# Valgrind: wrap the tests and examples. Leaks are only checked where no allocatable variable
+# of a Fortran main program is involved, because gfortran does not free them at exit.
+valgrind = find_program('valgrind', required: get_option('valgrind_tests'))
+use_valgrind = get_option('valgrind_tests') and valgrind.found()
+valgrind_args = [
+  '--error-exitcode=1', '--quiet', '--leak-check=full',
+  '--show-leak-kinds=definite,indirect', '--errors-for-leak-kinds=definite,indirect',
+]
+valgrind_args_noleak = ['--error-exitcode=1', '--quiet', '--leak-check=no']
+
 # Examples
 if get_option('build_examples')
   subdir('example')

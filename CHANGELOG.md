@@ -14,8 +14,13 @@ with their license (`external/LICENSE`), which is installed with the library. Re
 * **Shared library**: Only the public symbols are exported, so that the bundled BLAS routines cannot replace those of another BLAS in
 a host process.
 
+### Added
+
+* **Valgrind**: The tests and examples can be run under Valgrind with `-Dvalgrind_tests=true` (Meson), which is also done in CI.
+
 ### Fixed
 
+* **C API**: `open_file` leaked a small block of memory in each call.
 * **Bounds**: Fits with parameters limited by `lower` or `upper` could report convergence far from the constrained minimum, or
 stop with `info = 60000`. The bounds are now taken into account while computing each step. Results are unchanged if no bound
 interferes. ([#6](https://github.com/HugoMVale/odrpack95/issues/6))
