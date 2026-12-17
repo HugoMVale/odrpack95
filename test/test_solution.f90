@@ -1,7 +1,7 @@
 module test_solution_m
 
    use iso_c_binding, only: c_ptr
-   use odrpack_kinds, only: dp
+   use iso_fortran_env, only: dp => real64
    implicit none
 
    integer, parameter :: maxn = 50, maxm = 3, maxq = 2, maxnp = 10
@@ -1961,7 +1961,7 @@ contains
       n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, ideval, f, fjacb, fjacd, istop, data)
    !! Compute model function and jacobian for odrpack exerciser.
 
-      use odrpack_kinds, only: zero, one
+      real(dp), parameter :: zero = 0.0_dp, one = 1.0_dp
 
       integer, intent(in) :: n, m, q, np, ldifx, ideval, ifixb(np), ifixx(ldifx, m)
       real(dp), intent(in) :: beta(np), xplusd(n, m)
@@ -2360,9 +2360,11 @@ end module test_solution_m
 program test_solution
 !! Solution tests for [[odrpack]].
 
-   use odrpack_kinds, only: dp, one
+   use iso_fortran_env, only: dp => real64
    use test_solution_m, only: test_odr
    implicit none
+
+   real(dp), parameter :: one = 1.0_dp
 
    ! Local scalars
    real(dp) :: tstfac

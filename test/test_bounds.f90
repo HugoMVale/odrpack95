@@ -1,7 +1,7 @@
 module test_bounds_m
 
    use iso_c_binding, only: c_null_ptr, c_ptr
-   use odrpack_kinds, only: dp
+   use iso_fortran_env, only: dp => real64
    implicit none
 
    ! Model to be evaluated: 1 - polynomial, 2 - circle (implicit)
@@ -116,7 +116,7 @@ end module test_bounds_m
 program test_bounds
    !! Check that the constrained solution is found when parameters hit their bounds.
 
-   use odrpack_kinds, only: dp
+   use iso_fortran_env, only: dp => real64
    use odrpack, only: odr, odrpack_model
    use test_bounds_m, only: check, fcn, is_optimal, setno
    implicit none

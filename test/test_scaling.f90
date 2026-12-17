@@ -1,7 +1,7 @@
 module test_scaling_m
 
    use iso_c_binding, only: c_ptr
-   use odrpack_kinds, only: dp
+   use iso_fortran_env, only: dp => real64
    implicit none
 
 contains
@@ -30,7 +30,7 @@ program test_scaling
    !! with `n` identical rows. The values differ between columns. Build with array bounds
    !! checking to also detect indexing errors that do not affect the results.
 
-   use odrpack_kinds, only: dp
+   use iso_fortran_env, only: dp => real64
    use odrpack, only: odr, odrpack_model
    use test_scaling_m, only: fcn
    implicit none

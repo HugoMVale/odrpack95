@@ -2,8 +2,10 @@ module example1_model
 !! Model for example1.
 
    use iso_c_binding, only: c_ptr
-   use odrpack_kinds, only: dp, one, zero
+   use iso_fortran_env, only: dp => real64
    implicit none
+
+   real(dp), parameter :: zero = 0.0_dp, one = 1.0_dp
 
 contains
 
@@ -58,7 +60,7 @@ end module example1_model
 program example1
 !! Explicit ODR job, with user-supplied analytic derivatives and nondefault `ifixx`.
 
-   use odrpack_kinds, only: dp
+   use iso_fortran_env, only: dp => real64
    use odrpack, only: odr, odrpack_model
    use example1_model, only: fcn
    implicit none

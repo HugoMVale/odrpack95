@@ -1,7 +1,7 @@
 module test_abnormal_stop_m
 
    use iso_c_binding, only: c_ptr
-   use odrpack_kinds, only: dp
+   use iso_fortran_env, only: dp => real64
    implicit none
 
    ! Number of calls made to the model, and call at which the model asks to stop
@@ -82,7 +82,7 @@ program test_abnormal_stop
    !! Check that the results are consistent when the computations are stopped prematurely. The
    !! model asks to stop at each of its calls in turn, so that all stages are covered.
 
-   use odrpack_kinds, only: dp
+   use iso_fortran_env, only: dp => real64
    use odrpack, only: odr, odrpack_model, workspace_dimensions
    use odrpack_core, only: loc_rwork
    use test_abnormal_stop_m, only: fcn, fcn_implicit, ncalls, stop_at, reject_from, &

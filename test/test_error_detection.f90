@@ -1,8 +1,10 @@
 module test_error_detection_m
 
    use iso_c_binding, only: c_ptr
-   use odrpack_kinds, only: dp, one, zero
+   use iso_fortran_env, only: dp => real64
    implicit none
+
+   real(dp), parameter :: zero = 0.0_dp, one = 1.0_dp
 
    real(dp), allocatable :: lower(:), upper(:)
 
@@ -74,7 +76,7 @@ end module test_error_detection_m
 program test_error_detection
    !! Error detection tests for [[odrpack]].
 
-   use odrpack_kinds, only: dp
+   use iso_fortran_env, only: dp => real64
    use odrpack, only: odr, odrpack_model
    use test_error_detection_m, only: fcn, lower, upper
    implicit none
