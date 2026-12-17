@@ -155,6 +155,8 @@ program test_abnormal_stop
 
    call test_implicit()
 
+   deallocate (rwork, iwork)
+
 contains
 
    subroutine test_implicit()
