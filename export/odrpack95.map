@@ -1,0 +1,20 @@
+# Version script for the shared library (ELF linkers): export only the public symbols.
+# The C API is made of the functions declared in `odrpack.h`; the Fortran API is made of
+# module procedures, whose symbols start with `__odrpack` (gfortran) or `_QModrpack` (flang).
+# Everything else, notably the vendored BLAS routines and the LINPACK module, stays local to
+# the library.
+{
+  global:
+    open_file;
+    close_file;
+    odr_short_c;
+    odr_long_c;
+    loc_iwork_c;
+    loc_rwork_c;
+    workspace_dimensions_c;
+    stop_message_c;
+    __odrpack*;
+    _QModrpack*;
+  local:
+    *;
+};
