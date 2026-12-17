@@ -107,8 +107,8 @@ else()
 endif()
 
 # ODRPACK source files
+set(LINPACK_SRC src/linpack.f)
 set(ODRPACK_SRC
-    src/linpack.f
     src/blas_interfaces.f90
     src/odrpack.f90
     src/odrpack_kinds.f90
@@ -118,11 +118,19 @@ set(ODRPACK_SRC
 )
 
 # Windows exports every symbol of a DLL, unless told otherwise. The vendored BLAS routines
-# are built as a separate static library, whose symbols the linker keeps private.
+# are built as a separate static library, whose symbols the linker keeps private. The same is
+# done for LINPACK, because PE linkers have no equivalent of a version script.
+set(SEPARATE_LIBS FALSE)
 set(BLAS_SEPARATE FALSE)
-if(BUILD_SHARED AND WIN32 AND BLAS_SOURCE)
-    set(BLAS_SEPARATE TRUE)
+if(BUILD_SHARED AND WIN32)
+    set(SEPARATE_LIBS TRUE)
+    if(BLAS_SOURCE)
+        set(BLAS_SEPARATE TRUE)
+    endif()
 else()
+    list(PREPEND ODRPACK_SRC ${LINPACK_SRC})
+endif()
+if(NOT BLAS_SEPARATE)
     list(APPEND ODRPACK_SRC ${BLAS_SOURCE})
 endif()
 
@@ -144,11 +152,18 @@ endif()
 
 target_link_libraries(odrpack95 PRIVATE ${BLAS_LIBRARIES})
 
+if(SEPARATE_LIBS)
+    add_library(odrpack95_linpack STATIC ${LINPACK_SRC})
+    set_target_properties(odrpack95_linpack PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(odrpack95_linpack PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
+    target_link_libraries(odrpack95 PRIVATE odrpack95_linpack)
+    target_link_options(odrpack95 PRIVATE -Wl,--exclude-libs,ALL)
+endif()
+
 if(BLAS_SEPARATE)
     add_library(odrpack95_refblas STATIC ${BLAS_SOURCE})
     set_target_properties(odrpack95_refblas PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_link_libraries(odrpack95 PRIVATE odrpack95_refblas)
-    target_link_options(odrpack95 PRIVATE -Wl,--exclude-libs,ALL)
 endif()
 
 # Export only the public symbols of a shared library, so that the vendored BLAS routines do
