@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(odrpack95 VERSION 3.3.0 LANGUAGES C Fortran)
+project(odrpack95 VERSION 3.4.0 LANGUAGES C Fortran)
 
 # Enable testing
 enable_testing()
@@ -150,7 +150,12 @@ if(BUILD_SHARED)
         target_link_options(odrpack95 PRIVATE -Wl,-exported_symbols_list,${EXPORT_DIR}/odrpack95.exports)
         set_target_properties(odrpack95 PROPERTIES LINK_DEPENDS ${EXPORT_DIR}/odrpack95.exports)
     elseif(WIN32)
-        target_sources(odrpack95 PRIVATE ${EXPORT_DIR}/odrpack95.def)
+        # The names of the module procedures depend on the compiler
+        if(CMAKE_Fortran_COMPILER_ID STREQUAL "LLVMFlang")
+            target_sources(odrpack95 PRIVATE ${EXPORT_DIR}/odrpack95-flang.def)
+        else()
+            target_sources(odrpack95 PRIVATE ${EXPORT_DIR}/odrpack95.def)
+        endif()
     endif()
 endif()
 

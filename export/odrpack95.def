@@ -1,4 +1,5 @@
-; Exported symbols of the shared library on Windows (MinGW); see `odrpack95.map`.
+; Exported symbols of the shared library on Windows (MinGW); see `odrpack95.map`. The list for
+; LLVM Flang, which mangles the names differently, is in `odrpack95-flang.def`.
 ; A module definition file switches off the linker's default of exporting every symbol, so
 ; the vendored BLAS routines and the LINPACK module stay private. The Fortran names are the
 ; ones mangled by gfortran (`__<module>_MOD_<name>`) for every module of the library, i.e. the

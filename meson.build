@@ -1,7 +1,7 @@
 project(
   'odrpack95',
   ['fortran', 'c'],
-  version: '3.3.0',
+  version: '3.4.0',
   meson_version: '>=1.1',
   license: 'MIT',
   default_options: [
@@ -130,13 +130,16 @@ if get_option('build_shared')
     export_files = files('export/odrpack95.exports')
   endif
 
+  # The names of the module procedures depend on the compiler
+  def_file = fc.get_id() == 'llvm-flang' ? 'export/odrpack95-flang.def' : 'export/odrpack95.def'
+
   odrpack_lib = shared_library(
     meson.project_name(),
     sources: all_sources,
     dependencies: alls_deps,
     link_args: export_args,
     # Only used on Windows; ignored by the other linkers
-    vs_module_defs: 'export/odrpack95.def',
+    vs_module_defs: def_file,
     link_depends: export_files,
     install: true
   )

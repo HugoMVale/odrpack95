@@ -1,12 +1,19 @@
 tests = [
-  'error_detection',
-  'solution',
   'rank_selection',
   'checked_jacobian',
   'bounds',
-  'abnormal_stop',
-  'scaling',
 ]
+
+# These tests pass the unit number of an open file to the library. With Flang on Windows, the
+# runtime is linked statically into both the program and the DLL, so units cannot be shared.
+if not (get_option('build_shared') and os == 'windows' and fc.get_id() == 'llvm-flang')
+  tests += [
+    'error_detection',
+    'solution',
+    'abnormal_stop',
+    'scaling',
+  ]
+endif
 
 foreach t : tests
   exe = executable(
@@ -15,7 +22,7 @@ foreach t : tests
     link_with: odrpack_lib,
   )
   if use_valgrind
-    test(t, valgrind, args: valgrind_args + [exe], suite: 'unit')
+    test(t, valgrind, args: valgrind_args + [exe], suite: 'unit', timeout: 120)
   else
     test(t, exe, suite: 'unit')
   endif
