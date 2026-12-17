@@ -8,7 +8,7 @@ set(tests
 get_filename_component(PROJECT_SOURCE_DIR_ABS "${CMAKE_SOURCE_DIR}" ABSOLUTE)
 
 foreach(t IN LISTS tests)
-    set(testname "test-${t}")
+    set(testname "test-c-${t}")
     set(sourcefile "test_${t}.c")
 
     add_executable(${testname} ${sourcefile})

@@ -117,22 +117,8 @@ set(ODRPACK_SRC
     src/odrpack_capi.f90
 )
 
-# Windows exports every symbol of a DLL, unless told otherwise. The vendored BLAS routines
-# are built as a separate static library, whose symbols the linker keeps private. The same is
-# done for LINPACK, because PE linkers have no equivalent of a version script.
-set(SEPARATE_LIBS FALSE)
-set(BLAS_SEPARATE FALSE)
-if(BUILD_SHARED AND WIN32)
-    set(SEPARATE_LIBS TRUE)
-    if(BLAS_SOURCE)
-        set(BLAS_SEPARATE TRUE)
-    endif()
-else()
-    list(PREPEND ODRPACK_SRC ${LINPACK_SRC})
-endif()
-if(NOT BLAS_SEPARATE)
-    list(APPEND ODRPACK_SRC ${BLAS_SOURCE})
-endif()
+list(PREPEND ODRPACK_SRC ${LINPACK_SRC})
+list(APPEND ODRPACK_SRC ${BLAS_SOURCE})
 
 # Create static or shared library
 if(BUILD_SHARED)
@@ -152,22 +138,9 @@ endif()
 
 target_link_libraries(odrpack95 PRIVATE ${BLAS_LIBRARIES})
 
-if(SEPARATE_LIBS)
-    add_library(odrpack95_linpack STATIC ${LINPACK_SRC})
-    set_target_properties(odrpack95_linpack PROPERTIES POSITION_INDEPENDENT_CODE ON)
-    target_include_directories(odrpack95_linpack PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
-    target_link_libraries(odrpack95 PRIVATE odrpack95_linpack)
-    target_link_options(odrpack95 PRIVATE -Wl,--exclude-libs,ALL)
-endif()
-
-if(BLAS_SEPARATE)
-    add_library(odrpack95_refblas STATIC ${BLAS_SOURCE})
-    set_target_properties(odrpack95_refblas PROPERTIES POSITION_INDEPENDENT_CODE ON)
-    target_link_libraries(odrpack95 PRIVATE odrpack95_refblas)
-endif()
-
 # Export only the public symbols of a shared library, so that the vendored BLAS routines do
-# not leak into the symbol namespace of a host process. Windows is handled above.
+# not leak into the symbol namespace of a host process. On Windows, a module definition file
+# does the same.
 if(BUILD_SHARED)
     set(EXPORT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/export)
     if(CMAKE_SYSTEM_NAME MATCHES "Linux|FreeBSD|NetBSD|OpenBSD|DragonFly")
@@ -176,6 +149,8 @@ if(BUILD_SHARED)
     elseif(APPLE)
         target_link_options(odrpack95 PRIVATE -Wl,-exported_symbols_list,${EXPORT_DIR}/odrpack95.exports)
         set_target_properties(odrpack95 PROPERTIES LINK_DEPENDS ${EXPORT_DIR}/odrpack95.exports)
+    elseif(WIN32)
+        target_sources(odrpack95 PRIVATE ${EXPORT_DIR}/odrpack95.def)
     endif()
 endif()
 
