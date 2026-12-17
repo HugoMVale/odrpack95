@@ -2167,8 +2167,12 @@ contains
       call unpack_vec(np, betac, beta, ifixb)
       xplusd = x + delta
 
-      ! Set JPVT to indicate dropped, fixed and estimated parameters
 200   continue
+      ! FN may refer to a rejected step - return the predicted values of the best point, which are
+      ! also the starting point for a restart (including the next call for an implicit model)
+      fn = fs
+
+      ! Set JPVT to indicate dropped, fixed and estimated parameters
       do i = 0, np - 1
          rwork(wrk3i + i) = iwork(jpvt + i)
          iwork(jpvt + i) = -2

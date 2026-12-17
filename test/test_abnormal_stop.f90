@@ -135,6 +135,9 @@ program test_abnormal_stop
          eps = rwork(n*m + 1:n*m + n)
          call check(all(abs(beta(1)*exp(beta(2)*(x(:, 1) + delta(:, 1))) - y(:, 1) - eps) &
                         <= tol), 'beta, delta and eps')
+         ! The predicted values, needed for a restart, are stored after X+DELTA
+         call check(all(abs(rwork(2*n*m + n + 1:2*n*m + 2*n) - y(:, 1) - eps) <= tol), &
+                    'predicted values')
 
          ss = sum(we(:, 1, 1)*eps**2)
          if (isodr) ss = ss + sum(wd(:, 1, 1)*delta(:, 1)**2)
@@ -161,9 +164,7 @@ contains
       ! Forward, central and user-supplied derivatives (with and without checking)
       integer, parameter :: jobs(4) = [01, 11, 21, 31]
       real(dp), parameter :: start(np) = [0.5_dp, -0.5_dp, 1.5_dp]
-      ! The iterations for a new penalty value may start from the model values of a rejected
-      ! step, so that EPS is less accurate than for explicit models.
-      real(dp), parameter :: tol = 1.0e-6_dp
+      real(dp), parameter :: tol = 1.0e-10_dp
       type(odrpack_model) :: model
       real(dp) :: x(n, m), y(n, q), delta(n, m), eps(n), beta(np), lower(np), t
       real(dp), allocatable :: rwork(:)
@@ -209,6 +210,10 @@ contains
                   all(abs((x(:, 1) + delta(:, 1) - beta(1))**2 &
                           + (x(:, 2) + delta(:, 2) - beta(2))**2 - beta(3)**2 - eps) <= tol), &
                   'beta, delta and eps', jobs(j), info)
+               ! The predicted values are stored after X+DELTA
+               call check_implicit( &
+                  all(abs(rwork(2*n*m + n + 1:2*n*m + 2*n) - eps) <= tol), &
+                  'predicted values', jobs(j), info)
             end if
             close (lunrpt)
          end do
