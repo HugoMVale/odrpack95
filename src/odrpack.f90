@@ -763,12 +763,14 @@ contains
                model, n, m, np, q, beta, y, x, &
                penalty, 1, 1, wd, ldwd, ld2wd, ifixb, ifixx, ldifx, &
                jobi, ndigit, taufac, sstol, cnvtol, maxiti, &
-               iprnti, lunerr, lunrpt, &
+               iprnti, ipr3, lunerr, lunrpt, &
                stpb, stpd, ldstpd, sclb, scld, ldscld, &
                rwork, lrwork, tempret, iwork, liwork, &
                maxit1, tstimp, info, lower, upper)
 
-            if (done) then
+            ! Stop if an error occurred or the user has stopped the computations. In the case of
+            ! numerical errors (INFO=6XXXX), the next penalty parameter value may still succeed.
+            if (done .or. (info >= 10000 .and. info/10000 /= 6)) then
                return
             else
                done = maxit1 <= 0 .or. (abs(penalty(1, 1, 1)) >= pcheck .and. tstimp <= cnvtol)
@@ -800,7 +802,7 @@ contains
             model, n, m, np, q, beta, y, x, &
             we, ldwe, ld2we, wd, ldwd, ld2wd, ifixb, ifixx, ldifx, &
             job, ndigit, taufac, sstol, partol, maxit, &
-            iprint, lunerr, lunrpt, &
+            iprint, 0, lunerr, lunrpt, &
             stpb, stpd, ldstpd, sclb, scld, ldscld, &
             rwork, lrwork, tempret, iwork, liwork, &
             maxit1, tstimp, info, lower, upper)
@@ -813,7 +815,7 @@ contains
       model, n, m, np, q, beta, y, x, &
       we, ldwe, ld2we, wd, ldwd, ld2wd, ifixb, ifixx, ldifx, &
       job, ndigit, taufac, sstol, partol, maxit, &
-      iprint, lunerr, lunrpt, &
+      iprint, iprstop, lunerr, lunrpt, &
       stpb, stpd, ldstpd, sclb, scld, ldscld, &
       rwork, lrwork, tempret, iwork, liwork, &
       maxit1, tstimp, info, lower, upper)
@@ -886,6 +888,9 @@ contains
          !! Maximum number of iterations allowed.
       integer, intent(in) :: iprint
          !! Print control variable.
+      integer, intent(in) :: iprstop
+         !! Print control variable for the final summary when the computations are stopped in
+         !! function evaluation, used if the final summary is not requested by `iprint`.
       integer, intent(in) :: lunerr
          !! Logical unit number used for error messages.
       integer, intent(in) :: lunrpt
@@ -1388,7 +1393,7 @@ contains
                     stpb, stpd, ldstpd, &
                     rwork(xplusdi), rwork(wrki), lwrk, &
                     rwork, lrwork, tempret, iwork, liwork, info, &
-                    iwork(boundi))
+                    iwork(boundi), iprstop)
 
       maxit1 = iwork(maxiti) - iwork(niteri)
 
@@ -1412,7 +1417,8 @@ contains
       lower, upper, &
       t, f, fn, fs, fjacb, msgb, fjacd, msgd, &
       ssf, ss, tt, ldtt, stpb, stpd, ldstpd, &
-      xplusd, wrk, lwrk, rwork, lrwork, tempret, iwork, liwork, info, bound)
+      xplusd, wrk, lwrk, rwork, lrwork, tempret, iwork, liwork, info, bound, &
+      iprstop)
    !! Iteratively compute least squares solution.
 
       use odrpack_kinds, only: zero, one
@@ -1540,6 +1546,9 @@ contains
          !! Variable designating why the computations were stopped.
       integer, intent(out) :: bound(np)
          !! Values designating whether the unfixed `beta`s are held at a bound.
+      integer, intent(in) :: iprstop
+         !! Print control variable for the final summary when the computations are stopped in
+         !! function evaluation, used if the final summary is not requested by `iprint`.
 
       ! Local scalars
       real(dp), parameter :: p0001 = 0.00010_dp, &
@@ -2233,6 +2242,8 @@ contains
       end if
 
       ! Print final summary
+      ! For implicit models, a stop ends the computations before the last call
+      if (info/10000 == 5) ipr3 = max(ipr3, iprstop)
       if (ipr3 /= 0 .and. lunrpt /= 0) then
          iflag = 3
 

@@ -38,6 +38,38 @@ contains
 
    end subroutine fcn
 
+   subroutine fcn_implicit( &
+      n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, ideval, f, fjacb, fjacd, istop, data)
+   !! Circle with centre (beta(1), beta(2)) and radius beta(3).
+
+      integer, intent(in) :: n, m, q, np, ldifx, ideval, ifixb(np), ifixx(ldifx, m)
+      real(dp), intent(in) :: beta(np), xplusd(n, m)
+      real(dp), intent(out) :: f(n, q), fjacb(n, np, q), fjacd(n, m, q)
+      integer, intent(out) :: istop
+      type(c_ptr), intent(in), value :: data
+
+      istop = 0
+      ncalls = ncalls + 1
+      if (ncalls == stop_at) then
+         istop = -1
+         return
+      end if
+
+      if (mod(ideval, 10) /= 0) then
+         f(:, 1) = (xplusd(:, 1) - beta(1))**2 + (xplusd(:, 2) - beta(2))**2 - beta(3)**2
+      end if
+      if (mod(ideval/10, 10) /= 0) then
+         fjacb(:, 1, 1) = -2*(xplusd(:, 1) - beta(1))
+         fjacb(:, 2, 1) = -2*(xplusd(:, 2) - beta(2))
+         fjacb(:, 3, 1) = -2*beta(3)
+      end if
+      if (mod(ideval/100, 10) /= 0) then
+         fjacd(:, 1, 1) = 2*(xplusd(:, 1) - beta(1))
+         fjacd(:, 2, 1) = 2*(xplusd(:, 2) - beta(2))
+      end if
+
+   end subroutine fcn_implicit
+
 end module test_abnormal_stop_m
 
 program test_abnormal_stop
@@ -47,7 +79,7 @@ program test_abnormal_stop
    use odrpack_kinds, only: dp
    use odrpack, only: odr, odrpack_model, workspace_dimensions
    use odrpack_core, only: loc_rwork
-   use test_abnormal_stop_m, only: fcn, ncalls, stop_at
+   use test_abnormal_stop_m, only: fcn, fcn_implicit, ncalls, stop_at
    implicit none
 
    integer, parameter :: n = 12, m = 1, q = 1, np = 2
@@ -111,7 +143,116 @@ program test_abnormal_stop
       call check(nstops > 0 .and. ss_best < 0.1_dp*ss_start, 'coverage')
    end do
 
+   call test_implicit()
+
 contains
+
+   subroutine test_implicit()
+   !! Check that a stop also ends the sequence of penalty values used for implicit models.
+
+      integer, parameter :: n = 30, m = 2, q = 1, np = 3
+      ! Forward, central and user-supplied derivatives (with and without checking)
+      integer, parameter :: jobs(4) = [01, 11, 21, 31]
+      real(dp), parameter :: start(np) = [0.5_dp, -0.5_dp, 1.5_dp]
+      ! The iterations for a new penalty value may start from the model values of a rejected
+      ! step, so that EPS is less accurate than for explicit models.
+      real(dp), parameter :: tol = 1.0e-6_dp
+      type(odrpack_model) :: model
+      real(dp) :: x(n, m), y(n, q), delta(n, m), eps(n), beta(np), lower(np), t
+      real(dp), allocatable :: rwork(:)
+      integer, allocatable :: iwork(:)
+      integer :: i, j, info, lrwork, liwork, lunrpt, nstops
+
+      model%fcn => fcn_implicit
+      do i = 1, n
+         t = 8*atan(1.0_dp)*i/n
+         x(i, 1) = 1.0_dp + 2*cos(t) + 0.05_dp*sin(7.0_dp*i)
+         x(i, 2) = -1.0_dp + 2*sin(t) + 0.05_dp*cos(11.0_dp*i)
+      end do
+      y = 0.0_dp
+
+      call workspace_dimensions(n, m, q, np, .true., lrwork, liwork)
+      allocate (rwork(lrwork), iwork(liwork))
+
+      do j = 1, size(jobs)
+         nstops = 0
+         stop_at = 0
+         do
+            stop_at = stop_at + 1
+            ncalls = 0
+            beta = start
+            delta = 0.0_dp
+            open (newunit=lunrpt, status='scratch', action='readwrite')
+            call odr(model, n, m, q, np, beta, y, x, delta=delta, &
+                     job=jobs(j), iprint=0001, lunrpt=lunrpt, lunerr=0, info=info, &
+                     rwork=rwork, iwork=iwork)
+            if (ncalls < stop_at) exit
+            call check_implicit(ncalls == stop_at, 'calls after the stop', jobs(j), info)
+
+            if (nstops == 0 .and. info /= 51000) then
+               ! Stopped before the iterations start
+               call check_implicit(any(info == [52000, 53000, 54000]), 'info', jobs(j), info)
+            else
+               nstops = nstops + 1
+               call check_implicit(info == 51000, 'info', jobs(j), info)
+               call check_implicit(count_summaries(lunrpt) == 1, 'final summary', jobs(j), info)
+               ! EPS is stored after DELTA
+               eps = rwork(n*m + 1:n*m + n)
+               call check_implicit( &
+                  all(abs((x(:, 1) + delta(:, 1) - beta(1))**2 &
+                          + (x(:, 2) + delta(:, 2) - beta(2))**2 - beta(3)**2 - eps) <= tol), &
+                  'beta, delta and eps', jobs(j), info)
+            end if
+            close (lunrpt)
+         end do
+
+         call check_implicit(info == 2, 'convergence', jobs(j), info)
+         call check_implicit(count_summaries(lunrpt) == 1, 'final summary', jobs(j), info)
+         call check_implicit(nstops > 0, 'coverage', jobs(j), info)
+         close (lunrpt)
+      end do
+
+      ! Errors in the input must be reported without calling the model
+      stop_at = 0
+      ncalls = 0
+      beta = start
+      lower = start + 0.1_dp
+      call odr(model, n, m, q, np, beta, y, x, job=01, iprint=0, info=info, lower=lower)
+      call check_implicit(info == 90100 .and. ncalls == 0, 'input error', 01, info)
+
+   end subroutine test_implicit
+
+   subroutine check_implicit(passed, label, job, info)
+   !! Report a failed check for an implicit model and stop.
+
+      logical, intent(in) :: passed
+      character(len=*), intent(in) :: label
+      integer, intent(in) :: job, info
+
+      if (.not. passed) then
+         write (*, *) 'failed: ', label, ', job: ', job, ', stop at: ', stop_at, &
+            ', calls: ', ncalls, ', info: ', info
+         error stop 'Abnormal stop regression failed (implicit)'
+      end if
+
+   end subroutine check_implicit
+
+   integer function count_summaries(lun)
+   !! Number of final summaries in a report.
+
+      integer, intent(in) :: lun
+      character(len=132) :: line
+      integer :: ios
+
+      count_summaries = 0
+      rewind (lun)
+      do
+         read (lun, '(a)', iostat=ios) line
+         if (ios /= 0) exit
+         if (index(line, 'Final summary') > 0) count_summaries = count_summaries + 1
+      end do
+
+   end function count_summaries
 
    subroutine check(passed, label)
    !! Report a failed check and stop.
