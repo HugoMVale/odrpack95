@@ -1416,7 +1416,7 @@ contains
 
       use odrpack_kinds, only: zero, one
       use odrpack_core, only: access_workspace, eval_jac, pack_vec, scale_mat, set_flags, &
-                              trust_region, unpack_vec, vcv_beta
+                              trust_region_bounded, unpack_vec, vcv_beta
       use odrpack_reports, only: print_reports
       use blas_interfaces, only: ddot
 
@@ -1538,7 +1538,7 @@ contains
       integer, intent(inout) :: info
          !! Variable designating why the computations were stopped.
       integer, intent(out) :: bound(np)
-         !! Values of the bounds for `beta`.
+         !! Values designating whether the unfixed `beta`s are held at a bound.
 
       ! Local scalars
       real(dp), parameter :: p0001 = 0.00010_dp, &
@@ -1546,7 +1546,7 @@ contains
                              p25 = 0.25_dp, &
                              p5 = 0.5_dp, &
                              p75 = 0.75_dp
-      real(dp) :: actred, actrs, alpha, dirder, eta, olmavg, partol, pnorm, prered, &
+      real(dp) :: actred, actrs, alpha, cross, dirder, eta, olmavg, partol, pnorm, prered, &
                   prers, ratio, rcond, rnorm, rnormn, rnorms, rss, rvar, sstol, tau, &
                   taufac, temp, temp1, temp2, tsnorm
 
@@ -1556,7 +1556,7 @@ contains
                  nlms, nnzw, npp, npr, npu, omega, qraux, sd, u, vcv, wrk1i, wrk2i, wrk3i, &
                  wrk4i, wrk5i, wrk6i
       logical :: access, anajac, cdjac, chkjac, cnvpar, cnvss, didvcv, dovcv, implicit, initd, &
-                 intdbl, isodr, lstep, redoj, restart
+                 intdbl, isodr, lstep, redoj, restart, shifted
 
       ! Local arrays
       real(dp) :: loweru(np), upperu(np), wss(3)
@@ -1578,6 +1578,7 @@ contains
       !            (TRUE) or not (FALSE).
       !  CNVSS:    The variable designating whether sum-of-squares convergence was attained
       !            (TRUE) or not (FALSE).
+      !  CROSS:    The inner product of the weighted errors and their predicted change.
       !  DIDVCV:   The variable designating whether the covariance matrix was computed
       !            (TRUE) or not (FALSE).
       !  DIRDER:   The directional derivative.
@@ -1654,6 +1655,8 @@ contains
       !  RSS:      The residual sum of squares.
       !  RVAR:     The residual variance.
       !  SD:       The starting location in array work of array SD.
+      !  SHIFTED:  The variable designating whether the step moves parameters onto a bound (TRUE)
+      !            or not (FALSE).
       !  SSTOL:    The sum-of-squares convergence stopping tolerance.
       !  TAU:      The trust region diameter.
       !  TAUFAC:   The factor used to compute the initial trust region diameter.
@@ -1792,15 +1795,16 @@ contains
          goto 200
       else
          looped = looped + 1
-         call trust_region(n, m, np, q, npp, &
-                           f, fjacb, fjacd, &
-                           wd, ldwd, ld2wd, ss, tt, ldtt, delta, &
-                           alpha, tau, eta, isodr, &
-                           rwork(wrk6i), rwork(omega), &
-                           rwork(u), rwork(qraux), iwork(jpvt), &
-                           s, t, nlms, rcond, irank, &
-                           rwork(wrk1i), rwork(wrk2i), rwork(wrk3i), rwork(wrk4i), &
-                           rwork(wrk5i), wrk, lwrk, istopc)
+         call trust_region_bounded(n, m, np, q, npp, &
+                                   f, fjacb, fjacd, &
+                                   wd, ldwd, ld2wd, ss, tt, ldtt, delta, &
+                                   betac, loweru, upperu, &
+                                   alpha, tau, eta, isodr, &
+                                   rwork(wrk6i), rwork(omega), &
+                                   rwork(u), rwork(qraux), iwork(jpvt), &
+                                   s, t, nlms, rcond, irank, bound, shifted, &
+                                   rwork(wrk1i), rwork(wrk2i), rwork(wrk3i), rwork(wrk4i), &
+                                   rwork(wrk5i), wrk, lwrk, istopc)
       end if
       if (istopc /= 0) then
          info = istopc
@@ -1813,22 +1817,12 @@ contains
       betan = betac + s
       if (isodr) deltan = delta + t
 
-      ! Project the step wrt the bounds
+      ! Make sure that rounding errors do not move parameters off their bounds
       do i = 1, npu
-         if (loweru(i) == upperu(i)) then
-            betan(i) = upperu(i)
-            s(i) = upperu(i) - betac(i)
-            bound(i) = 3
-         elseif (betan(i) <= loweru(i)) then
+         if (bound(i) == 2) then
             betan(i) = loweru(i)
-            s(i) = loweru(i) - betac(i)
-            bound(i) = 2
-         elseif (betan(i) >= upperu(i)) then
+         elseif (bound(i) /= 0) then
             betan(i) = upperu(i)
-            s(i) = upperu(i) - betac(i)
-            bound(i) = 1
-         else
-            bound(i) = 0
          end if
       end do
 
@@ -1853,8 +1847,11 @@ contains
          end do
       end do
 
+      if (shifted) cross = dot_product(wrk(1:n*q), reshape(f, [n*q]))
+
       if (isodr) then
          call scale_mat(n, m, wd, ldwd, ld2wd, t, wrk(n*q + 1:n*q + 1 + n*m - 1))
+         if (shifted) cross = cross + ddot(n*m, delta, 1, wrk(n*q + 1), 1)
          temp1 = ddot(n*q, wrk, 1, wrk, 1) + ddot(n*m, t, 1, wrk(n*q + 1), 1)
          temp1 = sqrt(temp1)/rnorm
       else
@@ -1864,6 +1861,12 @@ contains
       prered = temp1**2 + temp2**2/p5
 
       dirder = -(temp1**2 + temp2**2)
+
+      ! The expressions above do not hold if the step moves parameters onto a bound
+      if (shifted) then
+         dirder = min(cross/rnorm**2, zero)
+         prered = max(-(2*dirder + temp1**2), zero)
+      end if
 
       ! Evaluate predicted values at new point
       call unpack_vec(np, betan, beta, ifixb)
