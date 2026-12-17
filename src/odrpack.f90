@@ -777,10 +777,13 @@ contains
             end if
 
             if (done) then
-               if (tstimp <= cnvtol) then
-                  info = (info/10)*10 + 2
-               else
-                  info = (info/10)*10 + 4
+               ! Error codes must not be altered
+               if (info < 10000) then
+                  if (tstimp <= cnvtol) then
+                     info = (info/10)*10 + 2
+                  else
+                     info = (info/10)*10 + 4
+                  end if
                end if
                jobi = 10000 + 1000 + job3*100 + job2*10 + job1
                maxiti = 0
@@ -2225,7 +2228,8 @@ contains
          rcond, irank, actrs, pnorm, prers, rnorms, istop)
 
       ! Encode existance of questionable results into info
-      if (info <= 9 .or. info >= 60000) then
+      ! (INFO > 60000 was already encoded in a previous call for an implicit model)
+      if (info <= 9 .or. info == 60000) then
          if (msgb(1) == 1 .or. msgd(1) == 1) then
             info = info + 1000
          end if

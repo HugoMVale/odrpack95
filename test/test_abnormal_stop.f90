@@ -6,6 +6,10 @@ module test_abnormal_stop_m
 
    ! Number of calls made to the model, and call at which the model asks to stop
    integer :: ncalls, stop_at
+   ! For the implicit model, range of calls in which function values are rejected, and whether
+   ! the derivatives are made rank deficient
+   integer :: reject_from = huge(1), reject_to = huge(1)
+   logical :: deficient = .false.
 
 contains
 
@@ -57,11 +61,13 @@ contains
 
       if (mod(ideval, 10) /= 0) then
          f(:, 1) = (xplusd(:, 1) - beta(1))**2 + (xplusd(:, 2) - beta(2))**2 - beta(3)**2
+         if (ncalls >= reject_from .and. ncalls <= reject_to) istop = 1
       end if
       if (mod(ideval/10, 10) /= 0) then
          fjacb(:, 1, 1) = -2*(xplusd(:, 1) - beta(1))
          fjacb(:, 2, 1) = -2*(xplusd(:, 2) - beta(2))
          fjacb(:, 3, 1) = -2*beta(3)
+         if (deficient) fjacb(:, 3, 1) = 0.0_dp
       end if
       if (mod(ideval/100, 10) /= 0) then
          fjacd(:, 1, 1) = 2*(xplusd(:, 1) - beta(1))
@@ -79,7 +85,8 @@ program test_abnormal_stop
    use odrpack_kinds, only: dp
    use odrpack, only: odr, odrpack_model, workspace_dimensions
    use odrpack_core, only: loc_rwork
-   use test_abnormal_stop_m, only: fcn, fcn_implicit, ncalls, stop_at
+   use test_abnormal_stop_m, only: fcn, fcn_implicit, ncalls, stop_at, reject_from, &
+                                    reject_to, deficient
    implicit none
 
    integer, parameter :: n = 12, m = 1, q = 1, np = 2
@@ -219,6 +226,29 @@ contains
       lower = start + 0.1_dp
       call odr(model, n, m, q, np, beta, y, x, job=01, iprint=0, info=info, lower=lower)
       call check_implicit(info == 90100 .and. ncalls == 0, 'input error', 01, info)
+
+      ! Numerical errors, caused by rejecting all steps. The error code must be kept, without
+      ! adding the details twice.
+      stop_at = 0
+      do i = 1, 2
+         deficient = i == 2
+         reject_from = 20
+         reject_to = huge(1)
+         ncalls = 0
+         beta = start
+         call odr(model, n, m, q, np, beta, y, x, job=31, iprint=0, info=info)
+         call check_implicit(info == merge(60110, 60100, deficient), 'numerical error', 31, info)
+      end do
+      deficient = .false.
+
+      ! The computations may recover from a numerical error with the next penalty value
+      reject_to = reject_from + 110
+      ncalls = 0
+      beta = start
+      call odr(model, n, m, q, np, beta, y, x, job=31, iprint=0, info=info)
+      call check_implicit(info == 2 .and. ncalls > reject_to, 'recovery', 31, info)
+      reject_from = huge(1)
+      reject_to = huge(1)
 
    end subroutine test_implicit
 
