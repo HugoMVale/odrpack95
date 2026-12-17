@@ -4,6 +4,7 @@ tests = [
   'rank_selection',
   'checked_jacobian',
   'bounds',
+  'abnormal_stop',
 ]
 
 foreach t : tests

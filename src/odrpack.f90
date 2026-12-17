@@ -1759,6 +1759,11 @@ contains
          goto 150
       end if
 
+      ! Initialize the pivoting in case the computations are stopped before the first step
+      do i = 1, np
+         iwork(jpvt + i - 1) = i
+      end do
+
       ! MAIN LOOP
 100   continue
 
@@ -1781,9 +1786,9 @@ contains
                     lower, upper)
       if (istop /= 0) then
          info = 51000
-         goto 200
+         goto 190
       elseif (info == 50300) then
-         goto 200
+         goto 190
       end if
 
       ! SUB-LOOP for internal doubling or computing new step when old failed
@@ -1792,7 +1797,7 @@ contains
       ! Compute steps S and T
       if (looped > 100) then
          info = 60000
-         goto 200
+         goto 190
       else
          looped = looped + 1
          call trust_region_bounded(n, m, np, q, npp, &
@@ -1808,7 +1813,7 @@ contains
       end if
       if (istopc /= 0) then
          info = istopc
-         goto 200
+         goto 190
       end if
       olmavg = olmavg + nlms
 
@@ -1881,7 +1886,7 @@ contains
       if (istop < 0) then
          ! Set INFO to indicate user has stopped the computations in FCN
          info = 51000
-         goto 200
+         goto 190
       elseif (istop > 0) then
          ! Set norm to indicate step should be rejected
          rnormn = rnorm/(p1*p75)
@@ -2100,9 +2105,9 @@ contains
 
             if (istop /= 0) then
                info = 51000
-               goto 200
+               goto 190
             elseif (info == 50300) then
-               goto 200
+               goto 190
             end if
          end if
 
@@ -2131,6 +2136,23 @@ contains
          end if
 
       end if
+
+      goto 200
+
+      ! Computations were stopped - return the best point found so far. BETA, XPLUSD and F may
+      ! refer to a trial point, and F may be weighted.
+190   continue
+      if (intdbl) then
+         betac(1:npp) = betas(1:npp)
+         delta = deltas
+      end if
+      if (implicit) then
+         f = fs
+      else
+         f = fs - y
+      end if
+      call unpack_vec(np, betac, beta, ifixb)
+      xplusd = x + delta
 
       ! Set JPVT to indicate dropped, fixed and estimated parameters
 200   continue
