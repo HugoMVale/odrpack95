@@ -3,6 +3,7 @@ set(tests
     solution
     rank_selection
     checked_jacobian
+    bounds
 )
 
 get_filename_component(PROJECT_SOURCE_DIR_ABS "${CMAKE_SOURCE_DIR}" ABSOLUTE)

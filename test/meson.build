@@ -3,6 +3,7 @@ tests = [
   'solution',
   'rank_selection',
   'checked_jacobian',
+  'bounds',
 ]
 
 foreach t : tests
