@@ -7,6 +7,13 @@ Notable changes in each release, most recent first. For older releases, see the
 
 Some results will differ from those of 3.3.0, in particular for fits with active bounds and for implicit models.
 
+### Changed
+
+* **Reference BLAS**: The bundled BLAS routines are now taken from the Reference BLAS (Netlib) and moved to `external/blas`, together
+with their license (`external/LICENSE`), which is installed with the library. Results may differ in the last digits.
+* **Shared library**: Only the public symbols are exported, so that the bundled BLAS routines cannot replace those of another BLAS in
+a host process.
+
 ### Fixed
 
 * **Bounds**: Fits with parameters limited by `lower` or `upper` could report convergence far from the constrained minimum, or
