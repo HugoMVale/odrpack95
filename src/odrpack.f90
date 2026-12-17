@@ -139,7 +139,8 @@ contains
       integer, intent(inout), optional, target :: iwork(:)
          !! Integer work space.
       integer, intent(out), optional :: info
-         !! Variable designating why the computations were stopped.
+         !! Variable designating why the computations were stopped. If they were stopped during
+         !! the iterations, the results returned are those of the best point found so far.
       real(dp), intent(in), optional, target :: lower(:)
          !! Lower bound on `beta`. `Shape: (np)`.
       real(dp), intent(in), optional, target :: upper(:)

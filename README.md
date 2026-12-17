@@ -42,6 +42,17 @@ use and maintain. The main changes include:
 |  ODRPACK 2.0  | 1992 |  FORTRAN 77  |
 |  ODRPACK 1.0  | 1989 |  FORTRAN 77  |
 
+### Differences in results
+
+The results can differ from those of ODRPACK95 in the following cases:
+
+* **Parameters limited by `lower` or `upper`**. ODRPACK95 computes each step as if there were no bounds, and then projects it
+into the feasible region. As a result, it can report convergence far from the constrained minimum. `odrpack` takes
+the bounds into account while computing the step, using an active-set method. The standard deviations and the covariance matrix
+are not affected by the bounds: a parameter at a bound is still treated as free.
+* **Computations stopped during the iterations** (e.g., by the user). The values returned are those of the best point found
+so far, instead of those of the last point tried.
+
 ## Build instructions
 
 ### Dependencies
