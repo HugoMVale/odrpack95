@@ -1,0 +1,20 @@
+set(tests
+    stop_message
+)
+
+get_filename_component(PROJECT_SOURCE_DIR_ABS "${CMAKE_SOURCE_DIR}" ABSOLUTE)
+
+foreach(t IN LISTS tests)
+    set(testname "test-${t}")
+    set(sourcefile "test_${t}.c")
+
+    add_executable(${testname} ${sourcefile})
+    target_link_libraries(${testname} PRIVATE odrpack95)
+    set_target_properties(${testname} PROPERTIES LINKER_LANGUAGE Fortran)
+
+    add_test(NAME ${t} COMMAND ${testname})
+
+    set_tests_properties(${t} PROPERTIES
+        WORKING_DIRECTORY "${PROJECT_SOURCE_DIR_ABS}"
+    )
+endforeach()
