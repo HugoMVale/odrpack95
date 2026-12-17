@@ -5787,7 +5787,7 @@ contains
       real(dp), intent(inout) :: beta(np)
          !! Function parameters.
       real(dp), intent(in) :: lower(np)
-         !! !! Lower bound on `beta`.
+         !! Lower bound on `beta`.
       real(dp), intent(in) :: upper(np)
          !! Upper bound on `beta`.
       real(dp), intent(in) :: ssf(np)
