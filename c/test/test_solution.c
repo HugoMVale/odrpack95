@@ -11,13 +11,13 @@ the pass-through of user data.
 #include "check.h"
 
 // Linear model, f = beta[0] + beta[1]*x, which counts its calls through `data`
-static void fcn_linear(const int *n, const int *m, const int *q, const int *np,
-                       const int *ldifx, const double beta[], const double xplusd[],
-                       const int ifixb[], const int ifixx[], const int *ideval,
-                       double f[], double fjacb[], double fjacd[], int *istop, void *data) {
+static void fcn_linear(const int* n, const int* m, const int* q, const int* np,
+                       const int* ldifx, const double beta[], const double xplusd[],
+                       const int ifixb[], const int ifixx[], const int* ideval,
+                       double f[], double fjacb[], double fjacd[], int* istop, void* data) {
     *istop = 0;
     if (data != NULL) {
-        (*(int *)data)++;
+        (*(int*)data)++;
     }
     if (*ideval % 10 > 0) {
         for (int i = 0; i < *n; i++) {
@@ -27,10 +27,10 @@ static void fcn_linear(const int *n, const int *m, const int *q, const int *np,
 }
 
 // Exponential model, f = beta[0]*exp(beta[1]*x), with analytic derivatives
-static void fcn_exp(const int *n, const int *m, const int *q, const int *np,
-                    const int *ldifx, const double beta[], const double xplusd[],
-                    const int ifixb[], const int ifixx[], const int *ideval,
-                    double f[], double fjacb[], double fjacd[], int *istop, void *data) {
+static void fcn_exp(const int* n, const int* m, const int* q, const int* np,
+                    const int* ldifx, const double beta[], const double xplusd[],
+                    const int ifixb[], const int ifixx[], const int* ideval,
+                    double f[], double fjacb[], double fjacd[], int* istop, void* data) {
     *istop = 0;
     if (*ideval % 10 > 0) {
         for (int i = 0; i < *n; i++) {
@@ -77,8 +77,8 @@ static void test_long_linear(bool isodr) {
     int lrwork, liwork;
 
     workspace_dimensions_c(&n, &m, &q, &np, &isodr, &lrwork, &liwork);
-    double *rwork = malloc(lrwork * sizeof(double));
-    int *iwork = malloc(liwork * sizeof(int));
+    double* rwork = malloc(lrwork * sizeof(double));
+    int* iwork = malloc(liwork * sizeof(int));
     CHECK(rwork != NULL && iwork != NULL);
     if (rwork == NULL || iwork == NULL) {
         free(rwork);
@@ -126,11 +126,12 @@ static void test_bounds(void) {
     double upper[2] = {10.0, 0.9};
     int job = 1020;
     int maxit = 45;
+    int zero = 0;
     int info = -1;
 
     odr_long_c(fcn_exp, NULL,
                &n, &m, &q, &np, &ldwe, &ld2we, &ldwd, &ld2wd, &ldifx, &ldstpd, &ldscld,
-               NULL, NULL,
+               &zero, &zero,
                beta, y, x,
                NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
                delta, lower, upper,
@@ -157,11 +158,12 @@ static void test_invalid_input(void) {
     int n = 0, m = 1, q = 1, np = 2;
     int ldwe = 1, ld2we = 1, ldwd = 1, ld2wd = 1, ldifx = 1, ldstpd = 1, ldscld = 1;
     double x[1] = {0.0}, y[1] = {0.0}, beta[2] = {1.0, 1.0};
+    int zero = 0;
     int info = 0;
 
     odr_long_c(fcn_linear, NULL,
                &n, &m, &q, &np, &ldwe, &ld2we, &ldwd, &ld2wd, &ldifx, &ldstpd, &ldscld,
-               NULL, NULL,
+               &zero, &zero,
                beta, y, x,
                NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
                NULL, NULL, NULL,
@@ -169,7 +171,7 @@ static void test_invalid_input(void) {
                NULL, NULL, NULL, NULL, NULL, NULL,
                NULL, NULL, NULL, &info);
 
-    CHECK(info >= 10000 && info < 20000);   // fatal error: invalid dimensions
+    CHECK(info >= 10000 && info < 20000);  // fatal error: invalid dimensions
 }
 
 int main(void) {

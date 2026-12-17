@@ -9,10 +9,10 @@ File helpers `open_file` and `close_file`, and the report written through them.
 #include "../include/odrpack/odrpack.h"
 #include "check.h"
 
-static void fcn(const int *n, const int *m, const int *q, const int *np,
-                const int *ldifx, const double beta[], const double xplusd[],
-                const int ifixb[], const int ifixx[], const int *ideval,
-                double f[], double fjacb[], double fjacd[], int *istop, void *data) {
+static void fcn(const int* n, const int* m, const int* q, const int* np,
+                const int* ldifx, const double beta[], const double xplusd[],
+                const int ifixb[], const int ifixx[], const int* ideval,
+                double f[], double fjacb[], double fjacd[], int* istop, void* data) {
     *istop = 0;
     if (*ideval % 10 > 0) {
         for (int i = 0; i < *n; i++) {
@@ -22,13 +22,13 @@ static void fcn(const int *n, const int *m, const int *q, const int *np,
 }
 
 int main(void) {
-    const char *filename = "test_files_report.txt";
+    const char* filename = "test_files_report.txt";
     int lun = 0, ierr = -1;
 
     // A new unit number is assigned when `lun <= 0`
     open_file(filename, &lun, &ierr);
     CHECK(ierr == 0);
-    CHECK(lun != 0);   // compilers may use negative unit numbers
+    CHECK(lun != 0);  // compilers may use negative unit numbers
 
     // Write a computation report to the file
     int n = 5, m = 1, q = 1, np = 2;
@@ -37,10 +37,11 @@ int main(void) {
     double y[5] = {1.1, 2.9, 5.2, 6.8, 9.1};
     double beta[2] = {0.0, 1.0};
     int iprint = 2002, info = -1;
+    int zero = 0;
 
     odr_long_c(fcn, NULL,
                &n, &m, &q, &np, &ldwe, &ld2we, &ldwd, &ld2wd, &ldifx, &ldstpd, &ldscld,
-               NULL, NULL,
+               &zero, &zero,
                beta, y, x,
                NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
                NULL, NULL, NULL,
@@ -52,7 +53,7 @@ int main(void) {
     close_file(&lun, &ierr);
     CHECK(ierr == 0);
 
-    FILE *f = fopen(filename, "r");
+    FILE* f = fopen(filename, "r");
     CHECK(f != NULL);
     if (f != NULL) {
         char line[512];
