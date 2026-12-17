@@ -27,10 +27,22 @@ endif
 blas_option = get_option('blas_option')
 blas_dep = disabler()
 blas_source = files()
+ref_blas_sources = files(
+  'external/blas/dasum.f',
+  'external/blas/daxpy.f',
+  'external/blas/dcopy.f',
+  'external/blas/ddot.f',
+  'external/blas/dnrm2.f90',
+  'external/blas/drot.f',
+  'external/blas/drotg.f90',
+  'external/blas/dscal.f',
+  'external/blas/dswap.f',
+  'external/blas/idamax.f',
+)
 
 if blas_option == 'refblas'
   message('`Reference BLAS` selected.')
-  blas_source = files('extern/blas.f')
+  blas_source = ref_blas_sources
 
 elif blas_option == 'openblas'
   message('`OpenBLAS` selected.')
@@ -67,7 +79,7 @@ elif blas_option == 'auto'
 
   if not blas_dep.found()
     warning('No BLAS library detected. Falling back to reference BLAS.')
-    blas_source = files('extern/blas.f')
+    blas_source = ref_blas_sources
   endif
 
 else
@@ -87,6 +99,26 @@ odrpack_source = files(
 
 all_sources = odrpack_source + blas_source
 
+# The license of the vendored BLAS routines must accompany them
+if blas_source.length() > 0
+  install_data(
+    'external/LICENSE',
+    install_dir: get_option('datadir') / 'licenses' / 'odrpack95',
+    rename: 'LICENSE-BLAS',
+  )
+endif
+install_data('LICENSE', install_dir: get_option('datadir') / 'licenses' / 'odrpack95')
+
+# Windows exports every symbol of a DLL, unless told otherwise. The vendored BLAS routines
+# are built as a separate static library, whose symbols the linker keeps private.
+export_args = []
+export_files = []
+ref_blas_link = []
+if get_option('build_shared') and os == 'windows' and blas_source.length() > 0
+  ref_blas_link = static_library('odrpack95_refblas', blas_source)
+  all_sources = odrpack_source
+  export_args = ['-Wl,--exclude-libs,ALL']
+endif
 
 # Library
 alls_deps = []
@@ -95,10 +127,25 @@ if blas_dep.found()
 endif
 
 if get_option('build_shared')
+  # Export only the public symbols, so that the vendored BLAS routines do not leak into the
+  # symbol namespace of a host process, where they could replace the routines of another
+  # BLAS. Windows is handled above.
+  export_dir = meson.project_source_root() / 'export'
+  if os in ['linux', 'freebsd', 'netbsd', 'openbsd', 'dragonfly']
+    export_args = ['-Wl,--version-script=' + export_dir / 'odrpack95.map']
+    export_files = files('export/odrpack95.map')
+  elif os == 'darwin'
+    export_args = ['-Wl,-exported_symbols_list,' + export_dir / 'odrpack95.exports']
+    export_files = files('export/odrpack95.exports')
+  endif
+
   odrpack_lib = shared_library(
     meson.project_name(),
     sources: all_sources,
     dependencies: alls_deps,
+    link_args: export_args,
+    link_with: ref_blas_link,
+    link_depends: export_files,
     install: true
   )
 else
@@ -125,6 +172,20 @@ endif
 if get_option('build_tests')
   subdir('test')
   subdir('c/test')
+
+  # The shared library must not export anything but ODRPACK95's own symbols
+  python = find_program('python3', 'python', required: false)
+  nm = find_program('nm', required: false)
+  objdump = find_program('objdump', 'x86_64-w64-mingw32-objdump', required: false)
+  export_tool = os == 'windows' ? objdump : nm
+  if get_option('build_shared') and python.found() and export_tool.found() and os in ['linux', 'darwin', 'windows']
+    test(
+      'exports',
+      python,
+      args: [files('export/check_exports.py'), odrpack_lib, export_tool.full_path()],
+      suite: 'unit',
+    )
+  endif
 endif
 
 # Benchmark
