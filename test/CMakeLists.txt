@@ -5,6 +5,7 @@ set(tests
     checked_jacobian
     bounds
     abnormal_stop
+    scaling
 )
 
 get_filename_component(PROJECT_SOURCE_DIR_ABS "${CMAKE_SOURCE_DIR}" ABSOLUTE)

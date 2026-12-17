@@ -2504,7 +2504,7 @@ contains
          else
             if (ldscld == 1) then
                iwork(ldtti) = 1
-               rwork(tti:tti + (m - 1)) = scld(1:m, 1)
+               rwork(tti:tti + (m - 1)) = scld(1, 1:m)
             else
                iwork(ldtti) = n
                do j = 1, m

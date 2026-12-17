@@ -5,6 +5,7 @@ tests = [
   'checked_jacobian',
   'bounds',
   'abnormal_stop',
+  'scaling',
 ]
 
 foreach t : tests
