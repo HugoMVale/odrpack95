@@ -3,7 +3,7 @@
 Notable changes in each release, most recent first. For older releases, see the
 [release page](https://github.com/HugoMVale/odrpack95/releases).
 
-## Unreleased
+## 3.4.0 (2026-12-17)
 
 Some results will differ from those of 3.3.0, in particular for fits with active bounds and for implicit models.
 
@@ -12,7 +12,9 @@ Some results will differ from those of 3.3.0, in particular for fits with active
 * **Reference BLAS**: The bundled BLAS routines are now taken from the Reference BLAS (Netlib) and moved to `external/blas`, together
 with their license (`external/LICENSE`), which is installed with the library. Results may differ in the last digits.
 * **Shared library**: Only the public symbols are exported, so that the bundled BLAS routines cannot replace those of another BLAS in
-a host process.
+a host process. On Windows, this works with both GFortran (MinGW) and LLVM Flang. With Flang, a Fortran program cannot pass the unit
+number of a file it has opened to the DLL, because each has its own copy of the runtime; link statically in that case. The C API is
+not affected, if files are opened with `open_file`.
 
 ### Added
 
