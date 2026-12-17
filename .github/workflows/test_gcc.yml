@@ -4,7 +4,6 @@ on: [push, pull_request, workflow_dispatch]
 
 jobs:
 
-  # Quick test in Ubuntu
   test_quick:
     runs-on: ubuntu-latest
     steps:
@@ -17,21 +16,9 @@ jobs:
           platform: ubuntu-latest
           extra-packages: "openblas pkg-config"
       
-      - name: Test debug with coverage
-        run: |
-          gcov --version
-          pip install gcovr==8.6 coverage
-          fpm test --profile debug --flag "-Wno-compare-reals -Wno-unused-dummy-argument --coverage -fprofile-abs-path"
-          gcovr --filter src --cobertura-pretty --output coverage.xml
-    
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v5
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: ./coverage.xml
-          verbose: false
-        
-  # Matrix test 
+      - name: Test debug
+        run: fpm test --profile debug --flag "-Wno-compare-reals -Wno-unused-dummy-argument"
+
   test_matrix:
     name: ${{ matrix.os }}-${{ matrix.compiler }}-${{ matrix.compiler-version }}
     runs-on: ${{ matrix.os }}
@@ -78,5 +65,33 @@ jobs:
       - name: Run Examples (Release)
         run: |
           ./build_release/example/example5
-         # ./build_release/c/example/example5
-      
+
+  coverage:
+    runs-on: ubuntu-latest
+    needs: test_quick
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran meson ninja-build
+          pip install gcovr==8.6
+
+      - name: Test with coverage
+        run: |
+          meson setup build_coverage --buildtype=debug -Dblas_option=refblas -Db_coverage=true \
+            -Dfortran_args=-fprofile-abs-path -Dc_args=-fprofile-abs-path \
+            -Dbuild_tests=true -Dbuild_examples=true
+          meson compile -C build_coverage
+          meson test -C build_coverage --print-errorlogs
+          gcovr --filter src --cobertura-pretty --output coverage.xml
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./coverage.xml
+          verbose: false

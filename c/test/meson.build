@@ -1,5 +1,8 @@
 tests = [
   'stop_message',
+  'solution',
+  'workspace',
+  'files',
 ]
 
 foreach t : tests
@@ -11,8 +14,8 @@ foreach t : tests
     link_language: 'fortran',
   )
   if use_valgrind
-    test(t, valgrind, args: valgrind_args + [exe], suite: 'unit')
+    test('c_' + t, valgrind, args: valgrind_args + [exe], suite: 'unit')
   else
-    test(t, exe, suite: 'unit')
+    test('c_' + t, exe, suite: 'unit')
   endif
 endforeach
