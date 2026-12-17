@@ -109,22 +109,9 @@ if blas_source.length() > 0
 endif
 install_data('LICENSE', install_dir: get_option('datadir') / 'licenses' / 'odrpack95')
 
-# Windows exports every symbol of a DLL, unless told otherwise. The vendored BLAS routines
-# are built as a separate static library, whose symbols the linker keeps private. The same is
-# done for LINPACK, because PE linkers have no equivalent of a version script.
+# Library
 export_args = []
 export_files = []
-ref_blas_link = []
-if get_option('build_shared') and os == 'windows'
-  ref_blas_link += static_library('odrpack95_linpack', linpack_source)
-  export_args = ['-Wl,--exclude-libs,ALL']
-  if blas_source.length() > 0
-    ref_blas_link += static_library('odrpack95_refblas', blas_source)
-  endif
-  all_sources = odrpack_source
-endif
-
-# Library
 alls_deps = []
 if blas_dep.found()
   alls_deps += blas_dep
@@ -133,7 +120,7 @@ endif
 if get_option('build_shared')
   # Export only the public symbols, so that the vendored BLAS routines do not leak into the
   # symbol namespace of a host process, where they could replace the routines of another
-  # BLAS. Windows is handled above.
+  # BLAS. On Windows, a module definition file does the same.
   export_dir = meson.project_source_root() / 'export'
   if os in ['linux', 'freebsd', 'netbsd', 'openbsd', 'dragonfly']
     export_args = ['-Wl,--version-script=' + export_dir / 'odrpack95.map']
@@ -148,7 +135,8 @@ if get_option('build_shared')
     sources: all_sources,
     dependencies: alls_deps,
     link_args: export_args,
-    link_with: ref_blas_link,
+    # Only used on Windows; ignored by the other linkers
+    vs_module_defs: 'export/odrpack95.def',
     link_depends: export_files,
     install: true
   )
