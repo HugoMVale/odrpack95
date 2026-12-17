@@ -4,7 +4,8 @@
 ; ones mangled by gfortran (`__<module>_MOD_<name>`) for every module of the library, i.e. the
 ; same set as the `__odrpack*` pattern of the other platforms. If a module procedure is added
 ; or removed, update this list; the `exports` test checks the result.
-LIBRARY odrpack95
+; There is no LIBRARY statement on purpose: it would override the name of the DLL recorded in the
+; import library, which must match the file name (`libodrpack95.dll` with MinGW).
 EXPORTS
     __odrpack_MOD_odr
     __odrpack_capi_MOD___copy___iso_c_binding_C_funptr
