@@ -121,8 +121,8 @@ ODRPACK_EXTERN void odr_short_c(
  * @param ldifx   `==>` Leading dimension of array `ifixx`, `ldifx ∈ {1, n}`.
  * @param ldstpd  `==>` Leading dimension of array `stpd`, `ldstpd ∈ {1, n}`.
  * @param ldscld  `==>` Leading dimension of array `scld`, `ldscld ∈ {1, n}`.
- * @param lrwork  `==>` Length of array `rwork`.
- * @param liwork  `==>` Length of array `iwork`.
+ * @param lrwork  `==>` Length of array `rwork`. Must not be NULL, even if `rwork` is NULL (the value pointed to is then ignored).
+ * @param liwork  `==>` Length of array `iwork`. Must not be NULL, even if `iwork` is NULL (the value pointed to is then ignored).
  * @param beta    `<=>` Array [np] of function parameters.
  * @param y       `==>` Array [q][n] of dependent variable. Unused when the model is implicit.
  * @param x       `==>` Array [m][n] of explanatory variable.

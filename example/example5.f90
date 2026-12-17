@@ -2,7 +2,7 @@ module example5_model
 !! Model for example5.
 
    use iso_c_binding, only: c_ptr
-   use odrpack_kinds, only: dp
+   use iso_fortran_env, only: dp => real64
    implicit none
 
 contains
@@ -43,7 +43,7 @@ program example5
 !! Explicit ODR job, with parameter bounds, user-supplied derivatives, and output of work
 !! arrays.
 
-   use odrpack_kinds, only: dp
+   use iso_fortran_env, only: dp => real64
    use odrpack, only: odr, odrpack_model, workspace_dimensions
    use example5_model, only: fcn
    implicit none

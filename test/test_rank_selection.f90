@@ -1,7 +1,7 @@
 module test_rank_selection_m
 
    use iso_c_binding, only: c_ptr
-   use odrpack_kinds, only: dp
+   use iso_fortran_env, only: dp => real64
    implicit none
 
    real(dp) :: signs(3)
@@ -44,7 +44,7 @@ end module test_rank_selection_m
 program test_rank_selection
    !! Recover from a nearly rank-deficient start independently of parameter signs.
 
-   use odrpack_kinds, only: dp
+   use iso_fortran_env, only: dp => real64
    use odrpack, only: odr, odrpack_model
    use test_rank_selection_m, only: fcn, signs
    implicit none

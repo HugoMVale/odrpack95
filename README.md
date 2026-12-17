@@ -42,6 +42,17 @@ use and maintain. The main changes include:
 |  ODRPACK 2.0  | 1992 |  FORTRAN 77  |
 |  ODRPACK 1.0  | 1989 |  FORTRAN 77  |
 
+### Differences in results
+
+The results can differ from those of ODRPACK95 in the following cases:
+
+* **Parameters limited by `lower` or `upper`**. ODRPACK95 computes each step as if there were no bounds, and then projects it
+into the feasible region. As a result, it can report convergence far from the constrained minimum. `odrpack` takes
+the bounds into account while computing the step, using an active-set method. The standard deviations and the covariance matrix
+are not affected by the bounds: a parameter at a bound is still treated as free.
+* **Computations stopped during the iterations** (e.g., by the user). The values returned are those of the best point found
+so far, instead of those of the last point tried.
+
 ## Build instructions
 
 ### Dependencies
@@ -50,8 +61,8 @@ use and maintain. The main changes include:
 
 * The build configuration files provided with the code (see further below) assume a suitable
 BLAS library is locally installed. Alternatively, the subset of required BLAS functions is
-available in [external/blas.f](/external/blas.f); it suffices to move the file to the `src`
-folder.
+available in [external/blas](/external/blas). With meson and CMake, they are used automatically if no BLAS library is
+found, or if `-Dblas_option=refblas` (`-DBLAS_OPTION=refblas`) is given.
 
 * Using OpenBLAS instead of the reference BLAS gives no significant performance gain (see the [benchmark report](/benchmark/REPORT.md)).
 
@@ -124,6 +135,8 @@ ctest --test-dir builddir
 
 * The original ODERPACK95 code is [public domain](https://github.com/scipy/scipy/issues/7107#issuecomment-307378785).
 * Modifications introduced in this project are covered under the MIT license.
+* The BLAS routines in [external/blas](/external/blas) are taken from the Reference BLAS, which is covered under a modified BSD
+license; see [external/LICENSE](/external/LICENSE).
 
 ### References
 

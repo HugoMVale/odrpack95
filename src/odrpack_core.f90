@@ -287,6 +287,334 @@ contains
 
    end subroutine trust_region
 
+   subroutine trust_region_bounded &
+      (n, m, np, q, npp, &
+       f, fjacb, fjacd, &
+       wd, ldwd, ld2wd, ss, tt, ldtt, delta, &
+       betac, lower, upper, &
+       alpha2, tau, epsfcn, isodr, &
+       tfjacb, omega, u, qraux, jpvt, &
+       s, t, nlms, rcond, irank, bound, shifted, &
+       wrk1, wrk2, wrk3, wrk4, wrk5, wrk, lwrk, istopc)
+   !! Compute Levenberg-Marquardt parameter and steps `s` and `t` subject to the bounds
+   !! `lower <= betac + s <= upper`, using an active-set method on top of [[trust_region]].
+      ! Parameters blocked by a bound are held there, and the steps for the remaining
+      ! parameters and for DELTA are recomputed accordingly. Parameters are released if moving
+      ! away from the bound improves the model. If no bound interferes, the steps are those of
+      ! TRUST_REGION.
+
+      use odrpack_kinds, only: zero, one
+
+      integer, intent(in) :: n
+         !! Number of observations.
+      integer, intent(in) :: m
+         !! Number of columns of data in the explanatory variable.
+      integer, intent(in) :: np
+         !! Number of function parameters.
+      integer, intent(in) :: q
+         !! Number of responses per observation.
+      integer, intent(in) :: npp
+         !! Number of function parameters being estimated.
+      real(dp), intent(in) :: f(n, q)
+         !! Weighted estimated values of `epsilon`.
+      real(dp), intent(in) :: fjacb(n, np, q)
+         !! Jacobian with respect to `beta`.
+      real(dp), intent(in) :: fjacd(n, m, q)
+         !! Jacobian with respect to `delta`.
+      real(dp), intent(in) :: wd(ldwd, ld2wd, m)
+         !! `delta` weights.
+      integer, intent(in) :: ldwd
+         !! Leading dimension of array `wd`.
+      integer, intent(in) :: ld2wd
+         !! Second dimension of array `wd`.
+      real(dp), intent(in) :: ss(np)
+         !! Scaling values used for the unfixed `beta`s.
+      real(dp), intent(in) :: tt(ldtt, m)
+         !! Scale used for the `delta`s.
+      integer, intent(in) :: ldtt
+         !! Leading dimension of array `tt`.
+      real(dp), intent(in) :: delta(n, m)
+         !! Estimated errors in the explanatory variables.
+      real(dp), intent(in) :: betac(np)
+         !! Current estimated values of the unfixed `beta`s.
+      real(dp), intent(in) :: lower(np)
+         !! Lower bounds of the unfixed `beta`s.
+      real(dp), intent(in) :: upper(np)
+         !! Upper bounds of the unfixed `beta`s.
+      real(dp), intent(inout) :: alpha2
+         !! Current Levenberg-Marquardt parameter.
+      real(dp), intent(inout) :: tau
+         !! Trust region diameter.
+      real(dp), intent(in) :: epsfcn
+         !! Function's precision.
+      logical, intent(in) :: isodr
+         !! Variable designating whether the solution is by ODR (`.true.`) or by OLS (`.false.`).
+      real(dp), intent(out) :: tfjacb(n, q, np)
+         !! Array `omega*fjacb`.
+      real(dp), intent(out) :: omega(q, q)
+         !! Array `(I-fjacd*inv(p)*trans(fjacd))**(-1/2)`.
+      real(dp), intent(out) :: u(np)
+         !! Approximate null vector for `tfjacb`.
+      real(dp), intent(out) :: qraux(np)
+         !! Array required to recover the orthogonal part of the QR decomposition.
+      integer, intent(out) :: jpvt(np)
+         !! Pivot vector.
+      real(dp), intent(out) :: s(np)
+         !! Step for `beta`.
+      real(dp), intent(out) :: t(n, m)
+         !! Step for `delta`.
+      integer, intent(out) :: nlms
+         !! Number of Levenberg-Marquardt steps taken.
+      real(dp), intent(out) :: rcond
+         !! Approximate reciprocal condition of `tfjacb`.
+      integer, intent(out) :: irank
+         !! Rank deficiency of the Jacobian wrt the `beta`s not held at a bound.
+      integer, intent(out) :: bound(np)
+         !! Values designating whether `betac + s` is held at a bound:
+         !!   0: not held,
+         !!   1: held at the upper bound,
+         !!   2: held at the lower bound,
+         !!   3: held because the lower and upper bounds are equal.
+      logical, intent(out) :: shifted
+         !! Variable designating whether any `beta` held at a bound has a nonzero step.
+      real(dp), intent(out) :: wrk1(n, q, m)
+         !! Work array of `(n, q, m)` elements.
+      real(dp), intent(out) :: wrk2(n, q)
+         !! Work array of `(n, q)` elements.
+      real(dp), intent(out) :: wrk3(np)
+         !! Work array of `(np)` elements.
+      real(dp), intent(out) :: wrk4(m, m)
+         !! Work array of `(m, m)` elements.
+      real(dp), intent(out) :: wrk5(m)
+         !! Work array of `(m)` elements.
+      real(dp), intent(out) :: wrk(lwrk)
+         !! Work array of `(lwrk)` elements, _equivalenced_ to `wrk1` and `wrk2`.
+      integer, intent(in) :: lwrk
+         !! Length of vector `wrk`.
+      integer, intent(out) :: istopc
+         !! Variable designating whether the computations were stopped due to some other
+         !! numerical error detected within subroutine `dodstp`.
+
+      ! Local scalars
+      real(dp), parameter :: p1 = 0.1_dp
+      real(dp) :: grad, gradmax, snorm, taur, theta
+      integer :: i, k, krel, l, nfree, nrel, rank
+
+      ! Local arrays
+      real(dp) :: ratio(np), scl(np), sfree(np), spath(np), ssfree(np)
+      real(dp), allocatable :: fheld(:, :), fjacbfree(:, :, :)
+      integer :: free(np), jpvtfree(np)
+
+      ! Variable Definitions (alphabetically)
+      !  FHELD:     The weighted EPSILONS, including the effect of the steps of the held BETAs.
+      !  FJACBFREE: The columns of FJACB for the free BETAs.
+      !  FREE:      The indices of the free BETAs, i.e., those not held at a bound.
+      !  GRAD:      The rate at which releasing a held BETA improves the model.
+      !  GRADMAX:   The largest slope found, or the smallest slope considered significant.
+      !  I:         An indexing variable.
+      !  JPVTFREE:  The pivot vector for the free BETAs.
+      !  K:         An indexing variable.
+      !  KREL:      The index of the BETA to be released.
+      !  L:         An indexing variable.
+      !  NFREE:     The number of free BETAs.
+      !  NREL:      The number of releases.
+      !  RANK:      The rank deficiency of the Jacobian wrt the free BETAs.
+      !  RATIO:     The fraction of the path at which each BETA reaches a bound.
+      !  SCL:       The scaling values for the unfixed BETAs.
+      !  SFREE:     The step for the free BETAs.
+      !  SNORM:     The norm of the scaled step of the held BETAs.
+      !  SPATH:     The feasible step from which the next one is approached.
+      !  SSFREE:    The scaling values for the free BETAs.
+      !  TAUR:      The trust region diameter left for the free BETAs and DELTA.
+      !  THETA:     The fraction of the path that can be followed without crossing a bound.
+
+      istopc = 0
+      nrel = 0
+      spath = zero
+      taur = tau
+      if (ss(1) > zero) then
+         scl = ss
+      else
+         scl = abs(ss(1))
+      end if
+
+      ! Hold the parameters which are on a bound and would improve the model by crossing it
+      bound = 0
+      do k = 1, npp
+         if (lower(k) == upper(k)) then
+            bound(k) = 3
+         elseif (betac(k) <= lower(k)) then
+            if (sum(fjacb(:, k, :)*f) > zero) bound(k) = 2
+         elseif (betac(k) >= upper(k)) then
+            if (sum(fjacb(:, k, :)*f) < zero) bound(k) = 1
+         end if
+      end do
+
+      ! Main loop - each pass holds at least one parameter more, or releases one
+      do
+
+         nfree = 0
+         do k = 1, npp
+            if (bound(k) == 0) then
+               nfree = nfree + 1
+               free(nfree) = k
+            end if
+         end do
+
+         if (nfree == npp) then
+
+            taur = tau
+            snorm = zero
+            call trust_region(n, m, np, q, npp, &
+                              f, fjacb, fjacd, &
+                              wd, ldwd, ld2wd, ss, tt, ldtt, delta, &
+                              alpha2, taur, epsfcn, isodr, &
+                              tfjacb, omega, u, qraux, jpvt, &
+                              s, t, nlms, rcond, irank, &
+                              wrk1, wrk2, wrk3, wrk4, wrk5, wrk, lwrk, istopc)
+            if (istopc /= 0) return
+
+         else
+
+            if (.not. allocated(fheld)) allocate (fheld(n, q), fjacbfree(n, np, q))
+
+            ! Set up the problem for the free parameters
+            s = zero
+            fheld = f
+            do k = 1, npp
+               if (bound(k) /= 0 .and. spath(k) /= zero) then
+                  s(k) = spath(k)
+                  fheld = fheld + fjacb(:, k, :)*s(k)
+               end if
+            end do
+            snorm = norm2(scl(1:npp)*s(1:npp))
+            ssfree = scl
+            do k = 1, nfree
+               fjacbfree(:, k, :) = fjacb(:, free(k), :)
+               ssfree(k) = scl(free(k))
+            end do
+
+            ! A negative TAU is yet to be initialized by TRUST_REGION
+            if (tau > zero) then
+               taur = tau*sqrt(max(one - (snorm/tau)**2, p1**2))
+            else
+               taur = tau
+            end if
+
+            if (nfree >= 1 .or. isodr) then
+               call trust_region(n, m, np, q, nfree, &
+                                 fheld, fjacbfree, fjacd, &
+                                 wd, ldwd, ld2wd, ssfree, tt, ldtt, delta, &
+                                 alpha2, taur, epsfcn, isodr, &
+                                 tfjacb, omega, u, qraux, jpvtfree, &
+                                 sfree, t, nlms, rcond, rank, &
+                                 wrk1, wrk2, wrk3, wrk4, wrk5, wrk, lwrk, istopc)
+               if (istopc /= 0) return
+               do k = 1, nfree
+                  s(free(k)) = sfree(k)
+               end do
+            else
+               ! There is nothing left to estimate
+               alpha2 = zero
+               taur = zero
+               nlms = 1
+               rcond = one
+               rank = 0
+            end if
+
+            ! Express the pivoting in terms of all parameters, with the dropped ones at the end
+            irank = rank
+            i = 0
+            do k = 1, nfree - rank
+               i = i + 1
+               jpvt(i) = free(jpvtfree(k))
+            end do
+            do k = 1, npp
+               if (bound(k) /= 0) then
+                  i = i + 1
+                  jpvt(i) = k
+               end if
+            end do
+            do k = nfree - rank + 1, nfree
+               i = i + 1
+               jpvt(i) = free(jpvtfree(k))
+            end do
+            do k = npp + 1, np
+               jpvt(k) = k
+            end do
+
+         end if
+
+         ! Find the first bounds reached when moving from the previous step to the new one
+         theta = one
+         ratio = 2*one
+         do k = 1, npp
+            if (bound(k) /= 0) cycle
+            if (betac(k) + s(k) < lower(k)) then
+               ratio(k) = (lower(k) - betac(k) - spath(k))/(s(k) - spath(k))
+            elseif (betac(k) + s(k) > upper(k)) then
+               ratio(k) = (upper(k) - betac(k) - spath(k))/(s(k) - spath(k))
+            end if
+            theta = min(theta, ratio(k))
+         end do
+
+         if (any(ratio(1:npp) <= one)) then
+
+            ! Move until there, and hold the parameters that reached a bound
+            do k = 1, npp
+               if (bound(k) /= 0) cycle
+               if (ratio(k) > theta) then
+                  spath(k) = spath(k) + theta*(s(k) - spath(k))
+               elseif (betac(k) + s(k) < lower(k)) then
+                  bound(k) = 2
+                  spath(k) = lower(k) - betac(k)
+               else
+                  bound(k) = 1
+                  spath(k) = upper(k) - betac(k)
+               end if
+            end do
+
+         else
+
+            ! The step is feasible - release the parameter with the largest slope away from its
+            ! bound. Slopes that cannot improve the model beyond the noise level are ignored.
+            if (nfree == npp .or. nrel >= 2*npp) exit
+
+            do l = 1, q
+               do i = 1, n
+                  wrk2(i, l) = f(i, l) + dot_product(fjacb(i, 1:npp, l), s(1:npp))
+                  if (isodr) then
+                     wrk2(i, l) = wrk2(i, l) + dot_product(fjacd(i, :, l), t(i, :))
+                  end if
+               end do
+            end do
+
+            krel = 0
+            gradmax = sqrt(epsfcn)*norm2(f)
+            do k = 1, npp
+               if (bound(k) == 0 .or. bound(k) == 3) cycle
+               grad = sum(fjacb(:, k, :)*wrk2) + alpha2*scl(k)**2*s(k)
+               if (bound(k) == 2) grad = -grad
+               if (grad > gradmax*norm2(fjacb(:, k, :))) then
+                  gradmax = grad/norm2(fjacb(:, k, :))
+                  krel = k
+               end if
+            end do
+            if (krel == 0) exit
+
+            nrel = nrel + 1
+            bound(krel) = 0
+            spath(1:npp) = s(1:npp)
+
+         end if
+
+      end do
+
+      if (tau < zero) tau = hypot(taur, snorm)
+      shifted = snorm > zero
+
+   end subroutine trust_region_bounded
+
    pure subroutine access_workspace &
       (n, m, np, q, ldwe, ld2we, &
        rwork, lrwork, iwork, liwork, &
@@ -2176,7 +2504,7 @@ contains
          else
             if (ldscld == 1) then
                iwork(ldtti) = 1
-               rwork(tti:tti + (m - 1)) = scld(1:m, 1)
+               rwork(tti:tti + (m - 1)) = scld(1, 1:m)
             else
                iwork(ldtti) = n
                do j = 1, m
@@ -4019,6 +4347,11 @@ contains
 
       ! Compute loop parameters which depend on weight structure
 
+      if (npp < 1) then
+         irank = 0
+         rcond = one
+      end if
+
       !  Set up KPVT if ALPHA = 0
       if (alpha == zero) then
          kp = npp
@@ -5454,7 +5787,7 @@ contains
       real(dp), intent(inout) :: beta(np)
          !! Function parameters.
       real(dp), intent(in) :: lower(np)
-         !! !! Lower bound on `beta`.
+         !! Lower bound on `beta`.
       real(dp), intent(in) :: upper(np)
          !! Upper bound on `beta`.
       real(dp), intent(in) :: ssf(np)

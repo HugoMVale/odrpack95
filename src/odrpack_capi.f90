@@ -304,7 +304,6 @@ contains
       integer :: length, i
 
       length = strlen(filename_cptr)
-      allocate (filename_fptr(length))
       call c_f_pointer(cptr=filename_cptr, fptr=filename_fptr, shape=[length])
 
       allocate (character(len=length) :: filename)

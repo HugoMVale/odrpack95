@@ -1,0 +1,65 @@
+# Changelog
+
+Notable changes in each release, most recent first. For older releases, see the
+[release page](https://github.com/HugoMVale/odrpack95/releases).
+
+## 3.4.0 (2026-12-17)
+
+Some results will differ from those of 3.3.0, in particular for fits with active bounds and for implicit models.
+
+### Changed
+
+* **Reference BLAS**: The bundled BLAS routines are now taken from the Reference BLAS (Netlib) and moved to `external/blas`, together
+with their license (`external/LICENSE`), which is installed with the library. Results may differ in the last digits.
+* **Shared library**: Only the public symbols are exported, so that the bundled BLAS routines cannot replace those of another BLAS in
+a host process. On Windows, this works with both GFortran (MinGW) and LLVM Flang. With Flang, a Fortran program cannot pass the unit
+number of a file it has opened to the DLL, because each has its own copy of the runtime; link statically in that case. The C API is
+not affected, if files are opened with `open_file`.
+
+### Added
+
+* **Valgrind**: The tests and examples can be run under Valgrind with `-Dvalgrind_tests=true` (Meson), which is also done in CI.
+
+### Fixed
+
+* **C API**: `open_file` leaked a small block of memory in each call.
+* **Bounds**: Fits with parameters limited by `lower` or `upper` could report convergence far from the constrained minimum, or
+stop with `info = 60000`. The bounds are now taken into account while computing each step. Results are unchanged if no bound
+interferes. ([#6](https://github.com/HugoMVale/odrpack95/issues/6))
+* **Implicit models**:
+  * Some fits reported convergence at a slightly wrong solution, or failed with a numerical error. Fits now usually need fewer
+  model calls as well.
+  * A request to stop (`istop < 0`) was ignored, and errors in the input could be lost. The computations now stop at once, with
+  the corresponding `info`.
+  * The error codes for numerical errors were altered (e.g., `60002` instead of `60000`). Programs that check for these exact
+  values may need to be updated.
+* **Stopped computations**: If the computations are stopped during the iterations, `beta`, `delta` and the values in `rwork` are
+now those of the best point found so far. Previously, they could belong to different points.
+([#6](https://github.com/HugoMVale/odrpack95/issues/6))
+* **Restarts**: A restart could begin from the model values of a rejected step.
+* **Scaling**: `scld` with a single row was indexed out of bounds for `m > 1`. This did not affect the results, but the program
+aborted if array bounds checking was enabled.
+
+## 3.3.0 (2026-10-18)
+
+### Fixed
+
+* The weights and fixed parameters were not applied to user-supplied derivatives in the first iteration, if the derivatives were
+checked. ([#5](https://github.com/HugoMVale/odrpack95/pull/5))
+
+### Added
+
+* Benchmark comparing OpenBLAS with the reference BLAS.
+
+## 3.2.0 (2026-10-07)
+
+### Fixed
+
+* For rank-deficient problems, the parameter to drop could be chosen incorrectly, depending on the sign of the values compared.
+([#4](https://github.com/HugoMVale/odrpack95/pull/4))
+
+## 3.1.0 (2026-05-31)
+
+### Changed
+
+* C API: `stop_message_c` returns more detailed messages, including the causes of errors and questionable results.

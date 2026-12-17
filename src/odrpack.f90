@@ -139,7 +139,8 @@ contains
       integer, intent(inout), optional, target :: iwork(:)
          !! Integer work space.
       integer, intent(out), optional :: info
-         !! Variable designating why the computations were stopped.
+         !! Variable designating why the computations were stopped. If they were stopped during
+         !! the iterations, the results returned are those of the best point found so far.
       real(dp), intent(in), optional, target :: lower(:)
          !! Lower bound on `beta`. `Shape: (np)`.
       real(dp), intent(in), optional, target :: upper(:)
@@ -762,22 +763,27 @@ contains
                model, n, m, np, q, beta, y, x, &
                penalty, 1, 1, wd, ldwd, ld2wd, ifixb, ifixx, ldifx, &
                jobi, ndigit, taufac, sstol, cnvtol, maxiti, &
-               iprnti, lunerr, lunrpt, &
+               iprnti, ipr3, lunerr, lunrpt, &
                stpb, stpd, ldstpd, sclb, scld, ldscld, &
                rwork, lrwork, tempret, iwork, liwork, &
                maxit1, tstimp, info, lower, upper)
 
-            if (done) then
+            ! Stop if an error occurred or the user has stopped the computations. In the case of
+            ! numerical errors (INFO=6XXXX), the next penalty parameter value may still succeed.
+            if (done .or. (info >= 10000 .and. info/10000 /= 6)) then
                return
             else
                done = maxit1 <= 0 .or. (abs(penalty(1, 1, 1)) >= pcheck .and. tstimp <= cnvtol)
             end if
 
             if (done) then
-               if (tstimp <= cnvtol) then
-                  info = (info/10)*10 + 2
-               else
-                  info = (info/10)*10 + 4
+               ! Error codes must not be altered
+               if (info < 10000) then
+                  if (tstimp <= cnvtol) then
+                     info = (info/10)*10 + 2
+                  else
+                     info = (info/10)*10 + 4
+                  end if
                end if
                jobi = 10000 + 1000 + job3*100 + job2*10 + job1
                maxiti = 0
@@ -799,7 +805,7 @@ contains
             model, n, m, np, q, beta, y, x, &
             we, ldwe, ld2we, wd, ldwd, ld2wd, ifixb, ifixx, ldifx, &
             job, ndigit, taufac, sstol, partol, maxit, &
-            iprint, lunerr, lunrpt, &
+            iprint, 0, lunerr, lunrpt, &
             stpb, stpd, ldstpd, sclb, scld, ldscld, &
             rwork, lrwork, tempret, iwork, liwork, &
             maxit1, tstimp, info, lower, upper)
@@ -812,7 +818,7 @@ contains
       model, n, m, np, q, beta, y, x, &
       we, ldwe, ld2we, wd, ldwd, ld2wd, ifixb, ifixx, ldifx, &
       job, ndigit, taufac, sstol, partol, maxit, &
-      iprint, lunerr, lunrpt, &
+      iprint, iprstop, lunerr, lunrpt, &
       stpb, stpd, ldstpd, sclb, scld, ldscld, &
       rwork, lrwork, tempret, iwork, liwork, &
       maxit1, tstimp, info, lower, upper)
@@ -885,6 +891,9 @@ contains
          !! Maximum number of iterations allowed.
       integer, intent(in) :: iprint
          !! Print control variable.
+      integer, intent(in) :: iprstop
+         !! Print control variable for the final summary when the computations are stopped in
+         !! function evaluation, used if the final summary is not requested by `iprint`.
       integer, intent(in) :: lunerr
          !! Logical unit number used for error messages.
       integer, intent(in) :: lunrpt
@@ -1387,7 +1396,7 @@ contains
                     stpb, stpd, ldstpd, &
                     rwork(xplusdi), rwork(wrki), lwrk, &
                     rwork, lrwork, tempret, iwork, liwork, info, &
-                    iwork(boundi))
+                    iwork(boundi), iprstop)
 
       maxit1 = iwork(maxiti) - iwork(niteri)
 
@@ -1411,12 +1420,13 @@ contains
       lower, upper, &
       t, f, fn, fs, fjacb, msgb, fjacd, msgd, &
       ssf, ss, tt, ldtt, stpb, stpd, ldstpd, &
-      xplusd, wrk, lwrk, rwork, lrwork, tempret, iwork, liwork, info, bound)
+      xplusd, wrk, lwrk, rwork, lrwork, tempret, iwork, liwork, info, bound, &
+      iprstop)
    !! Iteratively compute least squares solution.
 
       use odrpack_kinds, only: zero, one
       use odrpack_core, only: access_workspace, eval_jac, pack_vec, scale_mat, set_flags, &
-                              trust_region, unpack_vec, vcv_beta
+                              trust_region_bounded, unpack_vec, vcv_beta
       use odrpack_reports, only: print_reports
       use blas_interfaces, only: ddot
 
@@ -1538,7 +1548,10 @@ contains
       integer, intent(inout) :: info
          !! Variable designating why the computations were stopped.
       integer, intent(out) :: bound(np)
-         !! Values of the bounds for `beta`.
+         !! Values designating whether the unfixed `beta`s are held at a bound.
+      integer, intent(in) :: iprstop
+         !! Print control variable for the final summary when the computations are stopped in
+         !! function evaluation, used if the final summary is not requested by `iprint`.
 
       ! Local scalars
       real(dp), parameter :: p0001 = 0.00010_dp, &
@@ -1546,7 +1559,7 @@ contains
                              p25 = 0.25_dp, &
                              p5 = 0.5_dp, &
                              p75 = 0.75_dp
-      real(dp) :: actred, actrs, alpha, dirder, eta, olmavg, partol, pnorm, prered, &
+      real(dp) :: actred, actrs, alpha, cross, dirder, eta, olmavg, partol, pnorm, prered, &
                   prers, ratio, rcond, rnorm, rnormn, rnorms, rss, rvar, sstol, tau, &
                   taufac, temp, temp1, temp2, tsnorm
 
@@ -1556,7 +1569,7 @@ contains
                  nlms, nnzw, npp, npr, npu, omega, qraux, sd, u, vcv, wrk1i, wrk2i, wrk3i, &
                  wrk4i, wrk5i, wrk6i
       logical :: access, anajac, cdjac, chkjac, cnvpar, cnvss, didvcv, dovcv, implicit, initd, &
-                 intdbl, isodr, lstep, redoj, restart
+                 intdbl, isodr, lstep, redoj, restart, shifted
 
       ! Local arrays
       real(dp) :: loweru(np), upperu(np), wss(3)
@@ -1578,6 +1591,7 @@ contains
       !            (TRUE) or not (FALSE).
       !  CNVSS:    The variable designating whether sum-of-squares convergence was attained
       !            (TRUE) or not (FALSE).
+      !  CROSS:    The inner product of the weighted errors and their predicted change.
       !  DIDVCV:   The variable designating whether the covariance matrix was computed
       !            (TRUE) or not (FALSE).
       !  DIRDER:   The directional derivative.
@@ -1654,6 +1668,8 @@ contains
       !  RSS:      The residual sum of squares.
       !  RVAR:     The residual variance.
       !  SD:       The starting location in array work of array SD.
+      !  SHIFTED:  The variable designating whether the step moves parameters onto a bound (TRUE)
+      !            or not (FALSE).
       !  SSTOL:    The sum-of-squares convergence stopping tolerance.
       !  TAU:      The trust region diameter.
       !  TAUFAC:   The factor used to compute the initial trust region diameter.
@@ -1756,6 +1772,11 @@ contains
          goto 150
       end if
 
+      ! Initialize the pivoting in case the computations are stopped before the first step
+      do i = 1, np
+         iwork(jpvt + i - 1) = i
+      end do
+
       ! MAIN LOOP
 100   continue
 
@@ -1778,9 +1799,9 @@ contains
                     lower, upper)
       if (istop /= 0) then
          info = 51000
-         goto 200
+         goto 190
       elseif (info == 50300) then
-         goto 200
+         goto 190
       end if
 
       ! SUB-LOOP for internal doubling or computing new step when old failed
@@ -1789,22 +1810,23 @@ contains
       ! Compute steps S and T
       if (looped > 100) then
          info = 60000
-         goto 200
+         goto 190
       else
          looped = looped + 1
-         call trust_region(n, m, np, q, npp, &
-                           f, fjacb, fjacd, &
-                           wd, ldwd, ld2wd, ss, tt, ldtt, delta, &
-                           alpha, tau, eta, isodr, &
-                           rwork(wrk6i), rwork(omega), &
-                           rwork(u), rwork(qraux), iwork(jpvt), &
-                           s, t, nlms, rcond, irank, &
-                           rwork(wrk1i), rwork(wrk2i), rwork(wrk3i), rwork(wrk4i), &
-                           rwork(wrk5i), wrk, lwrk, istopc)
+         call trust_region_bounded(n, m, np, q, npp, &
+                                   f, fjacb, fjacd, &
+                                   wd, ldwd, ld2wd, ss, tt, ldtt, delta, &
+                                   betac, loweru, upperu, &
+                                   alpha, tau, eta, isodr, &
+                                   rwork(wrk6i), rwork(omega), &
+                                   rwork(u), rwork(qraux), iwork(jpvt), &
+                                   s, t, nlms, rcond, irank, bound, shifted, &
+                                   rwork(wrk1i), rwork(wrk2i), rwork(wrk3i), rwork(wrk4i), &
+                                   rwork(wrk5i), wrk, lwrk, istopc)
       end if
       if (istopc /= 0) then
          info = istopc
-         goto 200
+         goto 190
       end if
       olmavg = olmavg + nlms
 
@@ -1813,22 +1835,12 @@ contains
       betan = betac + s
       if (isodr) deltan = delta + t
 
-      ! Project the step wrt the bounds
+      ! Make sure that rounding errors do not move parameters off their bounds
       do i = 1, npu
-         if (loweru(i) == upperu(i)) then
-            betan(i) = upperu(i)
-            s(i) = upperu(i) - betac(i)
-            bound(i) = 3
-         elseif (betan(i) <= loweru(i)) then
+         if (bound(i) == 2) then
             betan(i) = loweru(i)
-            s(i) = loweru(i) - betac(i)
-            bound(i) = 2
-         elseif (betan(i) >= upperu(i)) then
+         elseif (bound(i) /= 0) then
             betan(i) = upperu(i)
-            s(i) = upperu(i) - betac(i)
-            bound(i) = 1
-         else
-            bound(i) = 0
          end if
       end do
 
@@ -1853,8 +1865,11 @@ contains
          end do
       end do
 
+      if (shifted) cross = dot_product(wrk(1:n*q), reshape(f, [n*q]))
+
       if (isodr) then
          call scale_mat(n, m, wd, ldwd, ld2wd, t, wrk(n*q + 1:n*q + 1 + n*m - 1))
+         if (shifted) cross = cross + ddot(n*m, delta, 1, wrk(n*q + 1), 1)
          temp1 = ddot(n*q, wrk, 1, wrk, 1) + ddot(n*m, t, 1, wrk(n*q + 1), 1)
          temp1 = sqrt(temp1)/rnorm
       else
@@ -1864,6 +1879,12 @@ contains
       prered = temp1**2 + temp2**2/p5
 
       dirder = -(temp1**2 + temp2**2)
+
+      ! The expressions above do not hold if the step moves parameters onto a bound
+      if (shifted) then
+         dirder = min(cross/rnorm**2, zero)
+         prered = max(-(2*dirder + temp1**2), zero)
+      end if
 
       ! Evaluate predicted values at new point
       call unpack_vec(np, betan, beta, ifixb)
@@ -1878,7 +1899,7 @@ contains
       if (istop < 0) then
          ! Set INFO to indicate user has stopped the computations in FCN
          info = 51000
-         goto 200
+         goto 190
       elseif (istop > 0) then
          ! Set norm to indicate step should be rejected
          rnormn = rnorm/(p1*p75)
@@ -2097,9 +2118,9 @@ contains
 
             if (istop /= 0) then
                info = 51000
-               goto 200
+               goto 190
             elseif (info == 50300) then
-               goto 200
+               goto 190
             end if
          end if
 
@@ -2129,8 +2150,29 @@ contains
 
       end if
 
-      ! Set JPVT to indicate dropped, fixed and estimated parameters
+      goto 200
+
+      ! Computations were stopped - return the best point found so far. BETA, XPLUSD and F may
+      ! refer to a trial point, and F may be weighted.
+190   continue
+      if (intdbl) then
+         betac(1:npp) = betas(1:npp)
+         delta = deltas
+      end if
+      if (implicit) then
+         f = fs
+      else
+         f = fs - y
+      end if
+      call unpack_vec(np, betac, beta, ifixb)
+      xplusd = x + delta
+
 200   continue
+      ! FN may refer to a rejected step - return the predicted values of the best point, which are
+      ! also the starting point for a restart (including the next call for an implicit model)
+      fn = fs
+
+      ! Set JPVT to indicate dropped, fixed and estimated parameters
       do i = 0, np - 1
          rwork(wrk3i + i) = iwork(jpvt + i)
          iwork(jpvt + i) = -2
@@ -2190,7 +2232,8 @@ contains
          rcond, irank, actrs, pnorm, prers, rnorms, istop)
 
       ! Encode existance of questionable results into info
-      if (info <= 9 .or. info >= 60000) then
+      ! (INFO > 60000 was already encoded in a previous call for an implicit model)
+      if (info <= 9 .or. info == 60000) then
          if (msgb(1) == 1 .or. msgd(1) == 1) then
             info = info + 1000
          end if
@@ -2207,6 +2250,8 @@ contains
       end if
 
       ! Print final summary
+      ! For implicit models, a stop ends the computations before the last call
+      if (info/10000 == 5) ipr3 = max(ipr3, iprstop)
       if (ipr3 /= 0 .and. lunrpt /= 0) then
          iflag = 3
 

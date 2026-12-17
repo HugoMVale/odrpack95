@@ -1,0 +1,11 @@
+# Exported symbols of the shared library on macOS; see `odrpack95.map`.
+_open_file
+_close_file
+_odr_short_c
+_odr_long_c
+_loc_iwork_c
+_loc_rwork_c
+_workspace_dimensions_c
+_stop_message_c
+___odrpack*
+__QModrpack*

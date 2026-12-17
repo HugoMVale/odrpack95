@@ -1,6 +1,8 @@
       MODULE LINPACK
-C      
+C
+      USE ISO_FORTRAN_ENV, ONLY: DP => REAL64
       IMPLICIT NONE
+      PRIVATE :: DP
 C
       CONTAINS       
 *DCHEX
@@ -94,7 +96,6 @@ C***Routines called  DROTG
 C***End Prologue  DCHEX
 
 C...Used modules
-      use odrpack_kinds, only: dp
       use blas_interfaces, only: drotg
 
 C...Scalar arguments
@@ -314,7 +315,6 @@ C***Routines called  DAXPY,DSCAL
 C***End Prologue  DPODI
 
 C...Used modules
-      use odrpack_kinds, only: dp
       use blas_interfaces, only: daxpy, dscal
 
 C...Scalar arguments
@@ -466,7 +466,6 @@ C***Routines Called  DAXPY,DDOT,DNRM2,DSCAL,DSWAP
 C***End Prologue  DQRDC
 
 C...Used modules
-      use odrpack_kinds, only: dp
       use blas_interfaces, only: ddot, dnrm2, daxpy, dscal, dswap
 
 C...Scalar arguments
@@ -728,7 +727,6 @@ C***Routines Called  DAXPY,DCOPY,DDOT
 C***End Prologue  DQRSL
 
 C...Used modules
-      use odrpack_kinds, only: dp
       use blas_interfaces, only: ddot, daxpy, dcopy
 
 C...Scalar arguments
@@ -938,7 +936,6 @@ C***Routines Called  DASUM,DAXPY,DSCAL
 C***End Prologue  DTRCO
 
 C...Used modules
-      use odrpack_kinds, only: dp
       use blas_interfaces, only: dasum, daxpy, dscal
 
 C...Scalar arguments
@@ -1119,7 +1116,6 @@ C***Routines Called  DAXPY,DDOT
 C***End Prologue  DTRSL
 
 C...Used modules
-      use odrpack_kinds, only: dp
       use blas_interfaces, only: ddot, daxpy
 
 C...Scalar arguments

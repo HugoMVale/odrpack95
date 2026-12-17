@@ -1,9 +1,19 @@
 set(tests
-    error_detection
-    solution
     rank_selection
     checked_jacobian
+    bounds
 )
+
+# These tests pass the unit number of an open file to the library. With Flang on Windows, the
+# runtime is linked statically into both the program and the DLL, so units cannot be shared.
+if(NOT (BUILD_SHARED AND WIN32 AND CMAKE_Fortran_COMPILER_ID STREQUAL "LLVMFlang"))
+    list(APPEND tests
+        error_detection
+        solution
+        abnormal_stop
+        scaling
+    )
+endif()
 
 get_filename_component(PROJECT_SOURCE_DIR_ABS "${CMAKE_SOURCE_DIR}" ABSOLUTE)
 

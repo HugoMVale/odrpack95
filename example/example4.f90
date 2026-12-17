@@ -2,8 +2,10 @@ module example4_model
 !! Model for example4.
 
    use iso_c_binding, only: c_ptr
-   use odrpack_kinds, only: dp, one, zero
+   use iso_fortran_env, only: dp => real64
    implicit none
+
+   real(dp), parameter :: zero = 0.0_dp, one = 1.0_dp
 
 contains
 
@@ -105,7 +107,7 @@ program example4
 !!   Curious users are encouraged to remove the bounds in the call statement,
 !! run the code, and compare the results to the current call statement.
 
-   use odrpack_kinds, only: dp
+   use iso_fortran_env, only: dp => real64
    use odrpack, only: odr, odrpack_model
    use example4_model, only: fcn, mpf
    implicit none

@@ -1,7 +1,7 @@
 module test_checked_jacobian_m
 
    use iso_c_binding, only: c_ptr
-   use odrpack_kinds, only: dp
+   use iso_fortran_env, only: dp => real64
    implicit none
 
 contains
@@ -35,7 +35,7 @@ end module test_checked_jacobian_m
 program test_checked_jacobian
    !! Derivative checking must not change the weighted first step or free columns.
 
-   use odrpack_kinds, only: dp
+   use iso_fortran_env, only: dp => real64
    use odrpack, only: odr, odrpack_model
    use test_checked_jacobian_m, only: fcn
    implicit none

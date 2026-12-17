@@ -8,4 +8,5 @@ foreach(example IN LISTS examples)
 
     add_executable(${exename} ${sourcefile})
     target_link_libraries(${exename} PRIVATE odrpack95)
+    set_target_properties(${exename} PROPERTIES LINKER_LANGUAGE Fortran)
 endforeach()

@@ -1,0 +1,87 @@
+; Exported symbols of the shared library on Windows (MinGW); see `odrpack95.map`. The list for
+; LLVM Flang, which mangles the names differently, is in `odrpack95-flang.def`.
+; A module definition file switches off the linker's default of exporting every symbol, so
+; the vendored BLAS routines and the LINPACK module stay private. The Fortran names are the
+; ones mangled by gfortran (`__<module>_MOD_<name>`) for every module of the library, i.e. the
+; same set as the `__odrpack*` pattern of the other platforms. If a module procedure is added
+; or removed, update this list; the `exports` test checks the result.
+; There is no LIBRARY statement on purpose: it would override the name of the DLL recorded in the
+; import library, which must match the file name (`libodrpack95.dll` with MinGW).
+EXPORTS
+    __odrpack_MOD_odr
+    __odrpack_capi_MOD___copy___iso_c_binding_C_funptr
+    __odrpack_capi_MOD___copy___iso_c_binding_C_ptr
+    __odrpack_capi_MOD___copy_odrpack_capi_Iworkidx_t
+    __odrpack_capi_MOD___copy_odrpack_capi_Rworkidx_t
+    __odrpack_capi_MOD___def_init___iso_c_binding_C_funptr DATA
+    __odrpack_capi_MOD___def_init___iso_c_binding_C_ptr DATA
+    __odrpack_capi_MOD___def_init_odrpack_capi_Iworkidx_t DATA
+    __odrpack_capi_MOD___def_init_odrpack_capi_Rworkidx_t DATA
+    __odrpack_capi_MOD___vtab___iso_c_binding_C_funptr DATA
+    __odrpack_capi_MOD___vtab___iso_c_binding_C_ptr DATA
+    __odrpack_capi_MOD___vtab_odrpack_capi_Iworkidx_t DATA
+    __odrpack_capi_MOD___vtab_odrpack_capi_Rworkidx_t DATA
+    __odrpack_capi_MOD_get_digit
+    __odrpack_core_MOD___copy___iso_c_binding_C_ptr
+    __odrpack_core_MOD___copy_odrpack_core_Odrpack_model
+    __odrpack_core_MOD___def_init___iso_c_binding_C_ptr DATA
+    __odrpack_core_MOD___def_init_odrpack_core_Odrpack_model DATA
+    __odrpack_core_MOD___vtab___iso_c_binding_C_ptr DATA
+    __odrpack_core_MOD___vtab_odrpack_core_Odrpack_model DATA
+    __odrpack_core_MOD_access_workspace
+    __odrpack_core_MOD_check_inputs
+    __odrpack_core_MOD_check_jac
+    __odrpack_core_MOD_check_jac_curv
+    __odrpack_core_MOD_check_jac_fp
+    __odrpack_core_MOD_check_jac_value
+    __odrpack_core_MOD_check_jac_zero
+    __odrpack_core_MOD_derstep
+    __odrpack_core_MOD_esubi
+    __odrpack_core_MOD_eta_fcn
+    __odrpack_core_MOD_eval_jac
+    __odrpack_core_MOD_fctr
+    __odrpack_core_MOD_fctrw
+    __odrpack_core_MOD_fpvb
+    __odrpack_core_MOD_fpvd
+    __odrpack_core_MOD_hstep
+    __odrpack_core_MOD_init_work
+    __odrpack_core_MOD_jac_cdiff
+    __odrpack_core_MOD_jac_fwdiff
+    __odrpack_core_MOD_lcstep
+    __odrpack_core_MOD_loc_iwork
+    __odrpack_core_MOD_loc_rwork
+    __odrpack_core_MOD_move_beta
+    __odrpack_core_MOD_pack_vec
+    __odrpack_core_MOD_ppf_normal
+    __odrpack_core_MOD_ppf_tstudent
+    __odrpack_core_MOD_scale_beta
+    __odrpack_core_MOD_scale_delta
+    __odrpack_core_MOD_scale_mat
+    __odrpack_core_MOD_scale_vec
+    __odrpack_core_MOD_select_row
+    __odrpack_core_MOD_set_flags
+    __odrpack_core_MOD_set_ifix
+    __odrpack_core_MOD_solve_trl
+    __odrpack_core_MOD_trust_region
+    __odrpack_core_MOD_trust_region_bounded
+    __odrpack_core_MOD_unpack_vec
+    __odrpack_core_MOD_vcv_beta
+    __odrpack_core_MOD_vevtr
+    __odrpack_core_MOD_workspace_dimensions
+    __odrpack_reports_MOD_print_error_derivative
+    __odrpack_reports_MOD_print_error_fcn
+    __odrpack_reports_MOD_print_error_inputs
+    __odrpack_reports_MOD_print_errors
+    __odrpack_reports_MOD_print_header
+    __odrpack_reports_MOD_print_report_final
+    __odrpack_reports_MOD_print_report_initial
+    __odrpack_reports_MOD_print_report_iter
+    __odrpack_reports_MOD_print_reports
+    open_file
+    close_file
+    odr_short_c
+    odr_long_c
+    loc_iwork_c
+    loc_rwork_c
+    workspace_dimensions_c
+    stop_message_c
