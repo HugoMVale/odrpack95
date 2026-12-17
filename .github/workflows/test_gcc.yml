@@ -69,6 +69,12 @@ jobs:
           meson compile -C build_release
           meson test -C build_release
 
+      - name: Test Shared Library
+        run: |
+          meson setup build_shared -Dbuild_shared=true -Dblas_option=refblas -Dbuild_tests=true
+          meson compile -C build_shared
+          meson test -C build_shared --print-errorlogs
+
       - name: Run Examples (Release)
         run: |
           ./build_release/example/example5
