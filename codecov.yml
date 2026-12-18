@@ -5,12 +5,15 @@ coverage:
   precision: 2
   ignore:
     - "src/linpack.f"
+    - external
     - test
     - example
+    - c
+    - original
   status:
     patch:
       default:
-        target: 20%
+        target: 80%
     project:
       default:
-        target: 60%
+        target: 90%
