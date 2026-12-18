@@ -4,11 +4,12 @@ module odrpack
 
    use odrpack_kinds, only: dp
    use odrpack_core, only: odrpack_model, workspace_dimensions
+   use odrpack_reports, only: stop_message
    use iso_fortran_env, only: output_unit
    implicit none
    private
 
-   public :: odr, odrpack_model, workspace_dimensions
+   public :: odr, odrpack_model, stop_message, workspace_dimensions
 
 contains
 
@@ -140,7 +141,8 @@ contains
          !! Integer work space.
       integer, intent(out), optional :: info
          !! Variable designating why the computations were stopped. If they were stopped during
-         !! the iterations, the results returned are those of the best point found so far.
+         !! the iterations, the results returned are those of the best point found so far. Use
+         !! `stop_message` to get the corresponding message.
       real(dp), intent(in), optional, target :: lower(:)
          !! Lower bound on `beta`. `Shape: (np)`.
       real(dp), intent(in), optional, target :: upper(:)

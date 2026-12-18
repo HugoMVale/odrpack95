@@ -3,6 +3,17 @@
 Notable changes in each release, most recent first. For older releases, see the
 [release page](https://github.com/HugoMVale/odrpack95/releases).
 
+## Unreleased
+
+### Added
+
+* **Fortran API**: `stop_message` returns the message corresponding to an `info` code. Previously, this was only possible from C,
+with `stop_message_c`.
+
+### Fixed
+
+* **C API**: `stop_message_c` did not null-terminate the message if the buffer was too small.
+
 ## 3.4.0 (2026-12-17)
 
 Some results will differ from those of 3.3.0, in particular for fits with active bounds and for implicit models.

@@ -2,6 +2,7 @@ tests = [
   'rank_selection',
   'checked_jacobian',
   'bounds',
+  'stop_message',
 ]
 
 # These tests pass the unit number of an open file to the library. With Flang on Windows, the

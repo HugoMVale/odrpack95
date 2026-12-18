@@ -21,7 +21,6 @@ EXPORTS
     __odrpack_capi_MOD___vtab___iso_c_binding_C_ptr DATA
     __odrpack_capi_MOD___vtab_odrpack_capi_Iworkidx_t DATA
     __odrpack_capi_MOD___vtab_odrpack_capi_Rworkidx_t DATA
-    __odrpack_capi_MOD_get_digit
     __odrpack_core_MOD___copy___iso_c_binding_C_ptr
     __odrpack_core_MOD___copy_odrpack_core_Odrpack_model
     __odrpack_core_MOD___def_init___iso_c_binding_C_ptr DATA
@@ -77,6 +76,7 @@ EXPORTS
     __odrpack_reports_MOD_print_report_initial
     __odrpack_reports_MOD_print_report_iter
     __odrpack_reports_MOD_print_reports
+    __odrpack_reports_MOD_stop_message
     open_file
     close_file
     odr_short_c

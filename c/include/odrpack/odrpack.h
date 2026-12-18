@@ -343,7 +343,7 @@ ODRPACK_EXTERN void workspace_dimensions_c(
  *
  * @param info         `==>` Integer code designating why the computations were stopped.
  * @param message_size `==>` Length of array `message`.
- * @param message      `<==` Output buffer that will contain the null-terminated message string corresponding to `info`.
+ * @param message      `<==` Output buffer that will contain the null-terminated message string corresponding to `info`. If the buffer is too small, the message is truncated.
  */
 ODRPACK_EXTERN void stop_message_c(
     int info,

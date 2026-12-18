@@ -44,14 +44,14 @@ program example5
 !! arrays.
 
    use iso_fortran_env, only: dp => real64
-   use odrpack, only: odr, odrpack_model, workspace_dimensions
+   use odrpack, only: odr, odrpack_model, stop_message, workspace_dimensions
    use example5_model, only: fcn
    implicit none
 
    type(odrpack_model) :: model
    real(dp), allocatable :: beta(:), lower(:), upper(:), x(:, :), y(:, :), rwork(:)
    integer, allocatable :: iwork(:)
-   integer :: np, n, m, q, job
+   integer :: np, n, m, q, job, info
    integer :: lrwork, liwork !, i
 
    model%fcn => fcn
@@ -79,7 +79,9 @@ program example5
 
    call odr(model, n, m, q, np, beta, y, x, &
             lower=lower, upper=upper, &
-            job=job, iwork=iwork, rwork=rwork)
+            job=job, iwork=iwork, rwork=rwork, info=info)
+
+   print *, "Stop reason: ", stop_message(info)
 
    ! Remove the comments to print out 'iwork'
    ! print *, "iwork"

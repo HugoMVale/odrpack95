@@ -4,7 +4,6 @@
 ; If a module procedure is added or removed, update both lists.
 EXPORTS
     _QModrpackPodr
-    _QModrpack_capiPget_digit
     _QModrpack_corePaccess_workspace
     _QModrpack_corePcheck_inputs
     _QModrpack_corePcheck_jac
@@ -54,6 +53,7 @@ EXPORTS
     _QModrpack_reportsPprint_report_initial
     _QModrpack_reportsPprint_report_iter
     _QModrpack_reportsPprint_reports
+    _QModrpack_reportsPstop_message
     open_file
     close_file
     odr_short_c

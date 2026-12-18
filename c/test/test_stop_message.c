@@ -39,12 +39,17 @@ int main(void) {
         }
     }
 
-    // A buffer that is too small is truncated, not overrun
+    // A buffer that is too small is truncated and null-terminated, not overrun
     char small[8];
     memset(small, 'x', sizeof(small));
     stop_message_c(1, 4, small);
     CHECK(small[4] == 'x');
-    CHECK(strncmp(small, "Sum ", 4) == 0);
+    CHECK(strcmp(small, "Sum") == 0);
+
+    // Nothing is written to an empty buffer
+    memset(small, 'x', sizeof(small));
+    stop_message_c(1, 0, small);
+    CHECK(small[0] == 'x');
 
     return CHECK_RESULT();
 }
