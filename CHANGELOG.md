@@ -10,6 +10,8 @@ Notable changes in each release, most recent first. For older releases, see the
 * **Stop messages**: The messages returned by `stop_message_c` list all conditions encoded in `info`, instead of only the first
 one, and cover the codes for arrays with incorrect dimensions. Some texts were corrected. Messages can be longer than before (up to
 about 310 characters).
+* **Internal procedures**: `access_workspace` and `init_work` were removed from `odrpack_core`, and are no longer exported by the
+shared library. They were only used internally; use `loc_rwork` and `loc_iwork` to find values in the work arrays.
 
 ### Added
 
