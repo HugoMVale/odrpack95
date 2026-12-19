@@ -40,6 +40,8 @@ a division by zero. The program crashed if floating-point exceptions were trappe
 was not weighted.
 * **Confidence intervals**: The 95% confidence intervals in the printed reports were slightly too wide for 7 or more degrees of freedom
 (0.25% for 7, less than 0.01% from 20 on).
+* **Standard deviations**: If observations have zero weight and parameters are fixed, these observations were counted as degrees of
+freedom, so the residual variance, the standard deviations and the confidence intervals could be too small.
 * **Triangular systems**: `solve_trl` (in `odrpack_core`) read out of bounds with `job = 3`, and did not set all unknowns of zero
 diagonal elements to zero with `job = 2`. Fits are not affected.
 * **Bounds**: If `beta` was out of bounds, errors in the scales or step sizes (`info = 3xxxx`) were hidden by `info = 90100`. They are

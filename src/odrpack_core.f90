@@ -4173,9 +4173,10 @@ contains
       kp = npp - irank
       call dpodi(wrk6, n*q, kp, wrk3, 1)
 
+      ! Only the first NPP columns of FJACB belong to the estimated BETAs, and are weighted
       idf = 0
       do i = 1, n
-         if (any(fjacb(i, :, :) /= zero)) then
+         if (any(fjacb(i, 1:npp, :) /= zero)) then
             idf = idf + 1
             cycle
          end if

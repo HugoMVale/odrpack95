@@ -123,6 +123,7 @@ program test_options
 
    call test_covariance()
    call test_degrees_of_freedom()
+   call test_zero_weights()
    call test_no_iterations()
    call test_restart()
    call test_implicit()
@@ -201,6 +202,40 @@ contains
       call check(iwork(idx(7)) == 4, 'degrees of freedom')
 
    end subroutine test_degrees_of_freedom
+
+   subroutine test_zero_weights()
+   !! Observations with zero weight are no degrees of freedom, also if parameters are fixed.
+
+      use odrpack_core, only: loc_iwork
+      integer, parameter :: jobs(4) = [0, 2, 30, 32]
+      real(dp), allocatable :: rwork(:)
+      integer, allocatable :: iwork(:)
+      real(dp) :: beta(np), we(n, 1, q)
+      integer :: j, k, info, lrwork, liwork, idx(23), ifixb(np)
+
+      we = 1.0_dp
+      we(n - 1:n, :, :) = 0.0_dp
+      call loc_iwork(m, q, np, &
+                     idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), idx(9), &
+                     idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), idx(17), &
+                     idx(18), idx(19), idx(20), idx(21), idx(22), idx(23))
+      do j = 1, size(jobs)
+         call workspace_dimensions(n, m, q, np, mod(jobs(j), 10) == 0, lrwork, liwork)
+         allocate (rwork(lrwork), iwork(liwork))
+         do k = 1, np
+            ifixb = 1
+            ifixb(k) = 0
+            beta = start
+            beta(k) = truth(k)
+            call odr(model, n, m, q, np, beta, y, x, we=we, ifixb=ifixb, job=jobs(j), iprint=0, &
+                     info=info, rwork=rwork, iwork=iwork)
+            call check(info >= 1 .and. info <= 3, 'zero weights, info')
+            call check(iwork(idx(7)) == n - 3, 'zero weights, degrees of freedom')
+         end do
+         deallocate (rwork, iwork)
+      end do
+
+   end subroutine test_zero_weights
 
    subroutine test_no_iterations()
    !! The starting point is returned if it is exact or if no iterations are allowed.
