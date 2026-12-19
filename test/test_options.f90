@@ -163,6 +163,7 @@ program test_options
    call test_print_levels()
    call test_report_one_observation()
    call test_report_large_numbers()
+   call test_report_many_columns()
 
    close (lun)
 
@@ -1156,6 +1157,34 @@ contains
       close (unit)
 
    end subroutine test_report_large_numbers
+
+   subroutine test_report_many_columns()
+   !! Column numbers with more than two digits are printed in full in the long initial report.
+
+      integer, parameter :: mc = 100
+      type(odrpack_model) :: line
+      real(dp) :: beta(1), xc(2, mc), yc(2, 1)
+      integer :: k, info, unit
+
+      line%fcn => fcn_line
+      xc(1, :) = 1.0_dp
+      xc(2, :) = 2.0_dp
+      yc(:, 1) = [2.1_dp, 3.9_dp]
+      do k = 0, 2, 2
+         ! ODR and OLS
+         open (newunit=unit, status='scratch')
+         beta = 1.0_dp
+         call odr(line, 2, mc, 1, 1, beta, yc, xc, job=k, iprint=2000, lunrpt=unit, lunerr=unit, &
+                  info=info)
+         call check(info >= 1 .and. info <= 3, 'many columns, info')
+         call check(has_line(unit, '        1, 9   1.000E+00'), 'many columns, one digit')
+         call check(has_line(unit, '        1,99   1.000E+00'), 'many columns, two digits')
+         call check(has_line(unit, '       1,100   1.000E+00'), 'many columns, three digits')
+         call check(has_line(unit, '       N,100   2.000E+00'), 'many columns, last row')
+         close (unit)
+      end do
+
+   end subroutine test_report_many_columns
 
    subroutine check(passed, label)
    !! Report a failed check and stop.

@@ -58,6 +58,7 @@ program crashed, or the observation was printed twice.
 derivatives are checked if it is above 99. The message for `info = 6xxxx` had a repeated word.
 * **Reports**: If the internal array `tempret` could not be allocated (`info = 81000`), the message named `delta` instead. The message for
 incorrect values of `stpd` had a misplaced space.
+* **Reports**: In the long initial report, asterisks were printed instead of the column numbers of `x` and `y` above 99.
 * **Triangular systems**: `solve_trl` (in `odrpack_core`) read out of bounds with `job = 3`, and did not set all unknowns of zero
 diagonal elements to zero with `job = 2`. Fits are not affected.
 * **Bounds**: If `beta` was out of bounds, errors in the scales or step sizes (`info = 3xxxx`) were hidden by `info = 90100`. They are

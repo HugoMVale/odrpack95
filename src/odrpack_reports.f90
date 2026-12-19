@@ -395,7 +395,7 @@ contains
       real(dp) :: sclb
       integer :: i, j, job1, job2, job3, job4, job5, l
       logical :: assess
-      character(len=4) :: label
+      character(len=12) :: label
       character(len=10) :: jobc
       character(len=13) :: deriv
 
@@ -702,7 +702,7 @@ contains
 4300  format &
          (7X, I5, 1P, E10.2, 4X, A5, E10.2, E11.2E3, E11.2E3, 1X, A13)
 5100  format &
-         (8X, A4, 1P, 2E12.3, 4X, A5, 2E10.2, 1X, A13)
+         (A12, 1P, 2E12.3, 4X, A5, 2E10.2, 1X, A13)
 6000  format &
          (' ')
 
@@ -718,8 +718,8 @@ contains
 
       end function yes_no
 
-      pure character(len=4) function index_label(i, j, nj) result(res)
-      !! Text for the index `(i, j)`, where `i` is the first or the last row.
+      pure character(len=12) function index_label(i, j, nj) result(res)
+      !! Text for the index `(i, j)`, where `i` is the first or the last row, aligned to the right.
 
          integer, intent(in) :: i
             !! Row.
@@ -729,10 +729,13 @@ contains
             !! Number of columns.
 
          if (nj <= 9) then
-            write (res, '(1X, A2, I1)') merge('1,', 'N,', i == 1), j
-         else
+            write (res, '(A2, I1)') merge('1,', 'N,', i == 1), j
+         elseif (j <= 99) then
             write (res, '(A2, I2)') merge('1,', 'N,', i == 1), j
+         else
+            write (res, '(A2, I0)') merge('1,', 'N,', i == 1), j
          end if
+         res = adjustr(res)
 
       end function index_label
 
