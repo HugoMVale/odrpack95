@@ -12,6 +12,10 @@ one, and cover the codes for arrays with incorrect dimensions. Some texts were c
 about 310 characters).
 * **Internal procedures**: `access_workspace` and `init_work` were removed from `odrpack_core`, and are no longer exported by the
 shared library. They were only used internally; use `loc_rwork` and `loc_iwork` to find values in the work arrays.
+* **Private procedures**: The modules `odrpack_core` and `odrpack_reports` are now private by default. Procedures that are not used outside
+their module are no longer accessible, nor exported by the shared library: `check_jac_curv`, `check_jac_fp`, `check_jac_zero`, `fpvb`,
+`fpvd`, `ppf_normal`, `trust_region` and `vevtr`, and `print_error_derivative`, `print_error_fcn`, `print_report_final`,
+`print_report_initial` and `print_report_iter`. Names that these modules import, such as `dp`, must be taken from their own modules.
 
 ### Added
 

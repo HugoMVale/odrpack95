@@ -4,6 +4,19 @@ module odrpack_core
    use odrpack_kinds, only: dp
    use iso_c_binding, only: c_ptr, c_null_ptr
    implicit none
+   private
+
+   ! Types and interfaces
+   public :: fcn_t, odrpack_model
+
+   ! Procedures used by the other modules of the library
+   public :: check_inputs, check_jac, derstep, eta_fcn, eval_jac, fctrw, hstep, loc_iwork, &
+             loc_rwork, move_beta, pack_vec, ppf_tstudent, scale_beta, scale_delta, scale_mat, &
+             select_row, set_flags, trust_region_bounded, unpack_vec, vcv_beta, workspace_dimensions
+
+   ! Procedures that are only public for the unit tests
+   public :: check_jac_value, esubi, fctr, jac_cdiff, jac_fwdiff, lcstep, scale_vec, set_ifix, &
+             solve_trl
 
    abstract interface
       subroutine fcn_t( &

@@ -3,6 +3,9 @@ module odrpack_reports
 
    use odrpack_kinds, only: dp
    implicit none
+   private
+
+   public :: print_error_inputs, print_errors, print_header, print_reports, stop_message
 
 contains
 
