@@ -1600,7 +1600,7 @@ contains
        xplusd, nrow, neta, ntol)
    !! Controlling routine for printing error reports.
 
-      integer, intent(inout) :: info
+      integer, intent(in) :: info
          !! Variable designating why the computations were stopped.
       integer, intent(in) :: lunerr
          !! Logical unit number used for error messages.
@@ -1746,7 +1746,7 @@ contains
 
       integer, intent(in) :: lunerr
          !! Logical unit number used for error messages.
-      integer, intent(inout) :: info
+      integer, intent(in) :: info
          !! Variable designating why the computations were stopped.
       integer, intent(in) :: d1
          !! 1st digit (from the left) of `info`.
@@ -1973,72 +1973,22 @@ contains
       ! Print error messages for array sizes incorrect
 
       if (info/100000 == 1) then
-         info = info - 100000
-         if (info >= 32768) then
-            info = info - 32768
-            write (lunerr, 8015)
-         end if
-         if (info >= 16384) then
-            info = info - 16384
-            write (lunerr, 8014)
-         end if
-         if (info >= 8192) then
-            info = info - 8192
-            write (lunerr, 8013)
-         end if
-         if (info >= 4096) then
-            info = info - 4096
-            write (lunerr, 8012)
-         end if
-         if (info >= 2048) then
-            info = info - 2048
-            write (lunerr, 8011)
-         end if
-         if (info >= 1024) then
-            info = info - 1024
-            write (lunerr, 8010)
-         end if
-         if (info >= 512) then
-            info = info - 512
-            write (lunerr, 8009)
-         end if
-         if (info >= 256) then
-            info = info - 256
-            write (lunerr, 8008)
-         end if
-         if (info >= 128) then
-            info = info - 128
-            write (lunerr, 8007)
-         end if
-         if (info >= 64) then
-            info = info - 64
-            write (lunerr, 8006)
-         end if
-         if (info >= 32) then
-            info = info - 32
-            write (lunerr, 8005)
-         end if
-         if (info >= 16) then
-            info = info - 16
-            write (lunerr, 8004)
-         end if
-         if (info >= 8) then
-            info = info - 8
-            write (lunerr, 8003)
-         end if
-         if (info >= 4) then
-            info = info - 4
-            write (lunerr, 8002)
-         end if
-         if (info >= 2) then
-            info = info - 2
-            write (lunerr, 8001)
-         end if
-         if (info >= 1) then
-            info = info - 1
-            write (lunerr, 8000)
-         end if
-         info = info + 100000
+         if (btest(info - 100000, 15)) write (lunerr, 8015)
+         if (btest(info - 100000, 14)) write (lunerr, 8014)
+         if (btest(info - 100000, 13)) write (lunerr, 8013)
+         if (btest(info - 100000, 12)) write (lunerr, 8012)
+         if (btest(info - 100000, 11)) write (lunerr, 8011)
+         if (btest(info - 100000, 10)) write (lunerr, 8010)
+         if (btest(info - 100000, 9)) write (lunerr, 8009)
+         if (btest(info - 100000, 8)) write (lunerr, 8008)
+         if (btest(info - 100000, 7)) write (lunerr, 8007)
+         if (btest(info - 100000, 6)) write (lunerr, 8006)
+         if (btest(info - 100000, 5)) write (lunerr, 8005)
+         if (btest(info - 100000, 4)) write (lunerr, 8004)
+         if (btest(info - 100000, 3)) write (lunerr, 8003)
+         if (btest(info - 100000, 2)) write (lunerr, 8002)
+         if (btest(info - 100000, 1)) write (lunerr, 8001)
+         if (btest(info - 100000, 0)) write (lunerr, 8000)
       end if
 
       ! Format statements

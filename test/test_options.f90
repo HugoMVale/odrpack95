@@ -118,6 +118,7 @@ program test_options
    call test_unrequested_fjacd()
    call test_input_errors()
    call test_error_messages()
+   call test_shape_errors()
    call test_print_levels()
 
    close (lun)
@@ -741,6 +742,74 @@ contains
       end do
 
    end subroutine test_error_messages
+
+   subroutine test_shape_errors()
+   !! The code identifies the arrays with incorrect shape, whether or not messages are printed.
+
+      ! All dimensions are wrong for every argument
+      real(dp) :: beta(np), a1(np + 1), a2(n + 1, m + 1), a3(n + 1, m + 1, m + 1)
+      integer :: i1(np + 1), i2(n + 1, m + 1)
+      integer :: iprint, k, info, unit, nlines
+
+      beta = start
+      a1 = 1.0_dp
+      a2 = 1.0_dp
+      a3 = 1.0_dp
+      i1 = 1
+      i2 = 1
+
+      do iprint = -1, 0
+         do k = 0, 15
+            open (newunit=unit, status='scratch')
+            info = 0
+            select case (k)
+            case (0)
+               call odr(model, n, m, q, np, a1, y, x, iprint=iprint, lunerr=unit, info=info)
+            case (1)
+               call odr(model, n, m, q, np, beta, a2, x, iprint=iprint, lunerr=unit, info=info)
+            case (2)
+               call odr(model, n, m, q, np, beta, y, a2, iprint=iprint, lunerr=unit, info=info)
+            case (3)
+               call odr(model, n, m, q, np, beta, y, x, delta=a2, iprint=iprint, lunerr=unit, info=info)
+            case (4)
+               call odr(model, n, m, q, np, beta, y, x, we=a3, iprint=iprint, lunerr=unit, info=info)
+            case (5)
+               call odr(model, n, m, q, np, beta, y, x, wd=a3, iprint=iprint, lunerr=unit, info=info)
+            case (6)
+               call odr(model, n, m, q, np, beta, y, x, ifixb=i1, iprint=iprint, lunerr=unit, info=info)
+            case (7)
+               call odr(model, n, m, q, np, beta, y, x, ifixx=i2, iprint=iprint, lunerr=unit, info=info)
+            case (8)
+               call odr(model, n, m, q, np, beta, y, x, stpb=a1, iprint=iprint, lunerr=unit, info=info)
+            case (9)
+               call odr(model, n, m, q, np, beta, y, x, stpd=a2, iprint=iprint, lunerr=unit, info=info)
+            case (10)
+               call odr(model, n, m, q, np, beta, y, x, sclb=a1, iprint=iprint, lunerr=unit, info=info)
+            case (11)
+               call odr(model, n, m, q, np, beta, y, x, scld=a2, iprint=iprint, lunerr=unit, info=info)
+            case (12)
+               call odr(model, n, m, q, np, beta, y, x, rwork=a1, iprint=iprint, lunerr=unit, info=info)
+            case (13)
+               call odr(model, n, m, q, np, beta, y, x, iwork=i1, iprint=iprint, lunerr=unit, info=info)
+            case (14)
+               call odr(model, n, m, q, np, beta, y, x, upper=a1, iprint=iprint, lunerr=unit, info=info)
+            case (15)
+               call odr(model, n, m, q, np, beta, y, x, lower=a1, iprint=iprint, lunerr=unit, info=info)
+            end select
+            call check(info == 100000 + 2**k, 'shape, info')
+            nlines = count_lines(unit)
+            call check((nlines > 0) .eqv. (iprint /= 0), 'shape, messages')
+            close (unit)
+         end do
+
+         ! Several arrays
+         open (newunit=unit, status='scratch')
+         call odr(model, n, m, q, np, a1, y, a2, we=a3, lower=a1, iprint=iprint, lunerr=unit, info=info)
+         call check(info == 100000 + 1 + 4 + 16 + 32768, 'shapes, info')
+         close (unit)
+      end do
+
+   end subroutine test_shape_errors
 
    integer function count_lines(unit) result(res)
    !! Number of lines written to a file.

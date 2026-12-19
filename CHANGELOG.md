@@ -52,6 +52,8 @@ returned as zeros.
 * **Error messages**: For implicit models, messages about invalid inputs and the results of the derivative check were not printed if
 only the final summary was requested (e.g. `iprint = 1`).
 * **Error messages**: For invalid dimensions, the heading was written to `lunrpt` instead of `lunerr`, even with `lunrpt = 0`.
+* **Error codes**: For arrays with incorrect dimensions, `info` was always `100000` if error messages were printed (the default),
+instead of identifying the arrays (e.g. `100008` for `delta`).
 
 ## 3.4.0 (2026-12-17)
 

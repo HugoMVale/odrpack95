@@ -127,7 +127,7 @@ program test_error_detection
    call odr(model, n, m, q, np, beta, y, x, &
             iprint=1, info=info, lunrpt=lunrpt, lunerr=lunerr)
 
-   if (info /= 10**5) passed = .false.
+   if (info /= 10**5 + 1 + 2 + 4) passed = .false.
 
    write (lunrpt, *) "INFO = ", info
 
@@ -145,7 +145,7 @@ program test_error_detection
    call odr(model, n, m, q, np, beta, y, x, iwork=iwork, rwork=rwork, &
             iprint=1, info=info, lunrpt=lunrpt, lunerr=lunerr)
 
-   if (info /= 10**5) passed = .false.
+   if (info /= 10**5 + 4096 + 8192) passed = .false.
 
    write (lunrpt, *) "INFO = ", info
 
@@ -166,7 +166,7 @@ program test_error_detection
             stpd=reshape([1.0_dp, 1.0_dp], [2, 1]), &
             iprint=1, info=info, lunrpt=lunrpt, lunerr=lunerr)
 
-   if (info /= 10**5) passed = .false.
+   if (info /= 10**5 + 8 + 64 + 128 + 256 + 512 + 1024 + 2048) passed = .false.
 
    write (lunrpt, *) "INFO = ", info
 
@@ -185,7 +185,7 @@ program test_error_detection
             wd=reshape([-1.0_dp], [1, 1, 1]), we=reshape([-1.0_dp], [1, 1, 1]), &
             iprint=1, info=info, lunrpt=lunrpt, lunerr=lunerr)
 
-   if (info /= 10**5) passed = .false.
+   if (info /= 10**5 + 16 + 32) passed = .false.
 
    write (lunrpt, *) "INFO = ", info
 
@@ -204,7 +204,7 @@ program test_error_detection
             lower=[1.0_dp, 1.0_dp], upper=[1.0_dp, 1.0_dp, 1.0_dp, 1.0_dp], &
             iprint=1, info=info, lunrpt=lunrpt, lunerr=lunerr)
 
-   if (info /= 10**5) passed = .false.
+   if (info /= 10**5 + 16384 + 32768) passed = .false.
 
    write (lunrpt, *) "INFO = ", info
 
