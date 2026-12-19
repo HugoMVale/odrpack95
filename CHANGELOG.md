@@ -5,6 +5,12 @@ Notable changes in each release, most recent first. For older releases, see the
 
 ## Unreleased
 
+### Changed
+
+* **Stop messages**: The messages returned by `stop_message_c` list all conditions encoded in `info`, instead of only the first
+one, and cover the codes for arrays with incorrect dimensions. Some texts were corrected. Messages can be longer than before (up to
+about 310 characters).
+
 ### Added
 
 * **Fortran API**: `stop_message` returns the message corresponding to an `info` code. Previously, this was only possible from C,
