@@ -1177,6 +1177,8 @@ contains
       !  SBK:     The sign of BETA(K).
       !  STP:     A small value used to perturb the parameters.
 
+      istop = 0
+      info = 0
       stp = 100*epsmac
       eta = epsmac
 
@@ -1360,8 +1362,8 @@ contains
          !! Number of function evaluations.
       integer, intent(out) :: istop
          !! Variable designating that the user wishes the computations stopped.
-      integer, intent(out) :: info
-         !! Variable designating why the computations were stopped.
+      integer, intent(inout) :: info
+         !! Variable designating why the computations were stopped. Only changed if an error occurs.
       real(dp), intent(in) :: lower(np)
          !! Lower bound of `beta`.
       real(dp), intent(in) :: upper(np)
@@ -1595,6 +1597,7 @@ contains
 
       ! Check EPSILON weights, and store factorization in WE1
 
+      info = 0
       exited = .false.
 
       if (we(1, 1, 1) < zero) then
@@ -2626,8 +2629,8 @@ contains
       integer, intent(out) :: istop
          !! Variable designating whether there are problems computing the function at the
          !! current `beta` and `delta`.
-      integer, intent(out) :: info
-         !! Variable designating why the computations were stopped.
+      integer, intent(inout) :: info
+         !! Variable designating why the computations were stopped. Only changed if an error occurs.
       real(dp), intent(in) :: lower(np)
          !! Lower bound on `beta`.
       real(dp), intent(in) :: upper(np)
@@ -2888,8 +2891,8 @@ contains
       integer, intent(out) :: istop
          !! Variable designating whether there are problems computing the function at the
          !! current `beta` and `delta`.
-      integer, intent(out) :: info
-         !! Variable designating why the computations were stopped.
+      integer, intent(inout) :: info
+         !! Variable designating why the computations were stopped. Only changed if an error occurs.
       real(dp), intent(in) :: lower(np)
          !! Lower bound on `beta`.
       real(dp), intent(in) :: upper(np)

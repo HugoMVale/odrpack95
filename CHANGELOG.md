@@ -19,8 +19,8 @@ with `stop_message_c`.
 ### Fixed
 
 * **C API**: `stop_message_c` did not null-terminate the message if the buffer was too small.
-* **Input and derivative checks**: Two status variables were read before being set. Depending on the compiler, valid inputs or
-correct derivatives could have been rejected. No such case is known.
+* **Status variables**: Several internal status variables were read before being set. Depending on the compiler, valid inputs or
+correct derivatives could have been rejected, or the reason for convergence lost. No such case is known.
 * **Derivative check**: A request to stop (`istop /= 0`) could be ignored if the user-supplied and numerical derivatives disagreed.
 The computations now stop at once, with `info = 54000`.
 * **Derivative check**: For models with more than one response, derivatives that could not be checked because of narrow bounds were

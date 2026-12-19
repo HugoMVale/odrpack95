@@ -18,6 +18,8 @@ contains
 
       istop = 0
       if (mod(ideval, 10) /= 0) f(:, 1) = beta(1)*xplusd(:, 1)
+      if (mod(ideval/10, 10) /= 0) fjacb(:, 1, 1) = xplusd(:, 1)
+      if (mod(ideval/100, 10) /= 0) fjacd(:, 1, 1) = beta(1)
 
    end subroutine fcn
 
@@ -41,6 +43,8 @@ program test_core
    call test_move_beta()
    call test_check_inputs()
    call test_narrow_bounds()
+   call test_status_jacobian()
+   call test_status_start()
 
 contains
 
@@ -385,6 +389,72 @@ contains
       end do
 
    end subroutine test_narrow_bounds
+
+   subroutine test_status_jacobian()
+   !! Without errors, evaluating the Jacobian does not change `info`, which may already contain the
+   !! reason for convergence.
+
+      use odrpack_core, only: eval_jac, odrpack_model
+      integer, parameter :: n = 3, m = 1, np = 1, q = 1
+      type(odrpack_model) :: model
+      real(dp) :: beta(np), x(n, m), delta(n, m), xplusd(n, m), stp(n), tempret(n, 1), &
+                  wrk1(n, m, q), wrk2(n, q), wrk3(np), wrk6(n, np, q), fjacb(n, np, q), fjacd(n, m, q)
+      integer :: i, info, istop, nfev, njev
+
+      call set_model(model)
+      x(:, 1) = [1.0_dp, 2.0_dp, 3.0_dp]
+      delta = 0.0_dp
+      do i = 1, 3
+         nfev = 0
+         njev = 0
+         istop = -1
+         info = 2
+         ! User-supplied derivatives, central and forward differences
+         call eval_jac(model, i == 1, i == 2, n, m, np, q, [2.0_dp], beta, [-1.0_dp], [1], &
+                       reshape([1], [1, 1]), 1, x, delta, xplusd, reshape([-1.0_dp], [1, 1]), 1, &
+                       [1.0_dp], reshape([1.0_dp], [1, 1]), 1, 12, 2*x, stp, wrk1, wrk2, wrk3, wrk6, &
+                       tempret, fjacb, .true., fjacd, reshape([1.0_dp], [1, 1, 1]), 1, 1, njev, nfev, &
+                       istop, info, [-10.0_dp], [10.0_dp])
+         call check(info == 2 .and. istop == 0, 'eval_jac, status')
+         call check(all(abs(fjacb(:, 1, 1) - x(:, 1)) <= 1.0e-6_dp) .and. &
+                    all(abs(fjacd - 2.0_dp) <= 1.0e-6_dp), 'eval_jac, derivatives')
+      end do
+
+   end subroutine test_status_jacobian
+
+   subroutine test_status_start()
+   !! The status on entry does not matter when checking the weights and the precision of the model.
+
+      use odrpack_core, only: eta_fcn, fctrw, odrpack_model
+      integer, parameter :: n = 3, m = 1, np = 1, q = 1
+      type(odrpack_model) :: model
+      real(dp) :: we(1, 1, 1), wd(1, 1, 1), we1(1, 1, 1), wrk(1, 1), wrk0(1, 1), x(n, m), eta, &
+                  partmp(np), fjacd(n, m, q), f(n, q), fjacb(n, np, q), wrk7(-2:2, q), width
+      integer :: i, info, istop, neta, nfev, nnzw
+
+      we = 4.0_dp
+      do i = 1, 2
+         wd = merge(1.0_dp, 0.0_dp, i == 1)
+         info = -1
+         call fctrw(n, m, q, 1, .true., we, 1, 1, wd, 1, 1, wrk0, wrk, we1, nnzw, info)
+         call check(info == merge(0, 30001, i == 1) .and. nnzw == n, 'fctrw, status')
+      end do
+
+      call set_model(model)
+      x(:, 1) = [1.0_dp, 2.0_dp, 3.0_dp]
+      do i = 1, 2
+         ! Wide bounds, and no distance between the bounds
+         width = merge(1.0_dp, 0.0_dp, i == 1)
+         nfev = 0
+         istop = -1
+         info = -1
+         call eta_fcn(model, n, m, np, q, x, [2.0_dp], epsilon(1.0_dp), 1, partmp, 2*x, [1], &
+                      reshape([1], [1, 1]), 1, istop, nfev, eta, neta, fjacd, f, fjacb, wrk7, info, &
+                      [2.0_dp - width], [2.0_dp + width])
+         call check(info == merge(0, 90010, i == 1) .and. istop == 0, 'eta_fcn, status')
+      end do
+
+   end subroutine test_status_start
 
    subroutine set_model(model)
    !! Set the model procedure.
