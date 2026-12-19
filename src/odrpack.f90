@@ -1288,10 +1288,11 @@ contains
             rwork(etai) = max(epsmac, ten**(-ndigit))
          end if
 
-         ! Check bounds are large enough for derivative calculations.
+         ! Check bounds are large enough for derivative calculations. Fixed parameters need no derivatives.
          if (.not. anajac .or. chkjac) then
             if (cdjac) then
                do k = 1, np
+                  if (ifixb(1) >= 0 .and. ifixb(k) == 0) cycle
                   if (upper(k) - abs(2*derstep(1, k, upper(k), rwork(ssfi), stpb, neta)) &
                       < lower(k)) then
                      info = 90020
@@ -1300,6 +1301,7 @@ contains
                end do
             else
                do k = 1, np
+                  if (ifixb(1) >= 0 .and. ifixb(k) == 0) cycle
                   if (upper(k) - abs(2*derstep(0, k, upper(k), rwork(ssfi), stpb, neta)) &
                       < lower(k)) then
                      info = 90020

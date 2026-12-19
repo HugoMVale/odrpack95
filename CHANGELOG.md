@@ -38,6 +38,7 @@ a division by zero. The program crashed if floating-point exceptions were trappe
 diagonal elements to zero with `job = 2`. Fits are not affected.
 * **Bounds**: If `beta` was out of bounds, errors in the scales or step sizes (`info = 3xxxx`) were hidden by `info = 90100`. They are
 now reported first.
+* **Bounds**: Fits with equal or very close bounds on a fixed parameter were rejected (`info = 90020`), although no derivative is needed.
 * **Bounds**: If `ndigit` was given, but not `stpb`, the check that the bounds are wide enough for the finite difference steps used
 an undefined number of digits. Valid bounds could be rejected (`info = 90020`), or too narrow ones accepted.
 * **Bounds**: If the finite difference steps did not fit between the bounds during the fit (`info = 60001`), the computations went on

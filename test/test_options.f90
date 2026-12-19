@@ -112,6 +112,7 @@ program test_options
    call test_fixed_x()
    call test_start_at_bounds()
    call test_equal_bounds()
+   call test_fixed_at_bounds()
    call test_bounds_width()
    call test_steps_out_of_bounds()
    call test_unrequested_fjacd()
@@ -432,6 +433,38 @@ contains
       call check(abs(beta(2) - start(2)) <= 0.0_dp .and. abs(beta(1) - ref(1)) <= 1.0e-6_dp, 'equal bounds')
 
    end subroutine test_equal_bounds
+
+   subroutine test_fixed_at_bounds()
+   !! The bounds of a fixed parameter can be arbitrarily close, as no derivative is needed. Those of
+   !! the other parameters cannot.
+
+      integer, parameter :: jobs(4) = [0, 10, 20, 30]
+      real(dp), parameter :: width(2) = [0.0_dp, 1.0e-12_dp], far = 10.0_dp
+      real(dp) :: beta(np), ref(np)
+      integer :: i, j, info, info_ref
+
+      do j = 1, size(jobs)
+         ref = start
+         call odr(model, n, m, q, np, ref, y, x, ifixb=[1, 0], job=jobs(j), iprint=0, info=info_ref)
+         ! One derivative is zero, which is questionable if it is checked
+         call check(info_ref - merge(1000, 0, jobs(j) == 20) >= 1 .and. mod(info_ref, 1000) <= 3, &
+                    'fixed at bounds, reference')
+         do i = 1, size(width)
+            beta = start
+            call odr(model, n, m, q, np, beta, y, x, ifixb=[1, 0], job=jobs(j), &
+                     lower=[-far, start(2) - width(i)], upper=[far, start(2) + width(i)], &
+                     iprint=0, info=info)
+            call check(info == info_ref, 'fixed at bounds, info')
+            call check(all(abs(beta - ref) <= 0.0_dp), 'fixed at bounds, solution')
+         end do
+         if (jobs(j) == 30) cycle
+         beta = start
+         call odr(model, n, m, q, np, beta, y, x, ifixb=[1, 0], job=jobs(j), ndigit=12, &
+                  lower=[start(1), -far], upper=[start(1) + width(2), far], iprint=0, info=info)
+         call check(info == 90020, 'narrow bounds with another parameter fixed')
+      end do
+
+   end subroutine test_fixed_at_bounds
 
    subroutine test_bounds_width()
    !! The minimum distance between the bounds is twice the default step, which follows from `ndigit`.
