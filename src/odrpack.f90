@@ -191,6 +191,43 @@ module odrpack
          !! Minimum acceptable length of the integer work array.
    end type workspace_t
 
+   type :: options_t
+   !! Options encoded in the digits of `job` and `iprint`.
+      logical :: restart
+         !! Variable designating whether the call is a restart (`.true.`) or not (`.false.`).
+      logical :: initd
+         !! Variable designating whether `delta` is to be initialized to zero (`.true.`) or to the
+         !! values already in the work space (`.false.`).
+      logical :: dovcv
+         !! Variable designating whether the covariance matrix is to be computed (`.true.`) or not
+         !! (`.false.`).
+      logical :: redoj
+         !! Variable designating whether the Jacobian matrix is to be recomputed for the
+         !! computation of the covariance matrix (`.true.`) or not (`.false.`).
+      logical :: anajac
+         !! Variable designating whether the Jacobians are supplied by the user (`.true.`) or
+         !! computed by finite differences (`.false.`).
+      logical :: cdjac
+         !! Variable designating whether the Jacobians are computed by central differences
+         !! (`.true.`) or by forward differences (`.false.`).
+      logical :: chkjac
+         !! Variable designating whether the user-supplied Jacobians are to be checked (`.true.`)
+         !! or not (`.false.`).
+      logical :: isodr
+         !! Variable designating whether the solution is by ODR (`.true.`) or by OLS (`.false.`).
+      logical :: implicit
+         !! Variable designating whether the solution is by implicit ODR (`.true.`) or explicit
+         !! ODR (`.false.`).
+      integer :: print_initial
+         !! Level of the initial summary.
+      integer :: print_iter
+         !! Level of the iteration reports.
+      integer :: print_freq
+         !! Number of iterations between iteration reports.
+      integer :: print_final
+         !! Level of the final summary.
+   end type options_t
+
 contains
 
    impure subroutine odr( &
@@ -566,7 +603,7 @@ contains
          !! Dependent variable. Unused when the model is implicit.
       real(dp), intent(in) :: x(n, m)
          !! Independent variable.
-      real(dp), intent(inout) :: we(ldwe, ld2we, q)
+      real(dp), intent(in) :: we(ldwe, ld2we, q)
          !! `epsilon` weights.
       integer, intent(in) :: ldwe
          !! Leading dimension of array `we`.
@@ -586,7 +623,7 @@ contains
          !! or not.
       integer, intent(in) :: ldifx
          !! Leading dimension of array `ifixx`.
-      integer, intent(inout) :: job
+      integer, intent(in) :: job
          !! Variable controlling problem initialization and computational method.
       integer, intent(in) :: ndigit
          !! Number of accurate digits in the function results, as supplied by the user.
@@ -616,17 +653,17 @@ contains
          !! Scaling value for `delta`.
       integer, intent(in) :: ldscld
          !! Leading dimension of array `scld`.
-      real(dp), intent(inout) :: rwork(lrwork)
+      real(dp), intent(inout), target :: rwork(lrwork)
          !! Real work space.
       integer, intent(in) :: lrwork
          !! Length of vector `rwork`.
       real(dp), intent(inout) :: tempret(:, :)
          !! Temporary work array for holding return values before copying to a lower rank array.
-      integer, intent(inout) :: iwork(liwork)
+      integer, intent(inout), target :: iwork(liwork)
          !! Integer work space.
       integer, intent(in) :: liwork
          !! Length of vector `iwork`.
-      integer, intent(out) :: info
+      integer, intent(inout) :: info
          !! Variable designating why the computations were stopped.
       real(dp), intent(in) :: lower(np)
          !! Lower bound on `beta`.
@@ -636,70 +673,82 @@ contains
       ! Local scalars
       real(dp), parameter :: pcheck = 1.0E3_dp, pstart = 1.0E1_dp, pfac = 1.0E1_dp
       real(dp) :: cnvtol, tstimp
-      integer :: iprnti, ipr1, ipr2, ipr2f, ipr3, jobi, job1, job2, job3, &
-                 maxiti, maxit1
-      logical :: done, firstitr, head, implicit, printpen
+      integer :: iprint_, maxit_, print_final
+      logical :: converged, firstitr, head, last, printpen
 
       ! Local arrays
       real(dp) :: penalty(1, 1, 1)
 
+      type(options_t) :: opt
+      type(workspace_t) :: ws
+
       ! Variable Definitions (alphabetically)
       !  CNVTOL:    The convergence tolerance for implicit models.
-      !  DONE:      The variable designating whether the inplicit solution has been found (TRUE)
-      !             or not (FALSE).
+      !  CONVERGED: The variable designating whether the parameters have converged with respect to
+      !             the penalty parameter (TRUE) or not (FALSE).
       !  FIRSTITR:  The variable designating whether this is the first iteration (TRUE)
       !             or not (FALSE).
       !  HEAD:      The variable designating whether the heading is to be printed (TRUE)
       !             or not (FALSE).
-      !  IMPLICIT:  The variable designating whether the solution is by implicit ODR (TRUE)
-      !             or explicit ODR (FALSE).
-      !  IPRNTI:    The print control variables.
-      !  IPR1:      The 1st digit of the print control variable.
-      !  IPR2:      The 2nd digit of the print control variable.
-      !  IPR3:      The 3rd digit of the print control variable.
-      !  IPR4:      The 4th digit of the print control variable.
-      !  JOBI:      The variable controling problem initialization and computational method.
-      !  JOB1:      The 1st digit of the variable JOB.
-      !  JOB2:      The 2nd digit of the variable JOB.
-      !  JOB3:      The 3rd digit of the variable JOB.
-      !  MAXITI:    For implicit models, the number of iterations allowed for the current penalty
-      !             parameter value.
-      !  MAXIT1:    For implicit models, the number of iterations allowed for the next penalty
-      !             parameter value.
-      !  PENALTY:   The penalty parameter for an implicit model.
+      !  IPRINT_:   The print control variable for implicit models, including its default value.
+      !  LAST:      The variable designating whether ODRSOLVE is called for the last time, only to
+      !             compute the covariance matrix and to print the final summary (TRUE), or not
+      !             (FALSE).
+      !  MAXIT_:    The number of iterations allowed for implicit models, for all penalty
+      !             parameter values together.
+      !  OPT:       The options encoded in JOB.
+      !  PENALTY:   The penalty parameter for an implicit model, used instead of WE.
+      !  PRINT_FINAL: The level of the final summary for implicit models.
       !  PRINTPEN:  The value designating whether the penalty parameter is to be printed in the
       !             iteration report (TRUE) or not (FALSE).
-      !  TSTIMP:    The relative change in the parameters between the initial values and the solution.
+      !  TSTIMP:    The relative change in the parameters between the initial values and the
+      !             solution for the current penalty parameter value.
+      !  WS:        The named access to the work arrays.
 
-      implicit = mod(job, 10) == 1
-      firstitr = .true.
+      opt = decode_options(job, 0)
       head = .true.
-      printpen = .false.
+      firstitr = .true.
+      printpen = opt%implicit
 
-      if (implicit) then
-         !  Set up for implicit problem
-         if (iprint >= 0) then
-            ipr1 = mod(iprint, 10000)/1000
-            ipr2 = mod(iprint, 1000)/100
-            ipr2f = mod(iprint, 100)/10
-            ipr3 = mod(iprint, 10)
+      if (.not. opt%implicit) then
+
+         call bind_workspace(ws, n, m, q, np, ldwe, ld2we, opt%isodr, rwork, iwork)
+         if (opt%restart) then
+            call resume(ws, n, q, y, ldwe, ld2we, opt%implicit, &
+                        job, iprint, sstol, partol, maxit, tempret, info)
          else
-            ipr1 = 2
-            ipr2 = 0
-            ipr2f = 0
-            ipr3 = 1
+            call initialize(ws, model, n, m, np, q, beta, y, x, &
+                            we, ldwe, ld2we, wd, ldwd, ld2wd, ifixb, ifixx, ldifx, &
+                            job, ndigit, taufac, sstol, partol, maxit, &
+                            iprint, 0, lunerr, lunrpt, &
+                            stpb, stpd, ldstpd, sclb, scld, ldscld, &
+                            lrwork, liwork, tempret, info, lower, upper)
+            if (info /= 0) return
          end if
-         iprnti = ipr1*1000 + ipr2*100 + ipr2f*10
+         call odrsolve(head, firstitr, printpen, &
+                       model, n, m, np, q, beta, y, x, &
+                       we, ldwe, ld2we, wd, ldwd, ld2wd, &
+                       ifixb, ifixx, ldifx, &
+                       stpb, stpd, ldstpd, &
+                       ws, tempret, info, 0)
 
-         job3 = mod(job, 1000)/100
-         job2 = mod(job, 100)/10
-         job1 = mod(job, 10)
-         jobi = job
+      else
+
+         ! Implicit models are solved for increasing values of the penalty parameter, each one
+         ! being a restart from the previous solution. The initial summary is only printed for the
+         ! first value, and the final one after the last.
+         if (iprint < 0) then
+            iprint_ = 2001
+         else
+            iprint_ = mod(iprint, 10000)
+         end if
+         print_final = mod(iprint_, 10)
+         iprint_ = iprint_ - print_final
 
          if (we(1, 1, 1) <= zero) then
-            penalty(1, 1, 1) = -pstart
+            penalty = -pstart
          else
-            penalty(1, 1, 1) = -we(1, 1, 1)
+            penalty = -we(1, 1, 1)
          end if
 
          if (partol < zero) then
@@ -709,100 +758,116 @@ contains
          end if
 
          if (maxit >= 1) then
-            maxiti = maxit
+            maxit_ = maxit
          else
-            maxiti = 100
+            maxit_ = 100
          end if
 
-         done = maxiti == 0
-         printpen = .true.
+         call bind_workspace(ws, n, m, q, np, 1, 1, opt%isodr, rwork, iwork)
+         if (opt%restart) then
+            call resume_implicit(job, iprint_, maxit_)
+         else
+            call initialize(ws, model, n, m, np, q, beta, y, x, &
+                            penalty, 1, 1, wd, ldwd, ld2wd, ifixb, ifixx, ldifx, &
+                            job, ndigit, taufac, sstol, cnvtol, maxit_, &
+                            iprint_, print_final, lunerr, lunrpt, &
+                            stpb, stpd, ldstpd, sclb, scld, ldscld, &
+                            lrwork, liwork, tempret, info, lower, upper)
+            if (info /= 0) return
+         end if
 
-         do while (.true.)
+         last = .false.
+         do
 
-            call odrstart( &
-               head, firstitr, printpen, &
-               model, n, m, np, q, beta, y, x, &
-               penalty, 1, 1, wd, ldwd, ld2wd, ifixb, ifixx, ldifx, &
-               jobi, ndigit, taufac, sstol, cnvtol, maxiti, &
-               iprnti, ipr3, lunerr, lunrpt, &
-               stpb, stpd, ldstpd, sclb, scld, ldscld, &
-               rwork, lrwork, tempret, iwork, liwork, &
-               maxit1, tstimp, info, lower, upper)
+            call odrsolve(head, firstitr, printpen, &
+                          model, n, m, np, q, beta, y, x, &
+                          penalty, 1, 1, wd, ldwd, ld2wd, &
+                          ifixb, ifixx, ldifx, &
+                          stpb, stpd, ldstpd, &
+                          ws, tempret, info, print_final)
 
             ! Stop if an error occurred or the user has stopped the computations. In the case of
             ! numerical errors (INFO=6XXXX), the next penalty parameter value may still succeed,
             ! unless the finite difference steps do not fit between the bounds (INFO=60001).
-            if (done .or. (info >= 10000 .and. info/10000 /= 6) .or. info == 60001) then
-               return
-            else
-               done = maxit1 <= 0 .or. (abs(penalty(1, 1, 1)) >= pcheck .and. tstimp <= cnvtol)
-            end if
+            if (last .or. (info >= 10000 .and. info/10000 /= 6) .or. info == 60001) return
 
-            if (done) then
+            tstimp = relative_change()
+            converged = tstimp <= cnvtol
+            maxit_ = ws%maxit - ws%niter
+            last = maxit_ <= 0 .or. (abs(penalty(1, 1, 1)) >= pcheck .and. converged)
+
+            if (last) then
                ! Error codes must not be altered
-               if (info < 10000) then
-                  if (tstimp <= cnvtol) then
-                     info = (info/10)*10 + 2
-                  else
-                     info = (info/10)*10 + 4
-                  end if
-               end if
-               jobi = 10000 + 1000 + job3*100 + job2*10 + job1
-               maxiti = 0
-               iprnti = ipr3
+               if (info < 10000) info = (info/10)*10 + merge(2, 4, converged)
+               ! Compute the covariance matrix as requested, and print the final summary
+               call resume_implicit(11000 + mod(job, 1000), print_final, 0)
             else
+               ! Continue with the next penalty parameter value, without initial summary
                printpen = .true.
-               penalty(1, 1, 1) = pfac*penalty(1, 1, 1)
-               jobi = 10000 + 1000 + 000 + job2*10 + job1
-               maxiti = maxit1
-               iprnti = 0000 + ipr2*100 + ipr2f*10
+               penalty = pfac*penalty
+               call resume_implicit(11000 + mod(job, 100), mod(iprint_, 1000), maxit_)
             end if
 
          end do
 
-      else
-         ! Explicit problem
-         call odrstart( &
-            head, firstitr, printpen, &
-            model, n, m, np, q, beta, y, x, &
-            we, ldwe, ld2we, wd, ldwd, ld2wd, ifixb, ifixx, ldifx, &
-            job, ndigit, taufac, sstol, partol, maxit, &
-            iprint, 0, lunerr, lunrpt, &
-            stpb, stpd, ldstpd, sclb, scld, ldscld, &
-            rwork, lrwork, tempret, iwork, liwork, &
-            maxit1, tstimp, info, lower, upper)
       end if
+
+   contains
+
+      subroutine resume_implicit(job_, iprint_, maxit_)
+      !! Prepare the work space to continue an implicit fit with the current penalty parameter.
+
+         integer, intent(in) :: job_
+            !! Variable controlling problem initialization and computational method.
+         integer, intent(in) :: iprint_
+            !! Print control variable.
+         integer, intent(in) :: maxit_
+            !! Number of additional iterations allowed.
+
+         ! The penalty parameter never decreases, not even if the user restarts the fit
+         penalty = max(ws%we1(1, 1, 1)**2, abs(penalty(1, 1, 1)))
+         ws%we1(1, 1, 1) = -sqrt(penalty(1, 1, 1))
+         call resume(ws, n, q, y, 1, 1, opt%implicit, &
+                     job_, iprint_, sstol, cnvtol, maxit_, tempret, info)
+
+      end subroutine resume_implicit
+
+      pure real(dp) function relative_change() result(res)
+      !! Compute the largest relative change of the parameters in the last call of `odrsolve`.
+
+         integer :: k
+
+         res = zero
+         do k = 1, np
+            if (beta(k) == zero) then
+               res = max(res, abs(beta(k) - ws%beta0(k))/ws%ssf(k))
+            else
+               res = max(res, abs(beta(k) - ws%beta0(k))/abs(beta(k)))
+            end if
+         end do
+
+      end function relative_change
 
    end subroutine odrdrive
 
-   impure subroutine odrstart( &
-      head, firstitr, printpen, &
-      model, n, m, np, q, beta, y, x, &
+   impure subroutine initialize( &
+      ws, model, n, m, np, q, beta, y, x, &
       we, ldwe, ld2we, wd, ldwd, ld2wd, ifixb, ifixx, ldifx, &
       job, ndigit, taufac, sstol, partol, maxit, &
       iprint, iprstop, lunerr, lunrpt, &
       stpb, stpd, ldstpd, sclb, scld, ldscld, &
-      rwork, lrwork, tempret, iwork, liwork, &
-      maxit1, tstimp, info, lower, upper)
-   !! Perform error checking and initialization, and begin procedure for performing orthogonal
-   !! distance regression (ODR) or ordinary linear or nonlinear least squares (OLS).
+      lrwork, liwork, tempret, info, lower, upper)
+   !! Perform error checking and initialization for a new fit. If `info` is nonzero on return,
+   !! an error was found.
 
-      use odrpack_kinds, only: zero, one, ten, p5 => half
+      use odrpack_kinds, only: zero, ten, p5 => half
       use odrpack_core, only: check_inputs, check_jac, derstep, eta_fcn, fctrw, &
-                              move_beta, pack_vec, select_row, set_flags, scale_mat, &
-                              unpack_vec
+                              move_beta, pack_vec, select_row, scale_mat, unpack_vec
       use odrpack_reports, only: print_errors
       use blas_interfaces, only: ddot
 
-      logical, intent(inout) :: head
-         !! Variable designating whether the heading is to be printed (`.true.`)
-         !! or not (`.false.`).
-      logical, intent(inout) :: firstitr
-         !! Variable designating whether this is the first iteration (`.true.`)
-         !! or not (`.false.`).
-      logical, intent(inout) :: printpen
-         !! Variable designating whether the penalty parameter is to be printed in the
-         !! iteration report (`.true.`) or not (`.false.`).
+      type(workspace_t), intent(in) :: ws
+         !! Named access to the work arrays. Their values are updated.
       type(odrpack_model) :: model
          !! User-supplied model.
       integer, intent(in) :: n
@@ -819,7 +884,7 @@ contains
          !! Dependent variable. Unused when the model is implicit.
       real(dp), intent(in) :: x(n, m)
          !! Explanatory variable.
-      real(dp), intent(inout) :: we(ldwe, ld2we, q)
+      real(dp), intent(in) :: we(ldwe, ld2we, q)
          !! `epsilon` weights.
       integer, intent(in) :: ldwe
          !! Leading dimension of array `we`.
@@ -839,7 +904,7 @@ contains
          !! values or not.
       integer, intent(in) :: ldifx
          !! Leading dimension of array `ifixx`.
-      integer, intent(inout) :: job
+      integer, intent(in) :: job
          !! Variable controlling problem initialization and computational method.
       integer, intent(in) :: ndigit
          !! Number of accurate digits in the function results, as supplied by the user.
@@ -854,8 +919,7 @@ contains
       integer, intent(in) :: iprint
          !! Print control variable.
       integer, intent(in) :: iprstop
-         !! Print control variable for the final summary when the computations are stopped in
-         !! function evaluation, used if the final summary is not requested by `iprint`. Error
+         !! Print control variable for the final summary, if not included in `iprint`. Error
          !! messages are printed if this or `iprint` is nonzero.
       integer, intent(in) :: lunerr
          !! Logical unit number used for error messages.
@@ -873,21 +937,13 @@ contains
          !! Scaling values for `delta`.
       integer, intent(in) :: ldscld
          !! Leading dimension of array `scld`.
-      real(dp), intent(inout), target :: rwork(lrwork)
-         !! Real work space.
       integer, intent(in) :: lrwork
          !! Length of array `rwork`.
       real(dp), intent(inout) :: tempret(:, :)
          !! Temporary work array for holding return values before copying to a lower rank array.
-      integer, intent(inout) :: iwork(liwork)
-         !! Integer work space.
       integer, intent(in) :: liwork
          !! Length of array `iwork`.
-      integer, intent(out) :: maxit1
-         !! For implicit models, the iterations allowed for the next penalty parameter value.
-      real(dp), intent(out) :: tstimp
-         !! Relative change in the parameters between the initial values and the solution.
-      integer, intent(inout) :: info
+      integer, intent(out) :: info
          !! Variable designating why the computations were stopped.
       real(dp), intent(in) :: lower(np)
          !! Lower bound for `beta`.
@@ -896,310 +952,311 @@ contains
 
       ! Local scalars
       integer :: k
-      logical :: anajac, cdjac, chkjac, dovcv, implicit, initd, isodr, redoj, restart
 
       ! Local arrays
       real(dp) :: betaj(np)
       integer :: interval(np)
 
-      type(workspace_t) :: ws
+      type(options_t) :: opt
 
       ! Variable Definitions (alphabetically)
-      !  ANAJAC:   The variable designating whether the Jacobians are computed by finite
-      !            differences (FALSE) or not (TRUE).
       !  BETAJ:    The parameters to use in the derivative checking algorithm.
-      !  CDJAC:    The variable designating whether the Jacobians are computed by central
-      !            differences (TRUE) or forward differences (FALSE).
-      !  CHKJAC:   The variable designating whether the user supplied Jacobians are to be
-      !            checked (TRUE) or not (FALSE).
-      !  DOVCV:    The variable designating whether the covariance matrix is to be computed
-      !            (TRUE) or not (FALSE).
-      !  IMPLICIT: The variable designating whether the solution is by implicit ODR (TRUE)
-      !            or explicit ODR (FALSE).
-      !  INITD:    The variable designating whether DELTA is to be initialized to zero (TRUE)
-      !            or to the values in the first N by M elements of array RWORK (FALSE).
       !  INTERVAL: Specifies which checks can be performed when checking derivatives based on the
       !            interval of the bound constraints.
-      !  ISODR:    The variable designating whether the solution is by ODR (TRUE)
-      !            or by OLS (FALSE).
       !  K:        An index variable.
-      !  REDOJ:    The variable designating whether the Jacobian matrix is to be recomputed for
-      !            the computation of the covariance matrix (TRUE) or not (FALSE).
-      !  RESTART:  The variable designating whether the call is a restart (TRUE) or not (FALSE).
-      !  WS:       The named access to the work arrays.
+      !  OPT:      The options encoded in JOB.
 
-      ! Initialize necessary variables
-      call set_flags(job, restart, initd, dovcv, redoj, anajac, cdjac, chkjac, isodr, implicit)
+      opt = decode_options(job, 0)
 
-      call bind_workspace(ws, n, m, q, np, ldwe, ld2we, isodr, rwork, iwork)
+      ! The block is left as soon as an error is found
+      initialization: block
 
-      ! Update the penalty parameters
-      ! (WE(1,1,1) is not a user supplied array in this case)
-      if (restart .and. implicit) then
-         we(1, 1, 1) = max(ws%we1(1, 1, 1)**2, abs(we(1, 1, 1)))
-         ws%we1(1, 1, 1) = -sqrt(abs(we(1, 1, 1)))
-      end if
+         ! Perform error checking
+         info = 0
+         call check_inputs(n, m, np, q, &
+                           opt%isodr, opt%anajac, &
+                           beta, ifixb, &
+                           ldifx, ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, &
+                           lrwork, ws%lrwkmin, liwork, ws%liwkmin, &
+                           sclb, scld, stpb, stpd, &
+                           info, &
+                           lower, upper)
+         if (info > 0) then
+            exit initialization
+         end if
 
-      if (restart) then
+         ! Initialize work space as necessary. The work arrays were set to zero in ODR, except
+         ! for the initial values of DELTA
+         call init_workspace(ws, n, m, np, opt%isodr, opt%initd, &
+                             x, ifixx, ldifx, scld, ldscld, beta, sclb, &
+                             sstol, partol, maxit, taufac, &
+                             job, iprint, lunerr, lunrpt, lower, upper)
 
-         ! Reset maximum number of iterations
-         if (maxit >= 0) then
-            ws%maxit = ws%niter + maxit
+         ws%msgb(1) = -1
+         ws%msgd(1) = -1
+         ws%tau = -ws%taufac
+
+         ! Set up for parameter estimation
+         ! Pull BETA's to be estimated and corresponding scale values
+         call pack_vec(np, ws%npp, ws%betac, beta, ifixb)
+         call pack_vec(np, ws%npp, ws%ss, ws%ssf, ifixb)
+
+         ! Check that WD is positive definite and WE is positive semidefinite,
+         ! saving factorization of WE, and counting number of nonzero weights
+         call fctrw(n, m, q, ws%npp, &
+                    opt%isodr, &
+                    we, ldwe, ld2we, wd, ldwd, ld2wd, &
+                    ws%wrk2, ws%wrk4, &
+                    ws%we1, ws%nnzw, info)
+
+         if (info /= 0) then
+            exit initialization
+         end if
+
+         ! Evaluate the predicted values and weighted EPSILONS at the starting point
+         call unpack_vec(np, ws%betac, beta, ifixb)
+         ws%xplusd = x + ws%delta
+
+         ws%istop = 0
+         call model%fcn(n, m, q, np, ldifx, beta, ws%xplusd, ifixb, ifixx, 002, &
+                        ws%fn, ws%wrk6, ws%wrk1, ws%istop, model%data)
+
+         if (ws%istop == 0) then
+            ws%nfev = ws%nfev + 1
+            call weight_residuals(ws, n, q, y, ldwe, ld2we, opt%implicit, tempret)
          else
-            ws%maxit = ws%niter + 10
+            info = 52000
+            exit initialization
          end if
 
-         if (ws%niter < ws%maxit) then
-            info = 0
-         end if
+         ! Compute norm of the initial estimates
+         call scale_mat(ws%npp, 1, ws%ss, &
+                        ws%npp, 1, ws%betac, tempret(1:ws%npp, 1:1))
+         ws%wrk(1:ws%npp) = tempret(1:ws%npp, 1)
 
-         if (job >= 0) ws%job = job
-         if (iprint >= 0) ws%iprint = iprint
-         if (partol >= zero .and. partol < one) ws%partol = partol
-         if (sstol >= zero .and. sstol < one) ws%sstol = sstol
-
-         ws%olmavg = ws%olmavg*ws%niter
-
-         if (implicit) then
-            ws%f = ws%fn
+         if (opt%isodr) then
+            call scale_mat(n, m, ws%tt, &
+                           ws%ldtt, 1, ws%delta, tempret(1:n, 1:m))
+            ws%wrk(ws%npp + 1:ws%npp + n*m) = reshape(tempret(1:n, 1:m), [n*m])
+            ws%pnorm = norm2(ws%wrk(1:ws%npp + n*m))
          else
-            ws%f = ws%fn - y
+            ws%pnorm = norm2(ws%wrk(1:ws%npp))
          end if
 
-         call scale_mat(n, q, ws%we1, ldwe, ld2we, ws%f, tempret(1:n, 1:q))
-         ws%f = tempret(1:n, 1:q)
-
+         ! Compute sum of squares of the weighted EPSILONS and weighted DELTAS
          ws%wss(3) = sum(ws%f**2)
+         if (opt%isodr) then
+            call scale_mat(n, m, wd, ldwd, ld2wd, ws%delta, tempret(1:n, 1:m))
+            ws%wrk(1:n*m) = reshape(tempret(1:n, 1:m), [n*m])
+            ws%wss(2) = ddot(n*m, ws%delta, 1, ws%wrk, 1)
+         else
+            ws%wss(2) = zero
+         end if
          ws%wss(1) = ws%wss(3) + ws%wss(2)
 
-      else
+         ! Select first row of X + DELTA that contains no zeros
+         ws%nrow = -1
+         call select_row(n, m, ws%xplusd, ws%nrow)
 
-         ! The block is left as soon as an error is found
-         initialization: block
-
-            ! Perform error checking
-            info = 0
-            call check_inputs(n, m, np, q, &
-                              isodr, anajac, &
-                              beta, ifixb, &
-                              ldifx, ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, &
-                              lrwork, ws%lrwkmin, liwork, ws%liwkmin, &
-                              sclb, scld, stpb, stpd, &
-                              info, &
-                              lower, upper)
-            if (info > 0) then
+         ! Set number of good digits in function results
+         if (ndigit < 2) then
+            ws%neta = -1
+            call eta_fcn(model, &
+                         n, m, np, q, &
+                         ws%xplusd, beta, ws%epsmac, ws%nrow, &
+                         ws%betan, ws%fn, &
+                         ifixb, ifixx, ldifx, &
+                         ws%istop, ws%nfev, ws%eta, ws%neta, &
+                         ws%wrk1, ws%wrk2, ws%wrk6, ws%wrk7, &
+                         info, &
+                         lower, upper)
+            if (ws%istop /= 0 .or. info /= 0) then
+               if (info == 0) then
+                  info = 53000
+               end if
+               ws%neta = 0
+               ws%eta = zero
                exit initialization
+            else
+               ws%neta = -ws%neta
             end if
+         else
+            ws%neta = min(ndigit, int(p5 - log10(ws%epsmac)))
+            ws%eta = max(ws%epsmac, ten**(-ndigit))
+         end if
 
-            ! Initialize work space as necessary. The work arrays were set to zero in ODR, except
-            ! for the initial values of DELTA
-            call init_workspace(ws, n, m, np, isodr, initd, &
-                                x, ifixx, ldifx, scld, ldscld, beta, sclb, &
-                                sstol, partol, maxit, taufac, &
-                                job, iprint, lunerr, lunrpt, lower, upper)
+         ! Check bounds are large enough for derivative calculations. Fixed parameters need no
+         ! derivatives.
+         if (.not. opt%anajac .or. opt%chkjac) then
+            do k = 1, np
+               if (ifixb(1) >= 0 .and. ifixb(k) == 0) cycle
+               if (upper(k) - abs(2*derstep(merge(1, 0, opt%cdjac), k, upper(k), ws%ssf, &
+                                            stpb, ws%neta)) < lower(k)) then
+                  info = 90020
+                  exit initialization
+               end if
+            end do
+         end if
 
+         ! Check derivatives if necessary
+         if (opt%chkjac .and. opt%anajac) then
+            ws%ntol = -1
+
+            ! Ensure beta is not too close to bounds for the derivative check
+            betaj = beta
+            call move_beta(np, betaj, lower, upper, ws%ssf, stpb, ws%neta, ws%eta, interval)
+
+            ! Check the derivatives
+            call check_jac(model, &
+                           n, m, np, q, &
+                           beta, betaj, ws%xplusd, &
+                           ifixb, ifixx, ldifx, stpb, stpd, ldstpd, &
+                           ws%ssf, ws%tt, ws%ldtt, &
+                           ws%eta, ws%neta, ws%ntol, ws%nrow, opt%isodr, ws%epsmac, &
+                           ws%fn, ws%fjacb, ws%fjacd, &
+                           ws%msgb, ws%msgd, ws%diff, &
+                           ws%istop, ws%nfev, ws%njev, &
+                           ws%wrk1, ws%wrk2, ws%wrk6, &
+                           interval)
+            if (ws%istop /= 0) then
+               info = 54000
+            elseif (ws%msgb(1) /= 0 .or. ws%msgd(1) /= 0) then
+               info = 40000
+            end if
+         else
+            ! Indicate user supplied derivatives were not checked
             ws%msgb(1) = -1
             ws%msgd(1) = -1
-            ws%tau = -ws%taufac
+         end if
 
-            ! Set up for parameter estimation
-            ! Pull BETA's to be estimated and corresponding scale values
-            call pack_vec(np, ws%npp, ws%betac, beta, ifixb)
-            call pack_vec(np, ws%npp, ws%ss, ws%ssf, ifixb)
+      end block initialization
 
-            ! Check that WD is positive definite and WE is positive semidefinite,
-            ! saving factorization of WE, and counting number of nonzero weights
-            call fctrw(n, m, q, ws%npp, &
-                       isodr, &
-                       we, ldwe, ld2we, wd, ldwd, ld2wd, &
-                       ws%wrk2, ws%wrk4, &
-                       ws%we1, ws%nnzw, info)
+      ! Print appropriate error messages
+      if ((info /= 0) .or. (ws%msgb(1) /= -1)) then
+         ! (for implicit models, IPRINT does not include the digit of the final summary)
+         if (lunerr /= 0 .and. (iprint /= 0 .or. iprstop /= 0)) then
+            call print_errors &
+               (info, lunerr, &
+                n, m, np, q, &
+                ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, &
+                ws%lrwkmin, ws%liwkmin, &
+                ws%fjacb, ws%fjacd, &
+                ws%diff, ws%msgb, opt%isodr, ws%msgd, &
+                ws%xplusd, ws%nrow, ws%neta, ws%ntol)
+         end if
 
-            if (info /= 0) then
-               exit initialization
-            end if
-
-            ! Evaluate the predicted values and weighted EPSILONS at the starting point
-            call unpack_vec(np, ws%betac, beta, ifixb)
-            ws%xplusd = x + ws%delta
-
-            ws%istop = 0
-            call model%fcn(n, m, q, np, ldifx, beta, ws%xplusd, ifixb, ifixx, 002, &
-                           ws%fn, ws%wrk6, ws%wrk1, ws%istop, model%data)
-
-            if (ws%istop == 0) then
-               ws%nfev = ws%nfev + 1
-               if (implicit) then
-                  ws%f = ws%fn
-               else
-                  ws%f = ws%fn - y
+         ! Set INFO to reflect errors in the user supplied Jacobians
+         if (info == 40000) then
+            if (ws%msgb(1) == 2 .or. ws%msgd(1) == 2) then
+               if (ws%msgb(1) == 2) then
+                  info = info + 1000
                end if
-               call scale_mat(n, q, ws%we1, ldwe, ld2we, ws%f, tempret(1:n, 1:q))
-               ws%f = tempret(1:n, 1:q)
-            else
-               info = 52000
-               exit initialization
-            end if
-
-            ! Compute norm of the initial estimates
-            call scale_mat(ws%npp, 1, ws%ss, &
-                           ws%npp, 1, ws%betac, tempret(1:ws%npp, 1:1))
-            ws%wrk(1:ws%npp) = tempret(1:ws%npp, 1)
-
-            if (isodr) then
-               call scale_mat(n, m, ws%tt, &
-                              ws%ldtt, 1, ws%delta, tempret(1:n, 1:m))
-               ws%wrk(ws%npp + 1:ws%npp + n*m) = reshape(tempret(1:n, 1:m), [n*m])
-               ws%pnorm = norm2(ws%wrk(1:ws%npp + n*m))
-            else
-               ws%pnorm = norm2(ws%wrk(1:ws%npp))
-            end if
-
-            ! Compute sum of squares of the weighted EPSILONS and weighted DELTAS
-            ws%wss(3) = sum(ws%f**2)
-            if (isodr) then
-               call scale_mat(n, m, wd, ldwd, ld2wd, ws%delta, tempret(1:n, 1:m))
-               ws%wrk(1:n*m) = reshape(tempret(1:n, 1:m), [n*m])
-               ws%wss(2) = ddot(n*m, ws%delta, 1, ws%wrk, 1)
-            else
-               ws%wss(2) = zero
-            end if
-            ws%wss(1) = ws%wss(3) + ws%wss(2)
-
-            ! Select first row of X + DELTA that contains no zeros
-            ws%nrow = -1
-            call select_row(n, m, ws%xplusd, ws%nrow)
-
-            ! Set number of good digits in function results
-            if (ndigit < 2) then
-               ws%neta = -1
-               call eta_fcn(model, &
-                            n, m, np, q, &
-                            ws%xplusd, beta, ws%epsmac, ws%nrow, &
-                            ws%betan, ws%fn, &
-                            ifixb, ifixx, ldifx, &
-                            ws%istop, ws%nfev, ws%eta, ws%neta, &
-                            ws%wrk1, ws%wrk2, ws%wrk6, ws%wrk7, &
-                            info, &
-                            lower, upper)
-               if (ws%istop /= 0 .or. info /= 0) then
-                  if (info == 0) then
-                     info = 53000
-                  end if
-                  ws%neta = 0
-                  ws%eta = zero
-                  exit initialization
-               else
-                  ws%neta = -ws%neta
+               if (ws%msgd(1) == 2) then
+                  info = info + 100
                end if
             else
-               ws%neta = min(ndigit, int(p5 - log10(ws%epsmac)))
-               ws%eta = max(ws%epsmac, ten**(-ndigit))
-            end if
-
-            ! Check bounds are large enough for derivative calculations. Fixed parameters need no
-            ! derivatives.
-            if (.not. anajac .or. chkjac) then
-               do k = 1, np
-                  if (ifixb(1) >= 0 .and. ifixb(k) == 0) cycle
-                  if (upper(k) - abs(2*derstep(merge(1, 0, cdjac), k, upper(k), ws%ssf, &
-                                               stpb, ws%neta)) < lower(k)) then
-                     info = 90020
-                     exit initialization
-                  end if
-               end do
-            end if
-
-            ! Check derivatives if necessary
-            if (chkjac .and. anajac) then
-               ws%ntol = -1
-
-               ! Ensure beta is not too close to bounds for the derivative check
-               betaj = beta
-               call move_beta(np, betaj, lower, upper, ws%ssf, stpb, ws%neta, ws%eta, interval)
-
-               ! Check the derivatives
-               call check_jac(model, &
-                              n, m, np, q, &
-                              beta, betaj, ws%xplusd, &
-                              ifixb, ifixx, ldifx, stpb, stpd, ldstpd, &
-                              ws%ssf, ws%tt, ws%ldtt, &
-                              ws%eta, ws%neta, ws%ntol, ws%nrow, isodr, ws%epsmac, &
-                              ws%fn, ws%fjacb, ws%fjacd, &
-                              ws%msgb, ws%msgd, ws%diff, &
-                              ws%istop, ws%nfev, ws%njev, &
-                              ws%wrk1, ws%wrk2, ws%wrk6, &
-                              interval)
-               if (ws%istop /= 0) then
-                  info = 54000
-               elseif (ws%msgb(1) /= 0 .or. ws%msgd(1) /= 0) then
-                  info = 40000
-               end if
-            else
-               ! Indicate user supplied derivatives were not checked
-               ws%msgb(1) = -1
-               ws%msgd(1) = -1
-            end if
-
-         end block initialization
-
-         ! Print appropriate error messages
-         if ((info /= 0) .or. (ws%msgb(1) /= -1)) then
-            ! (for implicit models, IPRINT does not include the digit of the final summary)
-            if (lunerr /= 0 .and. (iprint /= 0 .or. iprstop /= 0)) then
-               call print_errors &
-                  (info, lunerr, &
-                   n, m, np, q, &
-                   ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, &
-                   ws%lrwkmin, ws%liwkmin, &
-                   ws%fjacb, ws%fjacd, &
-                   ws%diff, ws%msgb, isodr, ws%msgd, &
-                   ws%xplusd, ws%nrow, ws%neta, ws%ntol)
-            end if
-
-            ! Set INFO to reflect errors in the user supplied Jacobians
-            if (info == 40000) then
-               if (ws%msgb(1) == 2 .or. ws%msgd(1) == 2) then
-                  if (ws%msgb(1) == 2) then
-                     info = info + 1000
-                  end if
-                  if (ws%msgd(1) == 2) then
-                     info = info + 100
-                  end if
-               else
-                  info = 0
-               end if
-            end if
-            if (info /= 0) then
-               return
+               info = 0
             end if
          end if
       end if
 
-      ! Save the initial values of BETA
-      ws%beta0 = beta
+   end subroutine initialize
 
-      ! Find least squares solution
-      ws%fs = ws%fn
-      call odrsolve(head, firstitr, printpen, &
-                    model, n, m, np, q, beta, y, x, &
-                    we, ldwe, ld2we, wd, ldwd, ld2wd, &
-                    ifixb, ifixx, ldifx, &
-                    stpb, stpd, ldstpd, &
-                    ws, tempret, info, iprstop)
+   impure subroutine resume( &
+      ws, n, q, y, ldwe, ld2we, implicit, &
+      job, iprint, sstol, partol, maxit, tempret, info)
+   !! Prepare the work space to continue a previous fit.
 
-      maxit1 = ws%maxit - ws%niter
+      use odrpack_kinds, only: zero, one
 
-      tstimp = zero
-      do k = 1, np
-         if (beta(k) == zero) then
-            tstimp = max(tstimp, abs(beta(k) - ws%beta0(k))/ws%ssf(k))
-         else
-            tstimp = max(tstimp, abs(beta(k) - ws%beta0(k))/abs(beta(k)))
-         end if
-      end do
+      type(workspace_t), intent(in) :: ws
+         !! Named access to the work arrays. Their values are updated.
+      integer, intent(in) :: n
+         !! Number of observations.
+      integer, intent(in) :: q
+         !! Number of responses per observation.
+      real(dp), intent(in) :: y(n, q)
+         !! Dependent variable. Unused when the model is implicit.
+      integer, intent(in) :: ldwe
+         !! Leading dimension of array `we`.
+      integer, intent(in) :: ld2we
+         !! Second dimension of array `we`.
+      logical, intent(in) :: implicit
+         !! Variable designating whether the solution is by implicit ODR (`.true.`) or explicit
+         !! ODR (`.false.`).
+      integer, intent(in) :: job
+         !! Variable controlling problem initialization and computational method.
+      integer, intent(in) :: iprint
+         !! Print control variable. If negative, the previous value is kept.
+      real(dp), intent(in) :: sstol
+         !! Sum-of-squares convergence stopping tolerance. If not in `[0, 1)`, the previous value
+         !! is kept.
+      real(dp), intent(in) :: partol
+         !! Parameter convergence stopping tolerance. If not in `[0, 1)`, the previous value is
+         !! kept.
+      integer, intent(in) :: maxit
+         !! Number of additional iterations allowed. If negative, the default value (10) is used.
+      real(dp), intent(inout) :: tempret(:, :)
+         !! Temporary work array for holding return values before copying to a lower rank array.
+      integer, intent(inout) :: info
+         !! Variable designating why the computations were stopped. Reset to zero if further
+         !! iterations are allowed.
 
-   end subroutine odrstart
+      ! Reset maximum number of iterations
+      if (maxit >= 0) then
+         ws%maxit = ws%niter + maxit
+      else
+         ws%maxit = ws%niter + 10
+      end if
+
+      if (ws%niter < ws%maxit) info = 0
+
+      ws%job = job
+      if (iprint >= 0) ws%iprint = iprint
+      if (partol >= zero .and. partol < one) ws%partol = partol
+      if (sstol >= zero .and. sstol < one) ws%sstol = sstol
+
+      ! Recover the total number of Levenberg-Marquardt steps
+      ws%olmavg = ws%olmavg*ws%niter
+
+      call weight_residuals(ws, n, q, y, ldwe, ld2we, implicit, tempret)
+      ws%wss(3) = sum(ws%f**2)
+      ws%wss(1) = ws%wss(3) + ws%wss(2)
+
+   end subroutine resume
+
+   subroutine weight_residuals(ws, n, q, y, ldwe, ld2we, implicit, tempret)
+   !! Compute the weighted `epsilon`s `ws%f` for the predicted values `ws%fn`.
+
+      use odrpack_core, only: scale_mat
+
+      type(workspace_t), intent(in) :: ws
+         !! Named access to the work arrays. Their values are updated.
+      integer, intent(in) :: n
+         !! Number of observations.
+      integer, intent(in) :: q
+         !! Number of responses per observation.
+      real(dp), intent(in) :: y(n, q)
+         !! Dependent variable. Unused when the model is implicit.
+      integer, intent(in) :: ldwe
+         !! Leading dimension of array `we`.
+      integer, intent(in) :: ld2we
+         !! Second dimension of array `we`.
+      logical, intent(in) :: implicit
+         !! Variable designating whether the solution is by implicit ODR (`.true.`) or explicit
+         !! ODR (`.false.`).
+      real(dp), intent(inout) :: tempret(:, :)
+         !! Temporary work array for holding return values before copying to a lower rank array.
+
+      if (implicit) then
+         ws%f = ws%fn
+      else
+         ws%f = ws%fn - y
+      end if
+      call scale_mat(n, q, ws%we1, ldwe, ld2we, ws%f, tempret(1:n, 1:q))
+      ws%f = tempret(1:n, 1:q)
+
+   end subroutine weight_residuals
 
    impure subroutine odrsolve( &
       head, firstitr, printpen, &
@@ -1211,8 +1268,8 @@ contains
    !! Iteratively compute least squares solution.
 
       use odrpack_kinds, only: zero, one
-      use odrpack_core, only: eval_jac, pack_vec, scale_mat, set_flags, &
-                              trust_region_bounded, unpack_vec, vcv_beta
+      use odrpack_core, only: eval_jac, pack_vec, scale_mat, trust_region_bounded, &
+                              unpack_vec, vcv_beta
       use odrpack_reports, only: print_reports
       use blas_interfaces, only: ddot
 
@@ -1290,21 +1347,16 @@ contains
                   tsnorm
 
       integer, parameter :: ludflt = output_unit
-      integer :: i, ipr1, ipr2, ipr2f, ipr3, istopc, iwrk, l, looped, nlms, npu
-      logical :: anajac, cdjac, chkjac, cnvpar, cnvss, didvcv, dovcv, implicit, initd, intdbl, &
-                 isodr, lstep, redoj, restart, shifted, stopped
+      integer :: i, istopc, iwrk, l, looped, nlms, npu
+      logical :: cnvpar, cnvss, didvcv, intdbl, lstep, shifted, stopped
 
       ! Local arrays
       real(dp) :: loweru(np), upperu(np)
 
+      type(options_t) :: opt
+
       ! Variable Definitions (alphabetically)
       !  ACTRED:   The actual relative reduction in the sum-of-squares.
-      !  ANAJAC:   The variable designating whether the Jacobians are computed by finite
-      !            differences (FALSE) or not (TRUE).
-      !  CDJAC:    The variable designating whether the Jacobians are computed by central
-      !            differences (TRUE) or by forward differences (FALSE).
-      !  CHKJAC:   The variable designating whether the user supplied Jacobians are to be
-      !            checked (TRUE) or not (FALSE).
       !  CNVPAR:   The variable designating whether parameter convergence was attained
       !            (TRUE) or not (FALSE).
       !  CNVSS:    The variable designating whether sum-of-squares convergence was attained
@@ -1313,26 +1365,10 @@ contains
       !  DIDVCV:   The variable designating whether the covariance matrix was computed
       !            (TRUE) or not (FALSE).
       !  DIRDER:   The directional derivative.
-      !  DOVCV:    The variable designating whether the covariance matrix should to be
-      !            computed (TRUE) or not (FALSE).
       !  I:        An indexing variable.
-      !  IMPLICIT: The variable designating whether the solution is by implicit ODR (TRUE)
-      !            or explicit ODR (FALSE).
       !  INFO:     The variable designating why the computations were stopped.
-      !  INITD:    The variable designating whether delta is initialized to zero (TRUE) or
-      !            to the values in the first N by M elements of array work (FALSE).
       !  INTDBL:   The variable designating whether internal doubling is to be used (TRUE)
       !            or not (FALSE).
-      !  IPR1:     The value of the 4th digit (from the right) of iprint, which controls the
-      !            initial summary report.
-      !  IPR2:     The value of the 3rd digit (from the right) of iprint, which controls the
-      !            final iteration report.
-      !  IPR2F:    The value of the 2nd digit (from the right) of iprint, which controls the
-      !            frequency of the iteration reports.
-      !  IPR3:     The value of the 1st digit (from the right) of iprint, which controls the
-      !            final summary report.
-      !  ISODR:    The variable designating whether the solution is by ODR (TRUE) or
-      !            OLS (FALSE).
       !  ISTOPC:   The variable designating whether the computations were stoped due to some
       !            numerical error within routine  DODSTP.
       !  IWRK:     An index variable.
@@ -1345,13 +1381,10 @@ contains
       !  LUDFLT:   The default logical unit number, used for computation reports to the screen.
       !  NLMS:     The number of Levenberg-Marquardt steps taken.
       !  NPU:      The number of unfixed parameters.
+      !  OPT:      The options encoded in JOB and IPRINT.
       !  PRERED:   The predicted relative reduction in the sum-of-squares.
       !  RATIO:    The ratio of the actual relative reduction to the predicted relative reduction
       !            in the sum-of-squares.
-      !  REDOJ:    The variable designating whether the Jacobian matrix is to be recomputed for
-      !            the computation of the covariance matrix (TRUE) or not (FALSE).
-      !  RESTART:  The variable designating whether the call is a restart (TRUE) or
-      !            not (FALSE).
       !  RNORM:    The norm of the weighted errors.
       !  RNORMN:   The new norm of the weighted errors.
       !  RSS:      The residual sum of squares.
@@ -1365,25 +1398,22 @@ contains
       !  TSNORM:   The norm of the scaled step.
       !  UPPERU:   The upper bound for unfixed BETAs.
 
+      ! Save the initial values of BETA
+      ws%beta0 = beta
+
       ! Initialize necessary variables
+      opt = decode_options(ws%job, ws%iprint)
+      ws%fs = ws%fn
       didvcv = .false.
       intdbl = .false.
       lstep = .true.
 
       call pack_vec(np, npu, loweru, ws%lower, ifixb)
       call pack_vec(np, npu, upperu, ws%upper, ifixb)
-      call set_flags(ws%job, restart, initd, dovcv, redoj, anajac, cdjac, chkjac, isodr, implicit)
-
-      ! Set up print control variables
-      ipr1 = mod(ws%iprint, 10000)/1000
-      ipr2 = mod(ws%iprint, 1000)/100
-      ipr2f = mod(ws%iprint, 100)/10
-      ipr3 = mod(ws%iprint, 10)
-
       rnorm = sqrt(ws%wss(1))
 
       ! Print initial summary if desired
-      call report(1, ipr1, ifixb)
+      call report(1, opt%print_initial, ifixb)
 
       stopped = .false.
 
@@ -1395,7 +1425,7 @@ contains
 
       elseif (ws%niter >= ws%maxit) then
          ! Number of iterations already equals maximum permitted
-         if (.not. restart) info = 4
+         if (.not. opt%restart) info = 4
          ws%istop = 0
 
       else
@@ -1429,7 +1459,7 @@ contains
                                             ws%f, ws%fjacb, ws%fjacd, &
                                             wd, ldwd, ld2wd, ws%ss, ws%tt, ws%ldtt, ws%delta, &
                                             ws%betac, loweru, upperu, &
-                                            ws%alpha, ws%tau, ws%eta, isodr, &
+                                            ws%alpha, ws%tau, ws%eta, opt%isodr, &
                                             ws%wrk6, ws%omega, &
                                             ws%u, ws%qraux, ws%jpvt, &
                                             ws%s, ws%t, nlms, ws%rcond, ws%irank, &
@@ -1447,7 +1477,7 @@ contains
                ! Compute BETAN = BETAC + S
                !         DELTAN = DELTA + T
                ws%betan = ws%betac + ws%s
-               if (isodr) ws%deltan = ws%delta + ws%t
+               if (opt%isodr) ws%deltan = ws%delta + ws%t
 
                ! Make sure that rounding errors do not move parameters off their bounds
                do i = 1, npu
@@ -1467,7 +1497,7 @@ contains
                   do i = 1, n
                      iwrk = iwrk + 1
                      ws%wrk(iwrk) = dot_product(ws%fjacb(i, 1:ws%npp, l), ws%s(1:ws%npp))
-                     if (isodr) then
+                     if (opt%isodr) then
                         ws%wrk(iwrk) = ws%wrk(iwrk) + dot_product(ws%fjacd(i, :, l), ws%t(i, :))
                      end if
                   end do
@@ -1475,7 +1505,7 @@ contains
 
                if (shifted) cross = dot_product(ws%wrk(1:n*q), reshape(ws%f, [n*q]))
 
-               if (isodr) then
+               if (opt%isodr) then
                   temp = weighted_sumsq(ws%t)
                   if (shifted) cross = cross + ddot(n*m, ws%delta, 1, &
                                                     ws%wrk(n*q + 1:n*q + n*m), 1)
@@ -1518,7 +1548,7 @@ contains
                   call get_residuals(ws%fn, ws%wrk)
                   call scale_mat(n, q, ws%we1, ldwe, ld2we, ws%wrk, tempret(1:n, 1:q))
                   ws%wrk(1:n*q) = reshape(tempret(1:n, 1:q), [n*q])
-                  if (isodr) then
+                  if (opt%isodr) then
                      temp = weighted_sumsq(ws%deltan)
                      rnormn = sqrt(ddot(n*q, ws%wrk, 1, ws%wrk, 1) + temp)
                   else
@@ -1568,7 +1598,7 @@ contains
                   ws%tau = temp*min(ws%tau, tsnorm/p1)
                   ! For implicit models, TAU is not used to test convergence, so it must not shrink
                   ! to zero
-                  if (implicit) ws%tau = max(ws%tau, taumin)
+                  if (opt%implicit) ws%tau = max(ws%tau, taumin)
                   ws%alpha = ws%alpha/temp
                elseif (ws%alpha == zero) then
                   ws%tau = tsnorm/p5
@@ -1615,18 +1645,18 @@ contains
                        (abs(actred) <= ws%sstol .and. &
                         prered <= ws%sstol .and. &
                         p5*ratio <= one)
-               cnvpar = (ws%tau <= ws%partol*ws%pnorm) .and. (.not. implicit)
+               cnvpar = (ws%tau <= ws%partol*ws%pnorm) .and. (.not. opt%implicit)
                if (cnvss) info = 1
                if (cnvpar) info = 2
                if (cnvss .and. cnvpar) info = 3
 
                ! Print iteration report
                if (info /= 0 .or. lstep) then
-                  if (ipr2 /= 0 .and. ipr2f /= 0 .and. ws%lunrpt /= 0) then
-                     if (ipr2f == 1 .or. mod(ws%niter, ipr2f) == 1) then
+                  if (opt%print_iter /= 0 .and. opt%print_freq /= 0 .and. ws%lunrpt /= 0) then
+                     if (opt%print_freq == 1 .or. mod(ws%niter, opt%print_freq) == 1) then
                         call unpack_vec(np, ws%betac, beta, ifixb)
                         ws%wss(1) = rnorm*rnorm
-                        call report(2, ipr2, ifixb)
+                        call report(2, opt%print_iter, ifixb)
                         firstitr = .false.
                         printpen = .false.
                      end if
@@ -1655,15 +1685,15 @@ contains
 
          ! Compute covariance matrix of estimated parameters in upper NP by NP portion
          ! of RWORK(VCV) if requested
-         if (dovcv .and. ws%istop == 0) then
+         if (opt%dovcv .and. ws%istop == 0) then
 
             ! Re-evaluate Jacobian at final solution, if requested
             ! Otherwise, Jacobian from beginning of last iteration will be used
             ! to compute covariance matrix
-            if (redoj) call update_jacobian(stopped)
+            if (opt%redoj) call update_jacobian(stopped)
 
-            if (.not. stopped .and. (redoj .or. ws%niter >= 1)) then
-               if (implicit) then
+            if (.not. stopped .and. (opt%redoj .or. ws%niter >= 1)) then
+               if (opt%implicit) then
                   rss = weighted_sumsq(ws%delta)
                else
                   rss = rnorm*rnorm
@@ -1671,7 +1701,7 @@ contains
                call vcv_beta(n, m, np, q, ws%npp, &
                              ws%f, ws%fjacb, ws%fjacd, &
                              wd, ldwd, ld2wd, ws%ssf, ws%ss, ws%tt, ws%ldtt, ws%delta, &
-                             ws%eta, isodr, &
+                             ws%eta, opt%isodr, &
                              ws%vcv, ws%sd, &
                              ws%wrk6, ws%omega, &
                              ws%u, ws%qraux, ws%jpvt, &
@@ -1754,7 +1784,7 @@ contains
          ! Set JPVT to indicate dropped, fixed and estimated parameters
          ws%wrk3 = ws%jpvt
          ws%jpvt = -2
-         if (redoj .or. ws%niter >= 1) then
+         if (opt%redoj .or. ws%niter >= 1) then
             do i = 1, ws%npp
                j = int(ws%wrk3(i))
                if (i <= ws%npp - ws%irank) then
@@ -1786,7 +1816,7 @@ contains
          ! Compute weighted sums of squares for return to user
          call scale_mat(n, q, ws%we1, ldwe, ld2we, ws%f, ws%wrk(1:n*q))
          ws%wss(3) = ddot(n*q, ws%wrk, 1, ws%wrk, 1)
-         if (isodr) then
+         if (opt%isodr) then
             ws%wss(2) = weighted_sumsq(ws%delta)
          else
             ws%wss(2) = zero
@@ -1813,8 +1843,10 @@ contains
 
          ! Print final summary
          ! For implicit models, these errors end the computations before the last call
-         if (info/10000 == 5 .or. info == 60001) ipr3 = max(ipr3, iprstop)
-         call report(3, ipr3, ws%jpvt)
+         if (info/10000 == 5 .or. info == 60001) then
+            opt%print_final = max(opt%print_final, iprstop)
+         end if
+         call report(3, opt%print_final, ws%jpvt)
 
       end subroutine finalize
 
@@ -1836,14 +1868,14 @@ contains
             !! or not (`.false.`).
 
          call eval_jac(model, &
-                       anajac, cdjac, &
+                       opt%anajac, opt%cdjac, &
                        n, m, np, q, &
                        ws%betac, beta, stpb, &
                        ifixb, ifixx, ldifx, &
                        x, ws%delta, ws%xplusd, stpd, ldstpd, &
                        ws%ssf, ws%tt, ws%ldtt, ws%neta, ws%fs, &
                        ws%t, ws%wrk1, ws%wrk2, ws%wrk3, ws%wrk6, tempret, &
-                       ws%fjacb, isodr, ws%fjacd, ws%we1, ldwe, ld2we, &
+                       ws%fjacb, opt%isodr, ws%fjacd, ws%we1, ldwe, ld2we, &
                        ws%njev, ws%nfev, ws%istop, info, &
                        ws%lower, ws%upper)
          if (ws%istop /= 0) info = 51000
@@ -1859,7 +1891,7 @@ contains
          real(dp), intent(out) :: res(n, q)
             !! Unweighted `epsilon`s.
 
-         if (implicit) then
+         if (opt%implicit) then
             res = fval
          else
             res = fval - y
@@ -1876,7 +1908,7 @@ contains
             !! Values for `delta`. Not used for OLS.
 
          call scale_mat(ws%npp, 1, ws%ss, ws%npp, 1, b, ws%wrk(1:ws%npp))
-         if (isodr) then
+         if (opt%isodr) then
             call scale_mat(n, m, ws%tt, ws%ldtt, 1, d, ws%wrk(ws%npp + 1:ws%npp + n*m))
             res = norm2(ws%wrk(1:ws%npp + n*m))
          else
@@ -1898,6 +1930,26 @@ contains
       end function weighted_sumsq
 
    end subroutine odrsolve
+
+   pure type(options_t) function decode_options(job, iprint) result(res)
+   !! Decode the digits of `job` and `iprint`.
+
+      use odrpack_core, only: set_flags
+
+      integer, intent(in) :: job
+         !! Variable controlling problem initialization and computational method.
+      integer, intent(in) :: iprint
+         !! Print control variable, without default values.
+
+      call set_flags(job, res%restart, res%initd, res%dovcv, res%redoj, res%anajac, res%cdjac, &
+                     res%chkjac, res%isodr, res%implicit)
+
+      res%print_initial = mod(iprint, 10000)/1000
+      res%print_iter = mod(iprint, 1000)/100
+      res%print_freq = mod(iprint, 100)/10
+      res%print_final = mod(iprint, 10)
+
+   end function decode_options
 
    subroutine bind_workspace( &
       ws, n, m, q, np, ldwe, ld2we, isodr, rwork, iwork)
