@@ -1964,7 +1964,7 @@ contains
       integer :: i, j, k, l
       character(len=1) :: flag
       character(len=3) :: typ
-      character(len=25) :: fmt1
+      character(len=10) :: resp
       character(len=22) :: label
 
       ! Local arrays
@@ -1972,13 +1972,13 @@ contains
 
       ! Variable Definitions (alphabetically)
       !  FLAG:    The character string indicating highly questionable results.
-      !  FMT1:    The format for the names of the elements of DELTA and X.
       !  FTNOTE:  The array controling footnotes.
       !  I:       An index variable.
       !  J:       An index variable.
       !  K:       An index variable.
       !  L:       An index variable.
       !  LABEL:   The name of an element of DELTA or X.
+      !  RESP:    The number of the current response as text.
       !  TYP:     The character string indicating solution type, ODR or OLS.
 
       ! Set up for footnotes
@@ -2014,16 +2014,10 @@ contains
       end if
       write (lunerr, 1000) typ
 
-      ! Row numbers with more than two digits take the place of leading blanks
-      if (nrow <= 99) then
-         fmt1 = "(3X, A, I2, ',', I2, ')')"
-      else
-         fmt1 = "(A, I5, ',', I2, ')')"
-      end if
-
       do l = 1, q
 
-         write (lunerr, 2100) l, nrow
+         write (resp, merge('(I2)', '(I0)', l <= 99)) l
+         write (lunerr, 2100) trim(resp), nrow
          write (lunerr, 2200)
 
          do i = 1, np
@@ -2048,7 +2042,7 @@ contains
          end do
          if (isodr) then
             do i = 1, m
-               write (label, fmt1) '       DELTA(', nrow, i
+               label = element('DELTA(', i)
                k = msgd(l, i)
                if (k == 7) then
                   flag = '*'
@@ -2094,7 +2088,7 @@ contains
       write (lunerr, 8100) nrow
 
       do j = 1, m
-         write (label, fmt1) '       X(', nrow, j
+         label = element('X(', j)
          write (lunerr, 8110) trim(label), xplusd(nrow, j)
       end do
 
@@ -2103,7 +2097,7 @@ contains
 1000  format &
          (//' *** Derivative checking report for fit by method of ', A3, &
            ' ***'/)
-2100  format(/'     For response ', I2, ' of observation ', I5/)
+2100  format(/'     For response ', A, ' of observation ', I5/)
 2200  format('                      ', '         User', &
              '               ', '                '/ &
              '                      ', '     Supplied', &
@@ -2196,6 +2190,24 @@ contains
            '       -values of the explanatory variables at this row'/)
 8110  format &
          (A, 1X, 1P, 3E16.8)
+
+   contains
+
+      pure function element(name, j) result(res)
+      !! Name of the element `(nrow, j)` of an array, aligned to the right. Numbers with more than
+      !! two digits take the place of leading blanks.
+
+         character(len=*), intent(in) :: name
+            !! Name of the array, with the opening parenthesis.
+         integer, intent(in) :: j
+            !! Column.
+         character(len=len(name) + 16) :: res
+
+         write (res, '(A, '//merge('I2', 'I5', nrow <= 99)//', ",", '// &
+                merge('I2', 'I0', j <= 99)//', ")")') name, nrow, j
+         res = adjustr(res)
+
+      end function element
 
    end subroutine print_error_derivative
 

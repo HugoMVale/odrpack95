@@ -52,7 +52,10 @@ contains
       istop = 0
       if (mod(ideval, 10) /= 0) f(:, 1) = beta(1)*xplusd(:, 1)
       if (mod(ideval/10, 10) /= 0) fjacb(:, 1, 1) = xplusd(:, 1)
-      if (mod(ideval/100, 10) /= 0) fjacd(:, 1, 1) = beta(1)
+      if (mod(ideval/100, 10) /= 0) then
+         fjacd = 0.0_dp
+         fjacd(:, 1, 1) = beta(1)
+      end if
 
    end subroutine fcn_line
 
@@ -1159,11 +1162,12 @@ contains
    end subroutine test_report_large_numbers
 
    subroutine test_report_many_columns()
-   !! Column numbers with more than two digits are printed in full in the long initial report.
+   !! Column and response numbers with more than two digits are printed in full in the long initial
+   !! report and in the report of the derivative check.
 
       integer, parameter :: mc = 100
-      type(odrpack_model) :: line
-      real(dp) :: beta(1), xc(2, mc), yc(2, 1)
+      type(odrpack_model) :: line, waves
+      real(dp) :: beta(1), xc(2, mc), yc(2, 1), yr(2, mc)
       integer :: k, info, unit
 
       line%fcn => fcn_line
@@ -1183,6 +1187,27 @@ contains
          call check(has_line(unit, '       N,100   2.000E+00'), 'many columns, last row')
          close (unit)
       end do
+
+      ! Derivative check
+      open (newunit=unit, status='scratch')
+      beta = 1.0_dp
+      call odr(line, 2, mc, 1, 1, beta, yc, xc, job=20, iprint=1000, lunrpt=unit, lunerr=unit, &
+               info=info)
+      call check(has_line(unit, '          DELTA( 1,99)'), 'many columns, check, two digits')
+      call check(has_line(unit, '         DELTA( 1,100)     0.00E+00'), 'many columns, check')
+      call check(has_line(unit, '          X( 1,99)   1.00000000E+00'), 'many columns, x, two digits')
+      call check(has_line(unit, '         X( 1,100)   1.00000000E+00'), 'many columns, x')
+      close (unit)
+
+      waves%fcn => fcn_waves
+      open (newunit=unit, status='scratch')
+      beta = 1.0_dp
+      yr = 1.0_dp
+      call odr(waves, 2, 1, mc, 1, beta, yr, xc(:, 1:1), job=20, iprint=1000, lunrpt=unit, &
+               lunerr=unit, info=info)
+      call check(has_line(unit, '     For response 99 of observation     1'), 'responses, two digits')
+      call check(has_line(unit, '     For response 100 of observation     1'), 'responses, three digits')
+      close (unit)
 
    end subroutine test_report_many_columns
 
