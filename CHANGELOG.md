@@ -29,6 +29,7 @@ attributed to the wrong parameter and response in the report.
 as questionable, so `info` is 1000 higher for such fits (e.g. 1001 instead of 1).
 * **Derivative check**: An array was read out of bounds if `x` has more columns than there are parameters. The results were not
 affected.
+* **Derivative check**: If `beta` starts close to a bound, one function evaluation was counted as a Jacobian evaluation in the report.
 * **Confidence intervals**: The 95% confidence intervals in the printed reports were slightly too wide for 7 or more degrees of freedom
 (0.25% for 7, less than 0.01% from 20 on).
 * **Triangular systems**: `solve_trl` (in `odrpack_core`) read out of bounds with `job = 3`, and did not set all unknowns of zero

@@ -3177,7 +3177,7 @@ contains
          if (istop /= 0) then
             return
          else
-            njev = njev + 1
+            nfev = nfev + 1
          end if
       end if
 

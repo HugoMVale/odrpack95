@@ -6,6 +6,8 @@ module test_derivative_check_m
 
    ! Number of calls made to the model, and call at which the model asks to stop
    integer :: ncalls = 0, stop_at = 0
+   ! Number of evaluations of the function and of the derivatives
+   integer :: nfcn = 0, njac = 0
    ! Shape of the scalar function
    integer :: shape_id = 0
    ! Errors added to the derivatives of the second response with respect to BETA(2) and X(:, 2)
@@ -69,10 +71,12 @@ contains
       end if
 
       if (mod(ideval, 10) /= 0) then
+         nfcn = nfcn + 1
          f(:, 1) = beta(1)*exp(xplusd(:, 1)) + beta(2)*xplusd(:, 2)
          f(:, 2) = beta(1)*xplusd(:, 1) + beta(2)*(1.0_dp + xplusd(:, 2))**2
       end if
       if (mod(ideval/10, 10) /= 0) then
+         njac = njac + 1
          fjacb(:, 1, 1) = exp(xplusd(:, 1))
          fjacb(:, 2, 1) = xplusd(:, 2)
          fjacb(:, 1, 2) = xplusd(:, 1)
@@ -113,7 +117,7 @@ program test_derivative_check
 
    use iso_fortran_env, only: dp => real64
    use odrpack, only: odr, odrpack_model, workspace_dimensions
-   use test_derivative_check_m, only: fcn, fcn_plane, fcn_scalar, g, ncalls, stop_at, shape_id, &
+   use test_derivative_check_m, only: fcn, fcn_plane, fcn_scalar, g, ncalls, stop_at, shape_id, nfcn, njac, &
                                       error_b, error_x
    implicit none
 
@@ -128,6 +132,7 @@ program test_derivative_check
    call test_bounds()
    call test_narrow_bounds()
    call test_more_columns()
+   call test_counts()
    call test_odr_interrupted()
 
 contains
@@ -410,6 +415,38 @@ contains
       error_x = 0.0_dp
 
    end subroutine test_more_columns
+
+   subroutine test_counts()
+   !! The reported numbers of function and Jacobian evaluations are correct. If the starting point is
+   !! close to a bound, the check needs an additional function evaluation.
+
+      use odrpack_core, only: loc_iwork
+      real(dp) :: beta(np), lower(np)
+      real(dp), allocatable :: rwork(:)
+      integer, allocatable :: iwork(:)
+      integer :: i, info, lrwork, liwork, idx(23)
+
+      call set_data()
+      call workspace_dimensions(n, m, q, np, .true., lrwork, liwork)
+      allocate (rwork(lrwork), iwork(liwork))
+      call loc_iwork(m, q, np, &
+                     idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), idx(9), &
+                     idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), idx(17), &
+                     idx(18), idx(19), idx(20), idx(21), idx(22), idx(23))
+      do i = 1, 2
+         lower = start
+         if (i == 1) lower = start - 10.0_dp
+         beta = start
+         nfcn = 0
+         njac = 0
+         call odr(model, n, m, q, np, beta, y, x, job=20, lower=lower, iprint=0, info=info, &
+                  rwork=rwork, iwork=iwork)
+         call check(info < 10000, 'counts, info')
+         call check(iwork(idx(17)) == nfcn, 'counts, function')
+         call check(iwork(idx(18)) == njac, 'counts, Jacobian')
+      end do
+
+   end subroutine test_counts
 
    subroutine test_odr_interrupted()
    !! A stop requested before the iterations start is reported, whatever the stage.
