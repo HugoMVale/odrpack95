@@ -398,18 +398,19 @@ contains
       do i = 1, n
          xp(i, :) = [1.0_dp*i, 2.0_dp + cos(1.0_dp*i), 2.0_dp + sin(2.0_dp*i)]
       end do
-      yp(:, 1) = xp(:, 1) + 2*xp(:, 2) + 3*xp(:, 3)
+      ! The starting point is not the solution, as it depends on rounding errors if that is detected
+      yp(:, 1) = xp(:, 1) + 2*xp(:, 2) + 3*xp(:, 3) + 0.1_dp
       do i = 1, size(errors)
          error_x = errors(i)
          beta = 1.0_dp
          call odr(plane, n, mp, 1, 1, beta, yp, xp, job=20, maxit=0, iprint=0, info=info)
          select case (i)
          case (1)
-            call check(info == 1, 'more columns, correct derivatives')
+            call check(info == 4, 'more columns, correct derivatives')
          case (2)
             call check(info == 40100, 'more columns, wrong derivative')
          case (3)
-            call check(info == 1001, 'more columns, zero derivative')
+            call check(info == 1004, 'more columns, zero derivative')
          end select
       end do
       error_x = 0.0_dp
