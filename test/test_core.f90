@@ -88,33 +88,41 @@ contains
 
    subroutine test_solve_trl()
    !! Solve systems with all combinations of zero and nonzero diagonal elements. The unknowns
-   !! of the zero elements are set to zero; the others satisfy their equations.
-   !! @note: `job = 3`, and `job = 2` with a zero first element, are not tested; see
-   !! `coverage-findings.md`.
+   !! of the zero elements are set to zero; the others satisfy their equations. The elements that
+   !! must not be used (other triangle, additional row of T and element of B) are very large.
 
       use odrpack_core, only: solve_trl
-      integer, parameter :: n = 3, jobs(3) = [1, 2, 4]
-      real(dp) :: t(n, n), a(n, n), b(n), x(n)
-      integer :: i, j, k, mask
+      integer, parameter :: n = 3
+      real(dp), parameter :: unused = 1.0e30_dp
+      real(dp) :: t(n + 1, n), a(n, n), b(n), x(n + 1)
+      integer :: i, j, job, mask
+      logical :: lower
 
       b = [4.0_dp, -3.0_dp, 7.0_dp]
-      do k = 1, size(jobs)
+      do job = 1, 4
+         lower = job == 1 .or. job == 3
          do mask = 0, 2**n - 1
-            if (jobs(k) == 2 .and. mask /= 0 .and. .not. btest(mask, 0)) cycle
-            t = 0.0_dp
+            t = unused
+            a = 0.0_dp
             do j = 1, n
                do i = 1, n
-                  if ((jobs(k) == 1 .and. i > j) .or. (jobs(k) /= 1 .and. i < j)) t(i, j) = i + 0.5_dp*j
+                  if (i == j) then
+                     a(i, j) = merge(1.0_dp + j, 0.0_dp, btest(mask, j - 1))
+                  elseif (lower .eqv. i > j) then
+                     a(i, j) = i + 0.5_dp*j
+                  else
+                     cycle
+                  end if
+                  t(i, j) = a(i, j)
                end do
-               if (btest(mask, j - 1)) t(j, j) = 1.0_dp + j
             end do
-            a = t
-            if (jobs(k) == 4) a = transpose(t)
-            x = b
-            call solve_trl(n, t, n, x, jobs(k))
+            if (job >= 3) a = transpose(a)
+            x(1:n) = b
+            x(n + 1) = unused
+            call solve_trl(n, t, n + 1, x(1:n), job)
             do j = 1, n
                if (btest(mask, j - 1)) then
-                  call check(abs(dot_product(a(j, :), x) - b(j)) <= tol, 'solve_trl, equation')
+                  call check(abs(dot_product(a(j, :), x(1:n)) - b(j)) <= tol, 'solve_trl, equation')
                else
                   call check(abs(x(j)) <= 0.0_dp, 'solve_trl, zero diagonal')
                end if

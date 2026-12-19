@@ -5603,7 +5603,7 @@ contains
          b(jn) = b(jn)/t(jn, jn)
          do j = jn - 1, j1, -1
             temp = -b(j + 1)
-            b(1:j) = b(1:j) + temp*t(1:j, j + 1)
+            b(j1:j) = b(j1:j) + temp*t(j1:j, j + 1)
             if (t(j, j) /= zero) then
                b(j) = b(j)/t(j, j)
             else
@@ -5615,7 +5615,7 @@ contains
          ! Solve trans(T)*X=B for T lower triangular.
          b(jn) = b(jn)/t(jn, jn)
          do j = jn - 1, j1, -1
-            b(j) = b(j) - dot_product(t(j + 1:jn + 1, j), b(j + 1:jn + 1))
+            b(j) = b(j) - dot_product(t(j + 1:jn, j), b(j + 1:jn))
             if (t(j, j) /= zero) then
                b(j) = b(j)/t(j, j)
             else
