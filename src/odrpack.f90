@@ -677,7 +677,7 @@ contains
       logical :: converged, firstitr, head, last, printpen
 
       ! Local arrays
-      real(dp) :: penalty(1, 1, 1)
+      real(dp) :: penalty(1, 1, q)
 
       type(options_t) :: opt
       type(workspace_t) :: ws
@@ -697,7 +697,8 @@ contains
       !  MAXIT_:    The number of iterations allowed for implicit models, for all penalty
       !             parameter values together.
       !  OPT:       The options encoded in JOB.
-      !  PENALTY:   The penalty parameter for an implicit model, used instead of WE.
+      !  PENALTY:   The penalty parameter for an implicit model, used instead of WE. All elements
+      !             have the same value.
       !  PRINT_FINAL: The level of the final summary for implicit models.
       !  PRINTPEN:  The value designating whether the penalty parameter is to be printed in the
       !             iteration report (TRUE) or not (FALSE).
