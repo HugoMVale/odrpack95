@@ -585,6 +585,16 @@ contains
       call odr(model, n, m, q, np, beta, y, x, lower=[1.0_dp, 5.0_dp]*far, upper=[0.5_dp, 9.0_dp]*far, &
                iprint=1, lunrpt=lun, lunerr=lun, info=info)
       call check(info == 91100, 'lower > upper and beta < lower')
+      ! Errors found before checking the bounds are kept
+      call odr(model, n, m, q, np, beta, y, x, sclb=bad, lower=far, iprint=1, lunrpt=lun, lunerr=lun, &
+               info=info)
+      call check(info == 30100, 'sclb and beta < lower')
+      call odr(model, n, m, q, np, beta, y, x, stpb=bad, lower=far, upper=-far, iprint=1, lunrpt=lun, &
+               lunerr=lun, info=info)
+      call check(info == 31000, 'stpb and lower > upper')
+      call odr(model, n, m, q, np, beta, y, x, scld=bad_d, lower=[1.0_dp, 5.0_dp]*far, &
+               upper=[0.5_dp, 9.0_dp]*far, iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 30200, 'scld, lower > upper and beta < lower')
       do k = 0, 10, 10
          call odr(model, n, m, q, np, beta, y, x, job=k, stpb=[0.1_dp, 0.1_dp], &
                   lower=start - 0.01_dp, upper=start + 0.01_dp, iprint=1, lunrpt=lun, lunerr=lun, &

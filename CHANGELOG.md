@@ -34,6 +34,8 @@ affected.
 (0.25% for 7, less than 0.01% from 20 on).
 * **Triangular systems**: `solve_trl` (in `odrpack_core`) read out of bounds with `job = 3`, and did not set all unknowns of zero
 diagonal elements to zero with `job = 2`. Fits are not affected.
+* **Bounds**: If `beta` was out of bounds, errors in the scales or step sizes (`info = 3xxxx`) were hidden by `info = 90100`. They are
+now reported first.
 * **Bounds**: If `ndigit` was given, but not `stpb`, the check that the bounds are wide enough for the finite difference steps used
 an undefined number of digits. Valid bounds could be rejected (`info = 90020`), or too narrow ones accepted.
 * **Bounds**: If the finite difference steps did not fit between the bounds during the fit (`info = 60001`), the computations went on

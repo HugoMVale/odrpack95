@@ -4238,7 +4238,7 @@ contains
           .and. .not. (upper < lower))) then
          if (info >= 90000) then
             info = info + 100
-         else
+         elseif (info == 0) then
             info = 90100
          end if
       end if
