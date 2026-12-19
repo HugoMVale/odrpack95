@@ -3,6 +3,8 @@ tests = [
   'checked_jacobian',
   'bounds',
   'stop_message',
+  'core',
+  'derivative_check',
 ]
 
 # These tests pass the unit number of an open file to the library. With Flang on Windows, the
@@ -13,6 +15,7 @@ if not (get_option('build_shared') and os == 'windows' and fc.get_id() == 'llvm-
     'solution',
     'abnormal_stop',
     'scaling',
+    'options',
   ]
 endif
 
