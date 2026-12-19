@@ -145,6 +145,10 @@ contains
       ! Derivatives agree; both are zero
       call outcome(2, 2.0_dp, 1.0e-12_dp, full, 0)
       call outcome(1, 0.0_dp, 1.0e-12_dp, full, 1)
+      call check(ncalls == 1, 'single evaluation if the derivatives agree')
+      ! The smallest step would disagree, because of the limited precision of the function
+      call outcome(6, 2.0_dp, 1.0e-18_dp, 1, 0)
+      call outcome(6, 2.0_dp, 1.0e-18_dp, full, 0)
       ! One of the two is zero: both are close to zero, not close, or the central difference agrees
       call outcome(1, 1.0e-9_dp, 1.0e-12_dp, full, 2)
       call outcome(2, 0.0_dp, 1.0e-12_dp, full, 3)

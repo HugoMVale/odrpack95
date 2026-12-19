@@ -3852,6 +3852,9 @@ contains
                msg(lq, j) = 0
             end if
 
+            ! The other step sizes may be less accurate
+            exit
+
          else
             ! Numerical and analytic derivatives disagree.  Check why
             if ((d == zero) .or. (fd == zero)) then
