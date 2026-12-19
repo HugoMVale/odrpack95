@@ -83,6 +83,7 @@ program test_abnormal_stop
    !! model asks to stop at each of its calls in turn, so that all stages are covered.
 
    use iso_fortran_env, only: dp => real64
+   use, intrinsic :: ieee_exceptions, only: ieee_get_flag, ieee_overflow, ieee_set_flag
    use odrpack, only: odr, odrpack_model, workspace_dimensions
    use odrpack_core, only: loc_rwork
    use test_abnormal_stop_m, only: fcn, fcn_implicit, ncalls, stop_at, reject_from, &
@@ -171,6 +172,7 @@ contains
       real(dp) :: x(n, m), y(n, q), delta(n, m), eps(n), beta(np), lower(np), t
       real(dp), allocatable :: rwork(:)
       integer, allocatable :: iwork(:)
+      logical :: overflow
       integer :: i, j, info, lrwork, liwork, lunrpt, nstops
 
       model%fcn => fcn_implicit
@@ -235,7 +237,7 @@ contains
       call check_implicit(info == 90100 .and. ncalls == 0, 'input error', 01, info)
 
       ! Numerical errors, caused by rejecting all steps. The error code must be kept, without
-      ! adding the details twice.
+      ! adding the details twice. The trust region gets very small, but nothing must overflow.
       stop_at = 0
       do i = 1, 2
          deficient = i == 2
@@ -243,8 +245,11 @@ contains
          reject_to = huge(1)
          ncalls = 0
          beta = start
+         call ieee_set_flag(ieee_overflow, .false.)
          call odr(model, n, m, q, np, beta, y, x, job=31, iprint=0, info=info)
+         call ieee_get_flag(ieee_overflow, overflow)
          call check_implicit(info == merge(60110, 60100, deficient), 'numerical error', 31, info)
+         call check_implicit(.not. overflow, 'overflow', 31, info)
       end do
       deficient = .false.
 

@@ -1562,7 +1562,8 @@ contains
                              p1 = 0.1_dp, &
                              p25 = 0.25_dp, &
                              p5 = 0.5_dp, &
-                             p75 = 0.75_dp
+                             p75 = 0.75_dp, &
+                             taumin = 1.0E-100_dp
       real(dp) :: actred, actrs, alpha, cross, dirder, eta, olmavg, partol, pnorm, prered, &
                   prers, ratio, rcond, rnorm, rnormn, rnorms, rss, rvar, sstol, tau, &
                   taufac, temp, temp1, temp2, tsnorm
@@ -1965,6 +1966,8 @@ contains
             temp = p1
          end if
          tau = temp*min(tau, tsnorm/p1)
+         ! For implicit models, TAU is not used to test convergence, so it must not shrink to zero
+         if (implicit) tau = max(tau, taumin)
          alpha = alpha/temp
       elseif (alpha == zero) then
          tau = tsnorm/p5
