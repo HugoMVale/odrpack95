@@ -4,9 +4,10 @@ project(odrpack95 VERSION 3.4.0 LANGUAGES C Fortran)
 # Enable testing
 enable_testing()
 
-# Build type and Fortran standard
-set(CMAKE_BUILD_TYPE Release)
-set(CMAKE_Fortran_STANDARD 90)
+# Default build type
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
 
 # Option flags for examples and tests
 option(BUILD_EXAMPLES "Build examples" OFF)
