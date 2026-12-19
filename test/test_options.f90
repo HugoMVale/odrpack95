@@ -73,6 +73,24 @@ contains
 
    end subroutine fcn_circle
 
+   subroutine fcn_helix( &
+      n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, ideval, f, fjacb, fjacd, istop, data)
+   !! Implicit model with two responses: elliptical helix with semi-axes beta(1) and beta(2).
+
+      integer, intent(in) :: n, m, q, np, ldifx, ideval, ifixb(np), ifixx(ldifx, m)
+      real(dp), intent(in) :: beta(np), xplusd(n, m)
+      real(dp), intent(out) :: f(n, q), fjacb(n, np, q), fjacd(n, m, q)
+      integer, intent(out) :: istop
+      type(c_ptr), intent(in), value :: data
+
+      istop = 0
+      if (mod(ideval, 10) /= 0) then
+         f(:, 1) = xplusd(:, 1) - beta(1)*cos(xplusd(:, 3))
+         f(:, 2) = xplusd(:, 2) - beta(2)*sin(xplusd(:, 3))
+      end if
+
+   end subroutine fcn_helix
+
 end module test_options_m
 
 program test_options
@@ -80,7 +98,7 @@ program test_options
 
    use iso_fortran_env, only: dp => real64
    use odrpack, only: odr, odrpack_model, workspace_dimensions
-   use test_options_m, only: fcn, fcn_line, fcn_circle, always_fjacd
+   use test_options_m, only: fcn, fcn_line, fcn_circle, fcn_helix, always_fjacd
    implicit none
 
    integer, parameter :: n = 10, m = 2, q = 2, np = 2
@@ -108,6 +126,7 @@ program test_options
    call test_no_iterations()
    call test_restart()
    call test_implicit()
+   call test_implicit_responses()
    call test_weights()
    call test_fixed_x()
    call test_start_at_bounds()
@@ -340,6 +359,51 @@ contains
       end do
 
    end subroutine test_implicit
+
+   subroutine test_implicit_responses()
+   !! Implicit model with more than one response, for which the penalty is still a single value.
+
+      integer, parameter :: nh = 15, mh = 3, qh = 2, nph = 2
+      real(dp), parameter :: truthh(nph) = [2.0_dp, 1.0_dp]
+      type(odrpack_model) :: helix
+      real(dp), allocatable :: rwork(:)
+      integer, allocatable :: iwork(:)
+      real(dp) :: xh(nh, mh), yh(nh, qh), beta(nph), ref(nph), delta(nh, mh), xd(nh, mh), t
+      integer :: k, info, lrwork, liwork
+
+      helix%fcn => fcn_helix
+      do k = 1, nh
+         t = 0.4_dp*k
+         xh(k, 1) = truthh(1)*cos(t) + 0.02_dp*sin(5.0_dp*k)
+         xh(k, 2) = truthh(2)*sin(t) + 0.02_dp*cos(3.0_dp*k)
+         xh(k, 3) = t + 0.02_dp*sin(2.0_dp*k)
+      end do
+      yh = 0.0_dp
+      call workspace_dimensions(nh, mh, qh, nph, .true., lrwork, liwork)
+      allocate (rwork(lrwork), iwork(liwork))
+
+      ref = [1.5_dp, 1.3_dp]
+      delta = 0.0_dp
+      call odr(helix, nh, mh, qh, nph, ref, yh, xh, delta=delta, job=1, lunrpt=lun, lunerr=lun, &
+               info=info)
+      call check(info == 2, 'implicit, responses, info')
+      call check(all(abs(ref - truthh) <= 0.05_dp), 'implicit, responses, solution')
+      ! The corrected data fulfill both equations
+      xd = xh + delta
+      call check(all(abs(xd(:, 1) - ref(1)*cos(xd(:, 3))) <= 1.0e-3_dp) .and. &
+                 all(abs(xd(:, 2) - ref(2)*sin(xd(:, 3))) <= 1.0e-3_dp), 'implicit, responses, equations')
+
+      ! Continue from an incomplete fit
+      beta = [1.5_dp, 1.3_dp]
+      call odr(helix, nh, mh, qh, nph, beta, yh, xh, job=1, maxit=2, iprint=0, info=info, &
+               rwork=rwork, iwork=iwork)
+      call check(info == 4, 'implicit, responses, before restart')
+      call odr(helix, nh, mh, qh, nph, beta, yh, xh, job=10001, iprint=0, info=info, &
+               rwork=rwork, iwork=iwork)
+      call check(info == 2, 'implicit, responses, restart')
+      call check(all(abs(beta - ref) <= 1.0e-4_dp), 'implicit, responses, restart, solution')
+
+   end subroutine test_implicit_responses
 
    subroutine test_weights()
    !! All ways of storing the same weights and scales give the same solution.
