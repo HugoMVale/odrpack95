@@ -2540,130 +2540,145 @@ contains
    end subroutine print_error_fcn
 
    pure function stop_message(info) result(res)
-   !! Get a message corresponding to a given `info` code.
+   !! Get a message corresponding to a given `info` code. If the code combines several
+   !! conditions, all of them are listed.
       integer, intent(in) :: info
          !! Variable designating why the computations were stopped.
       character(len=:), allocatable :: res
          !! Message corresponding to `info`.
 
-      character(len=:), allocatable :: msg1, msg2, msg3
+      ! Arrays in the order of the bits of `info - 100000`
+      character(len=*), parameter :: arrays(0:15) = &
+         [character(len=5) :: "beta", "y", "x", "delta", "we", "wd", "ifixb", "ifixx", &
+                              "stpb", "stpd", "sclb", "scld", "rwork", "iwork", "upper", "lower"]
+
+      character(len=:), allocatable :: causes, names, stopcond
       integer :: i
-      integer :: digits(6)
+      integer :: digits(5)
 
       do i = 1, size(digits)
          digits(i) = get_digit(info, i)
       end do
 
-      msg1 = ""
-      msg2 = ""
-      msg3 = ""
+      causes = ""
+      names = ""
+      stopcond = ""
 
       if (info > 0 .and. info < 100000) then
 
-         if (info >= 5) then
-
-            ! Questionable results
-            if (digits(6) == 0 .and. digits(5) == 0) then
-               msg1 = "Questionable results detected: "
-               if (digits(4) /= 0) then
-                  msg2 = "user-supplied derivatives possibly not correct."
-               else if (digits(3) /= 0) then
-                  msg2 = "`istop != 0` at last function call."
-               else if (digits(2) /= 0) then
-                  msg2 = "problem is not full rank at solution."
-               end if
+         select case (digits(5))
+         case (0)
+            call add_questionable(causes)
+            select case (digits(1))
+            case (1)
+               stopcond = "Sum of squares convergence."
+            case (2)
+               stopcond = "Parameter convergence."
+            case (3)
+               stopcond = "Sum of squares and parameter convergence."
+            case (4)
+               stopcond = "Iteration limit reached."
+            end select
+         case (1)
+            if (digits(4) /= 0) call add(causes, "`n < 1`")
+            if (digits(3) /= 0) call add(causes, "`m < 1`")
+            if (digits(2) /= 0) call add(causes, "`np < 1` or `np > n`")
+            if (digits(1) /= 0) call add(causes, "`q < 1`")
+         case (2)
+            if (digits(4) /= 0) call add(causes, "`x` and/or `y` dimensions too small")
+            if (digits(3) /= 0) call add(causes, "`we` and/or `wd` dimensions too small")
+            if (digits(2) /= 0) call add(causes, "`ifixx`, `stpd` and/or `scld` dimensions too small")
+            if (digits(1) /= 0) call add(causes, "`rwork` and/or `iwork` dimensions too small")
+         case (3)
+            if (digits(4) /= 0) call add(causes, "`stpb` and/or `stpd` incorrect")
+            if (digits(3) /= 0) call add(causes, "`sclb` and/or `scld` incorrect")
+            if (digits(2) == 2) then
+               call add(causes, "number of nonzero weights in `we` less than number of estimated parameters")
+            else if (digits(2) /= 0) then
+               call add(causes, "`we` incorrect")
             end if
-
-            ! Fatal errors
-            if (digits(6) == 0 .and. digits(5) > 0) then
-               msg1 = "Fatal errors detected: "
-               if (digits(5) == 1) then
-                  if (digits(4) /= 0) then
-                     msg2 = "`n < 1`."
-                  else if (digits(3) /= 0) then
-                     msg2 = "`m < 1`."
-                  else if (digits(2) /= 0) then
-                     msg2 = "`np < 1` or `np > n`."
-                  else if (digits(1) /= 0) then
-                     msg2 = "`nq < 1`."
-                  end if
-               else if (digits(5) == 2) then
-                  if (digits(4) /= 0) then
-                     msg2 = "`x` and/or `y` dimensions too small."
-                  else if (digits(3) /= 0) then
-                     msg2 = "`we` and/or `wd` dimensions too small."
-                  else if (digits(2) /= 0) then
-                     msg2 = "`ifixx`, `stpd`, or `scld` dimensions too small."
-                  else if (digits(1) /= 0) then
-                     msg2 = "`work` or `iwork` dimensions too small."
-                  end if
-               else if (digits(5) == 3) then
-                  if (digits(4) /= 0) then
-                     msg2 = "`stpb` and/or `stpd` incorrect."
-                  else if (digits(3) /= 0) then
-                     msg2 = "`sclb` and/or `scld` incorrect."
-                  else if (digits(2) /= 0) then
-                     msg2 = "`we` incorrect."
-                  else if (digits(1) /= 0) then
-                     msg2 = "`wd` incorrect."
-                  end if
-               else if (digits(5) == 4) then
-                  msg2 = "error in derivatives."
-               else if (digits(5) == 5) then
-                  msg2 = "`istop != 0` at last function call."
-               else if (digits(5) == 6) then
-                  msg2 = "numerical error, possibly caused by incorrectly specified user input, "// &
-                         "and more commonly by a poor choice of scale or weights, "// &
-                         "or a discontinuity in the derivatives."
-               else if (digits(5) == 7) then
-                  msg2 = "`job` inconsistent with passed arguments."
-               else if (digits(5) == 8) then
-                  if (digits(4) /= 0) then
-                     msg2 = "array allocation failed for `tempret`."
-                  else if (digits(3) /= 0) then
-                     msg2 = "array allocation failed for `rwork`."
-                  else if (digits(2) /= 0) then
-                     msg2 = "array allocation failed for `iwork`."
-                  end if
-               else if (digits(5) == 9) then
-                  if (digits(4) == 1) then
-                     msg2 = "`upper(i) < lower(i)` for some `i`."
-                  else if (digits(3) == 1) then
-                     msg2 = "initial `beta` outside of bounds."
-                  else if (digits(2) == 1) then
-                     msg2 = "bounds too small for calculating the number of reliable digits `ndigit`."
-                  else if (digits(2) == 2) then
-                     msg2 = "bounds too small for derivative calculations."
-                  end if
-               end if
+            if (digits(1) /= 0) call add(causes, "`wd` incorrect")
+         case (4)
+            call add(causes, "error in derivatives")
+         case (5)
+            if (digits(3) == 3) then
+               call add(causes, "derivatives with respect to `delta` computed by model function when fit is OLS")
+            else
+               call add(causes, "`istop != 0` at last function call")
             end if
+         case (6)
+            call add(causes, "numerical error, possibly caused by incorrectly specified user input, "// &
+                     "and more commonly by a poor choice of scale or weights, "// &
+                     "or a discontinuity in the derivatives")
+            call add_questionable(causes)
+         case (7)
+            call add(causes, "`job` inconsistent with passed arguments")
+            if (digits(4) /= 0) call add(causes, "`delta` not present")
+            if (digits(3) /= 0) call add(causes, "`rwork` not present")
+            if (digits(2) /= 0) call add(causes, "`iwork` not present")
+         case (8)
+            if (digits(4) /= 0) call add(causes, "array allocation failed for `tempret`")
+            if (digits(3) /= 0) call add(causes, "array allocation failed for `rwork`")
+            if (digits(2) /= 0) call add(causes, "array allocation failed for `iwork`")
+         case (9)
+            if (digits(4) == 1) call add(causes, "`upper(i) < lower(i)` for some `i`")
+            if (digits(3) == 1) call add(causes, "initial `beta` outside of bounds")
+            if (digits(2) == 1) then
+               call add(causes, "bounds too small for calculating the number of reliable digits `ndigit`")
+            else if (digits(2) == 2) then
+               call add(causes, "bounds too small for derivative calculations")
+            end if
+         end select
 
+      else if (info > 100000 .and. info < 100000 + 2**size(arrays)) then
+
+         do i = 0, ubound(arrays, 1)
+            if (btest(info - 100000, i)) then
+               if (len(names) > 0) names = names//", "
+               names = names//"`"//trim(arrays(i))//"`"
+            end if
+         end do
+         call add(causes, "incorrect dimensions of "//names)
+
+      end if
+
+      if (len(causes) > 0) then
+         if (info < 10000) then
+            res = "Questionable results detected: "//causes//"."
+         else
+            res = "Fatal errors detected: "//causes//"."
          end if
-
-         ! Stopping condition (normal and questionable results)
-         if (digits(5) == 0) then
-            if (digits(1) == 1) then
-               msg3 = "Sum of squares convergence."
-            else if (digits(1) == 2) then
-               msg3 = "Parameter convergence."
-            else if (digits(1) == 3) then
-               msg3 = "Sum of squares and parameter convergence."
-            else if (digits(1) == 4) then
-               msg3 = "Iteration limit reached."
-            end if
-         end if
-
+         if (len(stopcond) > 0) res = res//" "//stopcond
+      else if (len(stopcond) > 0) then
+         res = stopcond
       else
-         msg1 = "Unknown `info` code."
+         res = "Unknown `info` code."
       end if
-
-      res = msg1//msg2
-      if (len(res) > 0 .and. len(msg3) > 0) then
-         res = res//" "
-      end if
-      res = res//msg3
 
    contains
+
+      pure subroutine add_questionable(list)
+      !! Append the conditions that make the results questionable to `list`.
+         character(len=:), allocatable, intent(inout) :: list
+            !! List of conditions.
+
+         if (digits(4) /= 0) call add(list, "user-supplied derivatives possibly not correct")
+         if (digits(3) /= 0) call add(list, "`istop != 0` at last function call")
+         if (digits(2) /= 0) call add(list, "problem is not full rank at solution")
+
+      end subroutine add_questionable
+
+      pure subroutine add(list, item)
+      !! Append `item` to `list`, separated by a semicolon.
+         character(len=:), allocatable, intent(inout) :: list
+            !! List of conditions.
+         character(len=*), intent(in) :: item
+            !! Condition to be appended.
+
+         if (len(list) > 0) list = list//"; "
+         list = list//item
+
+      end subroutine add
 
       integer pure function get_digit(number, position) result(res)
       !! Get the `i`-th digit of an integer `number`, counting from the right and starting at 1.
