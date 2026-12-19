@@ -615,7 +615,7 @@ program test_error_detection
    call odr(model, n, m, q, np, beta, y, x, iprint=1, info=info, job=0020, &
             lunrpt=lunrpt, lunerr=lunerr, lower=lower, upper=upper)
 
-   if (info /= 1) passed = .false.
+   if (info /= 1001) passed = .false.
 
    write (lunrpt, *) "INFO = ", info
 

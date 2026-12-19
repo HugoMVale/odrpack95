@@ -312,8 +312,9 @@ contains
    end subroutine test_bounds
 
    subroutine test_narrow_bounds()
-   !! The derivatives with respect to a parameter with narrow bounds are not checked (9), for any
-   !! response. The results for the other parameter are not affected.
+   !! The derivatives with respect to a parameter with narrow bounds are not checked (9), for
+   !! any response, which is reported as questionable. The results for the other parameter are
+   !! not affected.
 
       use odrpack_core, only: loc_iwork
       real(dp), parameter :: width = 1.0e-6_dp
@@ -337,7 +338,7 @@ contains
          beta = start
          call odr(model, n, m, q, np, beta, y, x, job=20, ndigit=12, maxit=0, lower=lower, upper=upper, &
                   iprint=0, info=info, rwork=rwork, iwork=iwork)
-         call check(mod(info, 1000) == 4, 'narrow bounds, info')
+         call check(info == 1004 .and. iwork(idx(1)) == 1, 'narrow bounds, info')
 
          ! As X(:, 2) is zero, the derivative of the first response with respect to BETA(2) is zero
          expected = reshape([0, 0, 1, 0], [q, np])
@@ -346,6 +347,14 @@ contains
             call check(all(iwork(idx(1) + 1 + (j - 1)*q:idx(1) + j*q) == expected(:, j)), &
                        'narrow bounds, results')
          end do
+
+         ! An error in the derivative with respect to BETA(2) is only found if it can be checked
+         error_b = 5.0_dp
+         beta = start
+         call odr(model, n, m, q, np, beta, y, x, job=20, ndigit=12, maxit=0, lower=lower, upper=upper, &
+                  iprint=0, info=info)
+         call check(info == merge(41000, 1004, k == 1), 'narrow bounds, wrong derivative')
+         error_b = 0.0_dp
       end do
 
    end subroutine test_narrow_bounds

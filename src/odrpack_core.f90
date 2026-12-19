@@ -3247,6 +3247,7 @@ contains
                   end if
                else
                   msgb(1 + lq + (j - 1)*q) = 9
+                  msgb1 = max(msgb1, 1)
                end if
             end if
 

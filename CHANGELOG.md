@@ -25,6 +25,8 @@ correct derivatives could have been rejected. No such case is known.
 The computations now stop at once, with `info = 54000`.
 * **Derivative check**: For models with more than one response, derivatives that could not be checked because of narrow bounds were
 attributed to the wrong parameter and response in the report.
+* **Derivative check**: Derivatives that could not be checked because of narrow bounds were reported as correct. They are now reported
+as questionable, so `info` is 1000 higher for such fits (e.g. 1001 instead of 1).
 * **Bounds**: If `ndigit` was given, but not `stpb`, the check that the bounds are wide enough for the finite difference steps used
 an undefined number of digits. Valid bounds could be rejected (`info = 90020`), or too narrow ones accepted.
 * **Bounds**: If the finite difference steps did not fit between the bounds during the fit (`info = 60001`), the computations went on
