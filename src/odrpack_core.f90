@@ -2775,359 +2775,6 @@ contains
 
    end subroutine check_jac
 
-   subroutine check_jac_curv &
-      (model, &
-       n, m, np, q, &
-       beta, xplusd, ifixb, ifixx, ldifx, &
-       eta, tol, nrow, epsmac, j, lq, hc, iswrtb, &
-       fd, typj, pvpstp, stp0, &
-       pv, d, &
-       diffj, msg, istop, nfev, &
-       wrk1, wrk2, wrk6)
-   !! Check whether high curvature could be the cause of the disagreement between the numerical
-   !! and analytic derviatives.
-      ! Adapted from STARPAC subroutine DCKCRV.
-
-      use odrpack_kinds, only: one, two, ten
-
-      type(odrpack_model) :: model
-         !! User-supplied model.
-      integer, intent(in) :: n
-         !! Number of observations.
-      integer, intent(in) :: m
-         !! Number of columns of data in the explanatory variable.
-      integer, intent(in) :: np
-         !! Number of function parameters.
-      integer, intent(in) :: q
-         !! Number of responses per observation.
-      real(dp), intent(inout) :: beta(np)
-         !! Function parameters.
-      real(dp), intent(inout) :: xplusd(n, m)
-         !! Values of `x` + `delta`.
-      integer, intent(in) :: ifixb(np)
-         !! Values designating whether the elements of `beta` are fixed at their input values or not.
-      integer, intent(in) :: ifixx(ldifx, m)
-         !! Values designating whether the elements of `x` are fixed at their input values or not.
-      integer, intent(in) :: ldifx
-         !! Leading dimension of array `ifixx`.
-      real(dp), intent(in) :: eta
-         !! Relative noise in the model.
-      real(dp), intent(in) :: tol
-         !! Agreement tolerance.
-      integer, intent(in) :: nrow
-         !! Row number of the explanatory variable array at which the derivative is to be checked.
-      real(dp), intent(in) :: epsmac
-         !! Value of machine precision.
-      integer, intent(in) :: j
-         !! Index of the partial derivative being examined.
-      integer, intent(in) :: lq
-         !! Response currently being examined.
-      real(dp), intent(in) :: hc
-         !! Relative step size for central finite differences.
-      logical, intent(in) :: iswrtb
-         !! Variable designating whether the derivatives wrt `beta` (`iswrtb = .true.`) or
-         !! `delta` (`iswrtb = .false.`) are being checked.
-      real(dp), intent(out) :: fd
-         !! Forward difference derivative wrt the `j`-th parameter.
-      real(dp), intent(in) :: typj
-         !! Typical size of the `j`-th unknown `beta` or `delta`.
-      real(dp), intent(inout) :: pvpstp
-         !! Predicted value for row `nrow` of the model based on the current parameter estimates
-         !! for all but the `j`-th parameter value, which is `beta(j) + stp0`.
-      real(dp), intent(in) :: stp0
-         !! Initial step size for the finite difference derivative.
-      real(dp), intent(in) :: pv
-         !! Predicted value of the model for row `nrow`.
-      real(dp), intent(in) :: d
-         !! Derivative with respect to the `j`-th unknown parameter.
-      real(dp), intent(inout) :: diffj
-         !! Relative differences between the user supplied and finite difference derivatives
-         !! for the derivative being checked.
-      integer, intent(inout) :: msg(q, j)
-         !! Error checking results. Only the element `(lq, j)` is changed.
-      integer, intent(out) :: istop
-         !! Variable designating whether there are problems computing the function at the
-         !! current `beta` and `delta`.
-      integer, intent(inout) :: nfev
-         !! Number of function evaluations.
-      real(dp), intent(out) :: wrk1(n, m, q)
-         !! A work array of `(n, m, q)` elements.
-      real(dp), intent(out) :: wrk2(n, q)
-         !! A work array of `(n, q)` elements.
-      real(dp), intent(out) :: wrk6(n, np, q)
-         !! A work array of `(n, np, q)` elements.
-
-      ! Local scalars
-      real(dp), parameter :: p01 = 0.01_dp
-      real(dp) :: curve, pvmcrv, pvpcrv, stp, stpcrv
-
-      ! Variable Definitions (alphabetically)
-      !  CURVE:   A measure of the curvature in the model.
-      !  PVMCRV:  The predicted value for row  NROW of the model based on the current parameter
-      !           estimates for all but the Jth parameter value, which is BETA(J)-STPCRV.
-      !  PVPCRV:  The predicted value for row NROW of the model based on the current parameter
-      !           estimates for all but the Jth parameter value, which is BETA(J)+STPCRV.
-      !  STP:     A step size for the finite difference derivative.
-      !  STPCRV:  The step size selected to check for curvature in the model.
-
-      if (iswrtb) then
-
-         ! Perform central difference computations for derivatives wrt BETA
-         stpcrv = (hc*typj*sign(one, beta(j)) + beta(j)) - beta(j)
-         call fpvb(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, stpcrv, &
-                   istop, nfev, pvpcrv, &
-                   wrk1, wrk2, wrk6)
-         if (istop /= 0) then
-            return
-         end if
-         call fpvb(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, -stpcrv, &
-                   istop, nfev, pvmcrv, &
-                   wrk1, wrk2, wrk6)
-         if (istop /= 0) then
-            return
-         end if
-      else
-
-         ! Perform central difference computations for derivatives wrt DELTA
-         stpcrv = (hc*typj*sign(one, xplusd(nrow, j)) + xplusd(nrow, j)) - xplusd(nrow, j)
-         call fpvd(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, stpcrv, &
-                   istop, nfev, pvpcrv, &
-                   wrk1, wrk2, wrk6)
-         if (istop /= 0) then
-            return
-         end if
-         call fpvd(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, -stpcrv, &
-                   istop, nfev, pvmcrv, &
-                   wrk1, wrk2, wrk6)
-         if (istop /= 0) then
-            return
-         end if
-      end if
-
-      ! Estimate curvature by second derivative of model
-      curve = abs((pvpcrv - pv) + (pvmcrv - pv))/(stpcrv*stpcrv)
-      curve = curve + eta*(abs(pvpcrv) + abs(pvmcrv) + two*abs(pv))/(stpcrv**2)
-
-      ! Check if finite precision arithmetic could be the culprit.
-      call check_jac_fp(model, &
-                        n, m, np, q, &
-                        beta, xplusd, ifixb, ifixx, ldifx, &
-                        eta, tol, nrow, j, lq, iswrtb, &
-                        fd, typj, pvpstp, stp0, curve, pv, d, &
-                        diffj, msg, istop, nfev, &
-                        wrk1, wrk2, wrk6)
-      if (istop /= 0) then
-         return
-      end if
-      if (msg(lq, j) == 0) then
-         return
-      end if
-
-      ! Check if high curvature could be the problem.
-      stp = two*max(tol*abs(d)/curve, epsmac)
-      if (stp < abs(ten*stp0)) then
-         stp = min(stp, p01*abs(stp0))
-      end if
-
-      if (iswrtb) then
-         ! Perform computations for derivatives wrt BETA
-         stp = (stp*sign(one, beta(j)) + beta(j)) - beta(j)
-         call fpvb(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, stp, &
-                   istop, nfev, pvpstp, &
-                   wrk1, wrk2, wrk6)
-         if (istop /= 0) then
-            return
-         end if
-      else
-
-         ! Perform computations for derivatives wrt DELTA
-         stp = (stp*sign(one, xplusd(nrow, j)) + xplusd(nrow, j)) - xplusd(nrow, j)
-         call fpvd(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, stp, &
-                   istop, nfev, pvpstp, &
-                   wrk1, wrk2, wrk6)
-         if (istop /= 0) then
-            return
-         end if
-      end if
-
-      ! Compute the new numerical derivative
-      fd = (pvpstp - pv)/stp
-      diffj = min(diffj, abs(fd - d)/abs(d))
-
-      ! Check whether the new numerical derivative is ok
-      if (abs(fd - d) <= tol*abs(d)) then
-         msg(lq, j) = 0
-
-         ! Check if finite precision may be the culprit (fudge factor = 2)
-      elseif (abs(stp*(fd - d)) < two*eta*(abs(pv) + abs(pvpstp)) + &
-              curve*(epsmac*typj)**2) then
-         msg(lq, j) = 5
-      end if
-
-   end subroutine check_jac_curv
-
-   subroutine check_jac_fp &
-      (model, &
-       n, m, np, q, &
-       beta, xplusd, ifixb, ifixx, ldifx, &
-       eta, tol, nrow, j, lq, iswrtb, &
-       fd, typj, pvpstp, stp0, curve, pv, d, &
-       diffj, msg, istop, nfev, &
-       wrk1, wrk2, wrk6)
-   !! Check whether finite precision arithmetic could be the cause of the disagreement between
-   !! the derivatives.
-      ! Adapted from STARPAC subroutine DCKFPA.
-
-      use odrpack_kinds, only: one, two, hundred
-
-      type(odrpack_model) :: model
-         !! User-supplied model.
-      integer, intent(in) :: n
-         !! Number of observations.
-      integer, intent(in) :: m
-         !! Number of columns of data in the explanatory variable.
-      integer, intent(in) :: np
-         !! Number of function parameters.
-      integer, intent(in) :: q
-         !! Number of responses per observation.
-      real(dp), intent(inout) :: beta(np)
-         !! Function parameters.
-      real(dp), intent(inout) :: xplusd(n, m)
-         !! Values of `x + delta`.
-      integer, intent(in) :: ifixb(np)
-         !! Values designating whether the elements of `beta` are fixed at their input values or not.
-      integer, intent(in) :: ifixx(ldifx, m)
-         !! Values designating whether the elements of `x` are fixed at their input values or not.
-      integer, intent(in) :: ldifx
-         !! Leading dimension of array `ifixx`.
-      real(dp), intent(in) :: eta
-         !! Relative noise in the model.
-      real(dp), intent(in) :: tol
-         !! Agreement tolerance.
-      integer, intent(in) :: nrow
-         !! Row number of the explanatory variable array at which the derivative is to be checked.
-      integer, intent(in) :: j
-         !! Index of the partial derivative being examined.
-      integer, intent(in) :: lq
-         !! Response currently being examined.
-      logical, intent(in) :: iswrtb
-         !! Variable designating whether the derivatives wrt `beta` (`iswrtb = .true.`)
-         !! or `delta` (`iswrtb = .false.`) are being checked.
-      real(dp), intent(out) :: fd
-         !! Forward difference derivative wrt the `j`-th parameter.
-      real(dp), intent(in) :: typj
-         !! Typical size of the `j`-th unknown `beta` or `delta`.
-      real(dp), intent(inout) :: pvpstp
-         !! Predicted value for row `nrow` of the model based on the current parameter
-         !! estimates for all but the `j`-th parameter value, which is `beta(j) + stp0`.
-      real(dp), intent(in) :: stp0
-         !! Step size for the finite difference derivative.
-      real(dp), intent(inout) :: curve
-         !! A measure of the curvature in the model.
-      real(dp), intent(in) :: pv
-         !! Predicted value for row `nrow`.
-      real(dp), intent(in) :: d
-         !! Derivative with respect to the `j`-th unknown parameter.
-      real(dp), intent(inout) :: diffj
-         !! Relative differences between the user supplied and finite difference derivatives
-         !! for the derivative being checked.
-      integer, intent(inout) :: msg(q, j)
-         !! Error checking results. Only the element `(lq, j)` is changed.
-      integer, intent(out) :: istop
-         !! Variable designating whether there are problems computing the function at the
-         !! current `beta` and `delta`.
-      integer, intent(inout) :: nfev
-         !! Number of function evaluations.
-      real(dp), intent(out) :: wrk1(n, m, q)
-         !! A work array of `(n, m, q)` elements.
-      real(dp), intent(out) :: wrk2(n, q)
-         !! A work array of `(n, q)` elements.
-      real(dp), intent(out) :: wrk6(n, np, q)
-         !! A work array of `(n, np, q)` elements.
-
-      ! Local scalars
-      real(dp), parameter :: p1 = 0.1_dp
-      real(dp) :: stp
-      logical :: large
-
-      ! Variable Definitions (alphabetically)
-      !  LARGE:   The value designating whether the recommended increase in the step size would
-      !           be greater than TYPJ.
-      !  STP:     A step size for the finite difference derivative.
-
-      ! Finite precision arithmetic could be the problem.
-      ! Try a larger step size based on estimate of condition error.
-      stp = eta*(abs(pv) + abs(pvpstp))/(tol*abs(d))
-      if (stp > abs(p1*stp0)) then
-         stp = max(stp, hundred*abs(stp0))
-      end if
-      if (stp > typj) then
-         stp = typj
-         large = .true.
-      else
-         large = .false.
-      end if
-
-      if (iswrtb) then
-         ! Perform computations for derivatives wrt BETA
-         stp = (stp*sign(one, beta(j)) + beta(j)) - beta(j)
-         call fpvb(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, stp, &
-                   istop, nfev, pvpstp, &
-                   wrk1, wrk2, wrk6)
-      else
-         ! Perform computations for derivatives wrt DELTA
-         stp = (stp*sign(one, xplusd(nrow, j)) + xplusd(nrow, j)) - xplusd(nrow, j)
-         call fpvd(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, stp, &
-                   istop, nfev, pvpstp, &
-                   wrk1, wrk2, wrk6)
-      end if
-      if (istop /= 0) then
-         return
-      end if
-
-      fd = (pvpstp - pv)/stp
-      diffj = min(diffj, abs(fd - d)/abs(d))
-
-      ! Check for agreement
-      if ((abs(fd - d)) <= tol*abs(d)) then
-         ! Forward difference quotient and analytic derivatives agree.
-         msg(lq, j) = 0
-
-      elseif ((abs(fd - d) <= abs(two*curve*stp)) .or. large) then
-         ! Curvature may be the culprit (fudge factor = 2)
-         if (large) then
-            msg(lq, j) = 4
-         else
-            msg(lq, j) = 5
-         end if
-      end if
-
-   end subroutine check_jac_fp
-
    subroutine check_jac_value &
       (model, &
        n, m, np, q, &
@@ -3212,7 +2859,7 @@ contains
       ! Local scalars
       real(dp), parameter :: p01 = 0.01_dp, p1 = 0.1_dp
       real(dp), parameter :: big = 1.0E19_dp, tol2 = 5.0E-2_dp
-      real(dp) :: fd, h, hc, h1, hc1, pvpstp, stp0
+      real(dp) :: fd, h, hc, h1, hc1, point, pvpstp, stp0
       integer :: i, room
 
       ! Variable Definitions (alphabetically)
@@ -3222,8 +2869,9 @@ contains
       !  H1:       The default relative step size for forward differences.
       !  HC:       The relative step size for central differences.
       !  HC1:      The default relative step size for central differences.
-      !  PVPSTP:   The predicted value for row NROW of the model using the current parameter
-      !            estimates for all but the Jth parameter value, which is BETA(J) + STP0.
+      !  POINT:    The value of the variable being examined, BETA(J) or XPLUSD(NROW, J).
+      !  PVPSTP:   The predicted value for row NROW of the model at the last step used to compute
+      !            FD, at first STP0. All other variables keep their current values.
       !  ROOM:     The value of INTERVAL for the Jth parameter. DELTA has no bounds.
       !  STP0:     The initial step size for the finite difference derivative.
       !  TOL2:     A minimum agreement tolerance.
@@ -3235,8 +2883,10 @@ contains
       hc1 = eta**(1/three)
 
       if (iswrtb) then
+         point = beta(j)
          room = interval(j)
       else
+         point = xplusd(nrow, j)
          room = 111
       end if
 
@@ -3259,25 +2909,8 @@ contains
             hc = min(p1*hc1, max(p01*hc, two*epsmac))
          end if
 
-         if (iswrtb) then
-            ! Perform computations for derivatives wrt BETA
-            stp0 = (h*typj*sign(one, beta(j)) + beta(j)) - beta(j)
-            call fpvb(model, &
-                      n, m, np, q, &
-                      beta, xplusd, ifixb, ifixx, ldifx, &
-                      nrow, j, lq, stp0, &
-                      istop, nfev, pvpstp, &
-                      wrk1, wrk2, wrk6)
-         else
-            ! Perform computations for derivatives wrt DELTA
-            stp0 = (h*typj*sign(one, xplusd(nrow, j)) + xplusd(nrow, j)) - xplusd(nrow, j)
-            call fpvd(model, &
-                      n, m, np, q, &
-                      beta, xplusd, ifixb, ifixx, ldifx, &
-                      nrow, j, lq, stp0, &
-                      istop, nfev, pvpstp, &
-                      wrk1, wrk2, wrk6)
-         end if
+         stp0 = signed_step(h*typj)
+         call eval_at_step(stp0, pvpstp)
          if (istop /= 0) then
             return
          end if
@@ -3313,25 +2946,13 @@ contains
             ! Numerical and analytic derivatives disagree.  Check why
             if ((d == zero) .or. (fd == zero)) then
                if (room >= 10) then
-                  call check_jac_zero(model, &
-                                      n, m, np, q, &
-                                      beta, xplusd, ifixb, ifixx, ldifx, &
-                                      nrow, epsmac, j, lq, iswrtb, &
-                                      tol, d, fd, typj, pvpstp, stp0, pv, &
-                                      diffj, msg, istop, nfev, &
-                                      wrk1, wrk2, wrk6)
+                  call check_zero()
                else
                   msg(lq, j) = 8
                end if
             else
                if (room >= 100) then
-                  call check_jac_curv(model, &
-                                      n, m, np, q, &
-                                      beta, xplusd, ifixb, ifixx, ldifx, &
-                                      eta, tol, nrow, epsmac, j, lq, hc, iswrtb, &
-                                      fd, typj, pvpstp, stp0, pv, d, &
-                                      diffj, msg, istop, nfev, &
-                                      wrk1, wrk2, wrk6)
+                  call check_curvature()
                else
                   msg(lq, j) = 8
                end if
@@ -3357,136 +2978,209 @@ contains
          msg1 = 2
       end if
 
-   end subroutine check_jac_value
+   contains
 
-   subroutine check_jac_zero &
-      (model, &
-       n, m, np, q, &
-       beta, xplusd, ifixb, ifixx, ldifx, &
-       nrow, epsmac, j, lq, iswrtb, &
-       tol, d, fd, typj, pvpstp, stp0, pv, &
-       diffj, msg, istop, nfev, &
-       wrk1, wrk2, wrk6)
-   !! Recheck the derivatives in the case where the finite difference derivative disagrees with
-   !! the analytic derivative and the analytic derivative is zero.
-      ! Adapted from STARPAC subroutine DCKZRO.
+      pure real(dp) function signed_step(length) result(stp)
+      !! Step with the sign of `point`, rounded so that `point + stp` is exact.
 
-      use odrpack_kinds, only: zero, three
+         real(dp), intent(in) :: length
+            !! Length of the step.
 
-      type(odrpack_model) :: model
-         !! User-supplied model.
-      integer, intent(in) :: n
-         !! Number of observations.
-      integer, intent(in) :: m
-         !! Number of columns of data in the explanatory variable.
-      integer, intent(in) :: np
-         !! Number of function parameters.
-      integer, intent(in) :: q
-         !! Number of responses per observation.
-      real(dp), intent(inout) :: beta(np)
-         !! Function parameters.
-      real(dp), intent(inout) :: xplusd(n, m)
-         !! Values of `x + delta`.
-      integer, intent(in) :: ifixb(np)
-         !! Values designating whether the elements of `beta` are fixed at their input values or not.
-      integer, intent(in) :: ifixx(ldifx, m)
-         !! Values designating whether the elements of `x` are fixed at their input values or not.
-      integer, intent(in) :: ldifx
-         !! Leading dimension of array `ifixx`.
-      integer, intent(in) :: nrow
-         !! Row number of the explanatory variable array at which the derivative is to be checked.
-      real(dp), intent(in) :: epsmac
-         !! Value of machine precision.
-      integer, intent(in) :: j
-         !! Index of the partial derivative being examined.
-      integer, intent(in) :: lq
-         !! Response currently being examined.
-      logical, intent(in) :: iswrtb
-         !! Variable designating whether the derivatives wrt `beta` (`iswrtb = .true.`)
-         !! or `delta` (`iswrtb = .false.`) are being checked.
-      real(dp), intent(in) :: tol
-         !! Agreement tolerance.
-      real(dp), intent(in) :: d
-         !! Derivative with respect to the `j`-th unknown parameter.
-      real(dp), intent(in) :: fd
-         !! Forward difference derivative wrt the `j`-th parameter.
-      real(dp), intent(in) :: typj
-         !! Typical size of the `j`-th unknown `beta` or `delta`.
-      real(dp), intent(in) :: pvpstp
-         !! Predicted value for row `nrow` of the model using the current parameter estimates
-         !! for all but the `j`-th parameter value, which is `beta(j) + stp0`.
-      real(dp), intent(in) :: stp0
-         !! Initial step size for the finite difference derivative.
-      real(dp), intent(in) :: pv
-         !! Predicted value from the model for row `nrow`.
-      real(dp), intent(out) :: diffj
-         !! Relative differences between the user supplied and finite difference derivatives
-         !! for the derivative being checked.
-      integer, intent(inout) :: msg(q, j)
-         !! Error checking results. Only the element `(lq, j)` is changed.
-      integer, intent(out) :: istop
-         !! Variable designating whether there are problems computing the function at the
-         !! current `beta` and `delta`.
-      integer, intent(inout) :: nfev
-         !! Number of function evaluations.
-      real(dp), intent(out) :: wrk1(n, m, q)
-         !! A work array of `(n, m, q)` elements.
-      real(dp), intent(out) :: wrk2(n, q)
-         !! A work array of `(n, q)` elements.
-      real(dp), intent(out) :: wrk6(n, np, q)
-         !! A work array of `(n, np, q)` elements.
+         stp = (length*sign(one, point) + point) - point
 
-      ! Local scalars
-      real(dp) :: cd, pvmstp
+      end function signed_step
 
-      ! Variable Definitions (alphabetically)
-      !  CD:      The central difference derivative wrt the Jth parameter.
-      !  PVMSTP:  The predicted value for row NROW of the model using the current parameter
-      !           estimates for all but the Jth parameter value, which is BETA(J) - STP0.
+      subroutine eval_at_step(stp, pvstp)
+      !! Compute the predicted value for row `nrow` with `stp` added to the variable being
+      !! examined.
 
-      ! Recalculate numerical derivative using central difference and step size of 2*STP0
-      if (iswrtb) then
-         ! Perform computations for derivatives wrt BETA
-         call fpvb(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, -stp0, &
-                   istop, nfev, pvmstp, &
-                   wrk1, wrk2, wrk6)
-      else
-         ! Perform computations for derivatives wrt DELTA
-         call fpvd(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, -stp0, &
-                   istop, nfev, pvmstp, &
-                   wrk1, wrk2, wrk6)
-      end if
+         real(dp), intent(in) :: stp
+            !! Step.
+         real(dp), intent(out) :: pvstp
+            !! Predicted value. Not set if `istop /= 0`.
 
-      if (istop /= 0) then
-         return
-      end if
-
-      cd = (pvpstp - pvmstp)/(2*stp0)
-      diffj = min(abs(cd - d), abs(fd - d))
-
-      ! Check for agreement
-      if (diffj <= tol*abs(d)) then
-         ! Finite difference and analytic derivatives now agree
-         if (d == zero) then
-            msg(lq, j) = 1
+         if (iswrtb) then
+            beta(j) = point + stp
          else
-            msg(lq, j) = 0
+            xplusd(nrow, j) = point + stp
          end if
-      elseif (diffj*typj <= abs(pv*epsmac**(1/three))) then
-         ! Derivatives are both close to zero
-         msg(lq, j) = 2
-      else
-         ! Derivatives are not both close to zero
-         msg(lq, j) = 3
-      end if
 
-   end subroutine check_jac_zero
+         istop = 0
+         call model%fcn(n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, 003, &
+                        wrk2, wrk6, wrk1, istop, model%data)
+
+         if (iswrtb) then
+            beta(j) = point
+         else
+            xplusd(nrow, j) = point
+         end if
+
+         if (istop == 0) then
+            nfev = nfev + 1
+            pvstp = wrk2(nrow, lq)
+         end if
+
+      end subroutine eval_at_step
+
+      subroutine check_zero()
+      !! Recheck the derivatives if they disagree and one of them is zero.
+         ! Adapted from STARPAC subroutine DCKZRO.
+
+         ! Local scalars
+         real(dp) :: cd, pvmstp
+
+         ! Variable Definitions (alphabetically)
+         !  CD:      The central difference derivative wrt the Jth parameter.
+         !  PVMSTP:  The predicted value for a step of -STP0.
+
+         ! Recalculate numerical derivative using central difference and step size of 2*STP0
+         call eval_at_step(-stp0, pvmstp)
+         if (istop /= 0) then
+            return
+         end if
+
+         cd = (pvpstp - pvmstp)/(2*stp0)
+         diffj = min(abs(cd - d), abs(fd - d))
+
+         ! Check for agreement
+         if (diffj <= tol*abs(d)) then
+            ! Finite difference and analytic derivatives now agree
+            if (d == zero) then
+               msg(lq, j) = 1
+            else
+               msg(lq, j) = 0
+            end if
+         elseif (diffj*typj <= abs(pv*epsmac**(1/three))) then
+            ! Derivatives are both close to zero
+            msg(lq, j) = 2
+         else
+            ! Derivatives are not both close to zero
+            msg(lq, j) = 3
+         end if
+
+      end subroutine check_zero
+
+      subroutine check_curvature()
+      !! Check whether finite precision arithmetic or high curvature could be the cause of the
+      !! disagreement between the derivatives.
+         ! Adapted from STARPAC subroutine DCKCRV.
+
+         ! Local scalars
+         real(dp) :: curve, pvmcrv, pvpcrv, stp, stpcrv
+
+         ! Variable Definitions (alphabetically)
+         !  CURVE:   A measure of the curvature in the model.
+         !  PVMCRV:  The predicted value for a step of -STPCRV.
+         !  PVPCRV:  The predicted value for a step of STPCRV.
+         !  STP:     A step size for the finite difference derivative.
+         !  STPCRV:  The step size selected to check for curvature in the model.
+
+         ! Perform central difference computations
+         stpcrv = signed_step(hc*typj)
+         call eval_at_step(stpcrv, pvpcrv)
+         if (istop /= 0) then
+            return
+         end if
+         call eval_at_step(-stpcrv, pvmcrv)
+         if (istop /= 0) then
+            return
+         end if
+
+         ! Estimate curvature by second derivative of model
+         curve = abs((pvpcrv - pv) + (pvmcrv - pv))/(stpcrv*stpcrv)
+         curve = curve + eta*(abs(pvpcrv) + abs(pvmcrv) + two*abs(pv))/(stpcrv**2)
+
+         ! Check if finite precision arithmetic could be the culprit
+         call check_precision(curve)
+         if (istop /= 0) then
+            return
+         end if
+         if (msg(lq, j) == 0) then
+            return
+         end if
+
+         ! Check if high curvature could be the problem
+         stp = two*max(tol*abs(d)/curve, epsmac)
+         if (stp < abs(ten*stp0)) then
+            stp = min(stp, p01*abs(stp0))
+         end if
+         stp = signed_step(stp)
+         call eval_at_step(stp, pvpstp)
+         if (istop /= 0) then
+            return
+         end if
+
+         ! Compute the new numerical derivative
+         fd = (pvpstp - pv)/stp
+         diffj = min(diffj, abs(fd - d)/abs(d))
+
+         ! Check whether the new numerical derivative is ok
+         if (abs(fd - d) <= tol*abs(d)) then
+            msg(lq, j) = 0
+
+            ! Check if finite precision may be the culprit (fudge factor = 2)
+         elseif (abs(stp*(fd - d)) < two*eta*(abs(pv) + abs(pvpstp)) + &
+                 curve*(epsmac*typj)**2) then
+            msg(lq, j) = 5
+         end if
+
+      end subroutine check_curvature
+
+      subroutine check_precision(curve)
+      !! Check whether finite precision arithmetic could be the cause of the disagreement between
+      !! the derivatives.
+         ! Adapted from STARPAC subroutine DCKFPA.
+
+         real(dp), intent(in) :: curve
+            !! A measure of the curvature in the model.
+
+         ! Local scalars
+         real(dp) :: stp
+         logical :: large
+
+         ! Variable Definitions (alphabetically)
+         !  LARGE:   The value designating whether the recommended increase in the step size would
+         !           be greater than TYPJ.
+         !  STP:     A step size for the finite difference derivative.
+
+         ! Finite precision arithmetic could be the problem.
+         ! Try a larger step size based on estimate of condition error.
+         stp = eta*(abs(pv) + abs(pvpstp))/(tol*abs(d))
+         if (stp > abs(p1*stp0)) then
+            stp = max(stp, hundred*abs(stp0))
+         end if
+         if (stp > typj) then
+            stp = typj
+            large = .true.
+         else
+            large = .false.
+         end if
+         stp = signed_step(stp)
+         call eval_at_step(stp, pvpstp)
+         if (istop /= 0) then
+            return
+         end if
+
+         fd = (pvpstp - pv)/stp
+         diffj = min(diffj, abs(fd - d)/abs(d))
+
+         ! Check for agreement
+         if ((abs(fd - d)) <= tol*abs(d)) then
+            ! Forward difference quotient and analytic derivatives agree.
+            msg(lq, j) = 0
+
+         elseif ((abs(fd - d) <= abs(two*curve*stp)) .or. large) then
+            ! Curvature may be the culprit (fudge factor = 2)
+            if (large) then
+               msg(lq, j) = 4
+            else
+               msg(lq, j) = 5
+            end if
+         end if
+
+      end subroutine check_precision
+
+   end subroutine check_jac_value
 
    pure subroutine check_inputs &
       (n, m, np, q, &
@@ -4634,154 +4328,6 @@ contains
       end if
 
    end function ppf_tstudent
-
-   subroutine fpvb &
-      (model, &
-       n, m, np, q, &
-       beta, xplusd, ifixb, ifixx, ldifx, &
-       nrow, j, lq, stp, &
-       istop, nfev, pvb, &
-       fjacd, f, fjacb)
-   !! Compute the `nrow`-th function value using `beta(j) + stp`.
-
-      type(odrpack_model) :: model
-         !! User-supplied model.
-      integer, intent(in) :: n
-         !! Number of observations.
-      integer, intent(in) :: m
-         !! Number of columns of data in the independent variable.
-      integer, intent(in) :: np
-         !! Number of function parameters.
-      integer, intent(in) :: q
-         !! Number of responses per observation.
-      real(dp), intent(inout) :: beta(np)
-         !! Function parameters.
-      real(dp), intent(in) :: xplusd(n, m)
-         !! Values of `x + delta`.
-      integer, intent(in) :: ifixb(np)
-         !! Values designating whether the elements of `beta` are fixed at their input values or not.
-      integer, intent(in) :: ifixx(ldifx, m)
-         !! Values designating whether the elements of `x` are fixed at their input values or not.
-      integer, intent(in) :: ldifx
-         !! Leading dimension of array `ifixx`.
-      integer, intent(in) :: nrow
-         !! Row number of the independent variable array at which the derivative is to be checked.
-      integer, intent(in) :: j
-         !! Index of the partial derivative being examined.
-      integer, intent(in) :: lq
-         !! Response currently being examined.
-      real(dp), intent(in) :: stp
-         !! Step size for the finite difference derivative.
-      integer, intent(out) :: istop
-         !! Variable designating whether there are problems computing the function at the
-         !! current `beta` and `delta`.
-      integer, intent(inout) :: nfev
-         !! Number of function evaluations.
-      real(dp), intent(out) :: pvb
-         !! Function value for the selected observation & response.
-      real(dp), intent(out) :: fjacd(n, m, q)
-         !! Jacobian wrt delta.
-      real(dp), intent(out) :: f(n, q)
-         !! Predicted function values.
-      real(dp), intent(out) :: fjacb(n, np, q)
-         !! Jocobian wrt beta.
-
-      ! Local scalars
-      real(dp) :: betaj
-
-      ! Variable Definitions (alphabetically)
-      !  BETAJ:   The current estimate of the jth parameter.
-
-      betaj = beta(j)
-      beta(j) = beta(j) + stp
-
-      istop = 0
-      call model%fcn(n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, 003, &
-                     f, fjacb, fjacd, istop, model%data)
-      beta(j) = betaj
-      if (istop == 0) then
-         nfev = nfev + 1
-      else
-         return
-      end if
-
-      pvb = f(nrow, lq)
-
-   end subroutine fpvb
-
-   subroutine fpvd &
-      (model, &
-       n, m, np, q, &
-       beta, xplusd, ifixb, ifixx, ldifx, &
-       nrow, j, lq, stp, &
-       istop, nfev, pvd, &
-       fjacd, f, fjacb)
-   !! Compute `nrow`-th function value using `x(nrow, j) + delta(nrow, j) + stp`.
-
-      type(odrpack_model) :: model
-         !! User-supplied model.
-      integer, intent(in) :: n
-         !! Number of observations.
-      integer, intent(in) :: m
-         !! Number of columns of data in the independent variable.
-      integer, intent(in) :: np
-         !! Number of function parameters.
-      integer, intent(in) :: q
-         !! Number of responses per observation.
-      real(dp), intent(in) :: beta(np)
-         !! Function parameters.
-      real(dp), intent(inout) :: xplusd(n, m)
-         !! Values of `x + delta`.
-      integer, intent(in) :: ifixb(np)
-         !! Values designating whether the elements of `beta` are fixed at their input values or not.
-      integer, intent(in) :: ifixx(ldifx, m)
-         !! Values designating whether the elements of `x` are fixed at their input values or not.
-      integer, intent(in) :: ldifx
-         !! Leading dimension of array `ifixx`.
-      integer, intent(in) :: nrow
-         !! Row number of the independent variable array at which the derivative is to be checked.
-      integer, intent(in) :: j
-         !! Index of the partial derivative being examined.
-      integer, intent(in) :: lq
-         !! Response currently being examined.
-      real(dp), intent(in) :: stp
-         !! Step size for the finite difference derivative.
-      integer, intent(out) :: istop
-         !! Variable designating whether there are problems computing the function at the
-         !! current `beta` and `delta`.
-      integer, intent(inout) :: nfev
-         !! Number of function evaluations.
-      real(dp), intent(out) :: pvd
-         !! Function value for the selected observation & response.
-      real(dp), intent(out) :: fjacd(n, m, q)
-         !! Jacobian wrt delta.
-      real(dp), intent(out) :: f(n, q)
-         !! Predicted function values.
-      real(dp), intent(out) :: fjacb(n, np, q)
-         !! Jocobian wrt beta.
-
-      ! Local scalars
-      real(dp) :: xpdj
-
-      ! Variable Definitions (alphabetically)
-      !  XPDJ:    The (NROW,J)th element of XPLUSD.
-
-      xpdj = xplusd(nrow, j)
-      xplusd(nrow, j) = xplusd(nrow, j) + stp
-
-      istop = 0
-      call model%fcn(n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, 003, &
-                     f, fjacb, fjacd, istop, model%data)
-      xplusd(nrow, j) = xpdj
-      if (istop == 0) then
-         nfev = nfev + 1
-      else
-         return
-      end if
-
-      pvd = f(nrow, lq)
-
-   end subroutine fpvd
 
    pure subroutine scale_vec(n, m, scl, ldscl, t, ldt, sclt, ldsclt)
    !! Scale `t` by the inverse of `scl`, i.e., compute `t/scl`.
