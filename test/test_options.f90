@@ -56,6 +56,26 @@ contains
 
    end subroutine fcn_line
 
+   subroutine fcn_waves( &
+      n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, ideval, f, fjacb, fjacd, istop, data)
+   !! Any number of responses: f_l = beta*cos(l*x)
+
+      integer, intent(in) :: n, m, q, np, ldifx, ideval, ifixb(np), ifixx(ldifx, m)
+      real(dp), intent(in) :: beta(np), xplusd(n, m)
+      real(dp), intent(out) :: f(n, q), fjacb(n, np, q), fjacd(n, m, q)
+      integer, intent(out) :: istop
+      type(c_ptr), intent(in), value :: data
+      integer :: l
+
+      istop = 0
+      if (mod(ideval, 10) /= 0) then
+         do l = 1, q
+            f(:, l) = beta(1)*cos(l*xplusd(:, 1))
+         end do
+      end if
+
+   end subroutine fcn_waves
+
    subroutine fcn_circle( &
       n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, ideval, f, fjacb, fjacd, istop, data)
    !! Implicit model: circle with centre (beta(1), beta(2)) and radius beta(3).
@@ -98,7 +118,7 @@ program test_options
 
    use iso_fortran_env, only: dp => real64
    use odrpack, only: odr, odrpack_model, workspace_dimensions
-   use test_options_m, only: fcn, fcn_line, fcn_circle, fcn_helix, always_fjacd
+   use test_options_m, only: fcn, fcn_line, fcn_waves, fcn_circle, fcn_helix, always_fjacd
    implicit none
 
    integer, parameter :: n = 10, m = 2, q = 2, np = 2
@@ -129,6 +149,7 @@ program test_options
    call test_implicit()
    call test_implicit_responses()
    call test_weights()
+   call test_many_responses()
    call test_fixed_x()
    call test_start_at_bounds()
    call test_equal_bounds()
@@ -513,6 +534,39 @@ contains
       call check(all(abs(delta - dref) <= 1.0e-5_dp), label//', delta')
 
    end subroutine compare
+
+   subroutine test_many_responses()
+   !! Full matrices of weights can be used with more responses than observations.
+
+      integer, parameter :: nw = 2, qw = 12
+      type(odrpack_model) :: waves
+      real(dp) :: xw(nw, 1), yw(nw, qw), beta(1), ref(1), wediag(1, 1, qw), wefull(1, qw, qw)
+      integer :: k, l, info
+
+      waves%fcn => fcn_waves
+      xw(:, 1) = [0.5_dp, 1.1_dp]
+      wefull = 0.0_dp
+      do l = 1, qw
+         yw(:, l) = 1.5_dp*cos(l*xw(:, 1)) + 0.01_dp*sin(3.0_dp*l)
+         wediag(1, 1, l) = 1.0_dp + 0.1_dp*l
+         wefull(1, l, l) = wediag(1, 1, l)
+      end do
+
+      do k = 0, 2, 2
+         ! ODR and OLS
+         ref = 1.0_dp
+         call odr(waves, nw, 1, qw, 1, ref, yw, xw, we=wediag, job=k, iprint=0, info=info, &
+                  lower=[-5.0_dp], upper=[5.0_dp])
+         call check(info >= 1 .and. info <= 3, 'many responses, diagonal weights')
+         beta = 1.0_dp
+         call odr(waves, nw, 1, qw, 1, beta, yw, xw, we=wefull, job=k, iprint=0, info=info, &
+                  lower=[-5.0_dp], upper=[5.0_dp])
+         call check(info >= 1 .and. info <= 3, 'many responses, full weights')
+         call check(all(abs(beta - ref) <= 1.0e-8_dp) .and. abs(beta(1) - 1.5_dp) < 0.1_dp, &
+                    'many responses, beta')
+      end do
+
+   end subroutine test_many_responses
 
    subroutine test_fixed_x()
    !! Fixed elements of X keep DELTA at zero, even if DELTA is initialized by the user.

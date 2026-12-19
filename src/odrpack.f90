@@ -955,7 +955,7 @@ contains
       integer :: k
 
       ! Local arrays
-      real(dp) :: betaj(np)
+      real(dp) :: betaj(np), wrk0(q, q)
       integer :: interval(np)
 
       type(options_t) :: opt
@@ -966,6 +966,8 @@ contains
       !            interval of the bound constraints.
       !  K:        An index variable.
       !  OPT:      The options encoded in JOB.
+      !  WRK0:     A work array for the factorization of WE. The work space has no array of this
+      !            size if Q > N.
 
       opt = decode_options(job, 0)
 
@@ -1007,7 +1009,7 @@ contains
          call fctrw(n, m, q, ws%npp, &
                     opt%isodr, &
                     we, ldwe, ld2we, wd, ldwd, ld2wd, &
-                    ws%wrk2, ws%wrk4, &
+                    wrk0, ws%wrk4, &
                     ws%we1, ws%nnzw, info)
 
          if (info /= 0) then

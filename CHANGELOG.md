@@ -42,6 +42,8 @@ was not weighted.
 (0.25% for 7, less than 0.01% from 20 on).
 * **Standard deviations**: If observations have zero weight and parameters are fixed, these observations were counted as degrees of
 freedom, so the residual variance, the standard deviations and the confidence intervals could be too small.
+* **Weights**: If `we` holds full matrices and there are more responses than observations (`q > n`), the work arrays were written out of
+bounds. The results could be wrong without any indication (e.g. `beta` returned unchanged), or the program could crash.
 * **Triangular systems**: `solve_trl` (in `odrpack_core`) read out of bounds with `job = 3`, and did not set all unknowns of zero
 diagonal elements to zero with `job = 2`. Fits are not affected.
 * **Bounds**: If `beta` was out of bounds, errors in the scales or step sizes (`info = 3xxxx`) were hidden by `info = 90100`. They are
