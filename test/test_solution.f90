@@ -877,6 +877,13 @@ contains
                msg = 3
             end if
 
+         elseif (info/10 /= idpymp(itest)/10 .or. &
+                 ((mod(info, 10) == 4) .neqv. (mod(idpymp(itest), 10) == 4))) then
+            ! Which of the convergence criteria (1, 2 or 3) is met first depends on rounding, but
+            ! all other digits must agree
+            fails = .true.
+            msg = 3
+
          elseif (mod(info, 10) == 1) then
             fails = abs(wss - dpymp(2, itest)) > &
                     dpymp(2, itest)*sstol*tsttol
@@ -890,13 +897,12 @@ contains
          elseif (mod(info, 10) == 3) then
             fails = (abs(wss - dpymp(2, itest)) > &
                      dpymp(2, itest)*sstol*tsttol) &
-                    .and. &
+                    .or. &
                     (abs(bnrm - dpymp(1, itest)) > &
                      dpymp(1, itest)*partol*tsttol)
             msg = 2
 
-         elseif ((mod(info, 10) == 4) .and. &
-                 (idpymp(itest) == 4)) then
+         elseif (mod(info, 10) == 4) then
             fails = .false.
             msg = 1
 
@@ -2397,14 +2403,14 @@ program test_solution
    passed = .false.
    call test_odr(ntest, tstfac, passed, lunrpt, lunerr, lunsum)
 
+   close (lunrpt)
+   close (lunerr)
+   close (lunsum)
+
    if (passed) then
       stop "Solution tests passed. See report."
    else
       error stop "Solution tests failed. See report."
    end if
-
-   close (lunrpt)
-   close (lunerr)
-   close (lunsum)
 
 end program test_solution
