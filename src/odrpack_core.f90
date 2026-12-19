@@ -1397,72 +1397,24 @@ contains
          !! or explicit ODR (`.false.`).
 
       ! Local scalars
-      integer :: j
+      integer :: digits(4), i
 
       ! Variable Definitions (alphabetically)
-      !  J:       The value of a specific digit of JOB.
+      !  DIGITS:  The last four digits of JOB, counting from the right. A negative value is
+      !           equivalent to 0.
+      !  I:       An indexing variable.
 
-      if (job >= 0) then
+      digits = [(mod(max(job, 0)/10**(i - 1), 10), i=1, 4)]
 
-         restart = job >= 10000
-         initd = mod(job, 10000)/1000 == 0
-         j = mod(job, 1000)/100
-
-         if (j == 0) then
-            dovcv = .true.
-            redoj = .true.
-         elseif (j == 1) then
-            dovcv = .true.
-            redoj = .false.
-         else
-            dovcv = .false.
-            redoj = .false.
-         end if
-
-         j = mod(job, 100)/10
-         if (j == 0) then
-            anajac = .false.
-            cdjac = .false.
-            chkjac = .false.
-         elseif (j == 1) then
-            anajac = .false.
-            cdjac = .true.
-            chkjac = .false.
-         elseif (j == 2) then
-            anajac = .true.
-            cdjac = .false.
-            chkjac = .true.
-         else
-            anajac = .true.
-            cdjac = .false.
-            chkjac = .false.
-         end if
-
-         j = mod(job, 10)
-         if (j == 0) then
-            isodr = .true.
-            implicit = .false.
-         elseif (j == 1) then
-            isodr = .true.
-            implicit = .true.
-         else
-            isodr = .false.
-            implicit = .false.
-         end if
-
-      else
-
-         restart = .false.
-         initd = .true.
-         dovcv = .true.
-         redoj = .true.
-         anajac = .false.
-         cdjac = .false.
-         chkjac = .false.
-         isodr = .true.
-         implicit = .false.
-
-      end if
+      restart = job >= 10000
+      initd = digits(4) == 0
+      dovcv = digits(3) <= 1
+      redoj = digits(3) == 0
+      anajac = digits(2) >= 2
+      cdjac = digits(2) == 1
+      chkjac = digits(2) == 2
+      isodr = digits(1) <= 1
+      implicit = digits(1) == 1
 
    end subroutine set_flags
 
@@ -3182,10 +3134,9 @@ contains
          !! Upper bound on `beta`.
 
       ! Local scalars
-      integer :: last, npp
+      integer :: npp
 
       ! Variable Definitions (alphabetically)
-      !  LAST:    The last row of the array to be accessed.
       !  NPP:     The number of function parameters being estimated.
 
       info = 0
@@ -3198,134 +3149,77 @@ contains
       end if
 
       ! Check problem specification parameters
-      if ((n <= 0) .or. (m <= 0) .or. (npp <= 0 .or. npp > n) .or. (q <= 0)) then
-         info = 10000
-         if (n <= 0) then
-            info = info + 1000
-         end if
-         if (m <= 0) then
-            info = info + 100
-         end if
-         if (npp <= 0 .or. npp > n) then
-            info = info + 10
-         end if
-         if (q <= 0) then
-            info = info + 1
-         end if
+      if (n <= 0) info = info + 1000
+      if (m <= 0) info = info + 100
+      if (npp <= 0 .or. npp > n) info = info + 10
+      if (q <= 0) info = info + 1
+      if (info /= 0) then
+         info = info + 10000
          return
       end if
 
       ! Check dimension specification parameters
-      if (((ldwe /= 1) .and. (ldwe < n)) .or. &
-          ((ld2we /= 1) .and. (ld2we < q)) .or. &
-          (isodr .and. ((ldwd /= 1) .and. (ldwd < n))) .or. &
-          (isodr .and. ((ld2wd /= 1) .and. (ld2wd < m))) .or. &
-          (isodr .and. ((ldifx /= 1) .and. (ldifx < n))) .or. &
-          (isodr .and. ((ldstpd /= 1) .and. (ldstpd < n))) .or. &
-          (isodr .and. ((ldscld /= 1) .and. (ldscld < n))) .or. &
-          (lrwork < lrwkmin) .or. &
-          (liwork < liwkmin)) then
-
-         info = 20000
-
-         if ((ldwe /= 1 .and. ldwe < n) .or. (ld2we /= 1 .and. ld2we < q)) then
-            info = info + 100
-         end if
-
-         if (isodr .and. &
-             ((ldwd /= 1 .and. ldwd < n) .or. (ld2wd /= 1 .and. ld2wd < m))) then
-            info = info + 200
-         end if
-
-         if (isodr .and. (ldifx /= 1 .and. ldifx < n)) then
-            info = info + 10
-         end if
-
-         if (isodr .and. (ldstpd /= 1 .and. ldstpd < n)) then
-            info = info + 20
-         end if
-
-         if (isodr .and. &
-             (ldscld /= 1 .and. ldscld < n)) then
-            info = info + 40
-         end if
-
-         if (lrwork < lrwkmin) then
-            info = info + 1
-         end if
-
-         if (liwork < liwkmin) then
-            info = info + 2
-         end if
-
+      if (too_small(ldwe, n) .or. too_small(ld2we, q)) info = info + 100
+      if (isodr) then
+         if (too_small(ldwd, n) .or. too_small(ld2wd, m)) info = info + 200
+         if (too_small(ldifx, n)) info = info + 10
+         if (too_small(ldstpd, n)) info = info + 20
+         if (too_small(ldscld, n)) info = info + 40
       end if
+      if (lrwork < lrwkmin) info = info + 1
+      if (liwork < liwkmin) info = info + 2
+      if (info /= 0) info = info + 20000
 
       ! Check DELTA scaling
       if (isodr .and. scld(1, 1) > zero) then
-         if (ldscld >= n) then
-            last = n
-         else
-            last = 1
-         end if
-         if (any(scld(1:last, :) <= zero)) then
-            info = 30200
-         end if
+         if (any(scld(1:merge(n, 1, ldscld >= n), :) <= zero)) info = 30200
       end if
 
       ! Check BETA scaling
-      if (sclb(1) > zero) then
-         if (any(sclb <= zero)) then
-            if (info == 0) then
-               info = 30100
-            else
-               info = info + 100
-            end if
+      if (sclb(1) > zero .and. any(sclb <= zero)) call add_error(info, 100)
+
+      ! Check finite difference step sizes
+      if (.not. anajac) then
+         if (isodr .and. stpd(1, 1) > zero) then
+            if (any(stpd(1:merge(n, 1, ldstpd >= n), :) <= zero)) call add_error(info, 2000)
+         end if
+         if (stpb(1) > zero .and. any(stpb <= zero)) call add_error(info, 1000)
+      end if
+
+      ! Check bounds, unless other errors were found
+      if (info == 0) then
+         if (any(upper < lower)) info = 91000
+         if (any((upper < beta .or. lower > beta) .and. .not. (upper < lower))) then
+            info = max(info, 90000) + 100
          end if
       end if
 
-      ! Check DELTA finite difference step sizes
-      if ((.not. anajac) .and. isodr .and. stpd(1, 1) > zero) then
-         if (ldstpd >= n) then
-            last = n
-         else
-            last = 1
-         end if
-         if (any(stpd(1:last, :) <= zero)) then
-            if (info == 0) then
-               info = 32000
-            else
-               info = info + 2000
-            end if
-         end if
-      end if
+   contains
 
-      ! Check BETA finite difference step sizes
-      if ((.not. anajac) .and. stpb(1) > zero) then
-         if (any(stpb <= zero)) then
-            if (info == 0) then
-               info = 31000
-            else
-               info = info + 1000
-            end if
-         end if
-      end if
+      pure logical function too_small(ld, nmin) result(res)
+      !! Whether a dimension is neither one nor large enough.
 
-      !  Check bounds
-      if (any(upper < lower)) then
-         if (info == 0) then
-            info = 91000
-         end if
-      end if
+         integer, intent(in) :: ld
+            !! Dimension.
+         integer, intent(in) :: nmin
+            !! Smallest acceptable value, other than one.
 
-      if (any( &
-          ((upper < beta) .or. (lower > beta)) &
-          .and. .not. (upper < lower))) then
-         if (info >= 90000) then
-            info = info + 100
-         elseif (info == 0) then
-            info = 90100
-         end if
-      end if
+         res = ld /= 1 .and. ld < nmin
+
+      end function too_small
+
+      pure subroutine add_error(info, code)
+      !! Add an error in the scales or step sizes to `info`.
+
+         integer, intent(inout) :: info
+            !! Errors found so far.
+         integer, intent(in) :: code
+            !! Value to be added.
+
+         if (info == 0) info = 30000
+         info = info + code
+
+      end subroutine add_error
 
    end subroutine check_inputs
 
@@ -4316,8 +4210,6 @@ contains
    !! Select scaling values for `delta` according to the algorithm given in the ODRPACK95
    !! reference guide.
 
-      use odrpack_kinds, only: zero, one
-
       integer, intent(in) :: n
          !! Number of observations.
       integer, intent(in) :: m
@@ -4330,47 +4222,14 @@ contains
          !! Leading dimension of array `tt`.
 
       ! Local scalars
-      real(dp) :: xmax, xmin
-      integer :: i, j
-      logical :: bigdif
+      integer :: j
 
       ! Variable Definitions (alphabetically)
-      !  BIGDIF:  The variable designating whether there is a significant difference in the
-      !           magnitudes of the nonzero elements of X (TRUE) or not (FALSE).
-      !  I:       An indexing variable.
       !  J:       An indexing variable.
-      !  XMAX:    The largest nonzero magnitude.
-      !  XMIN:    THE SMALLEST NONZERO MAGNITUDE.
 
+      ! The algorithm for each column is the same as for BETA
       do j = 1, m
-         xmax = abs(x(1, j))
-         do i = 2, n
-            xmax = max(xmax, abs(x(i, j)))
-         end do
-         if (xmax == zero) then
-            !  All input values of X(I,J), I=1,...,N, are zero
-            tt(1:n, j) = one
-         else
-            !  Some of the input values are nonzero
-            xmin = xmax
-            do i = 1, n
-               if (x(i, j) /= zero) then
-                  xmin = min(xmin, abs(x(i, j)))
-               end if
-            end do
-            bigdif = log10(xmax) - log10(xmin) >= one
-            do i = 1, n
-               if (x(i, j) /= zero) then
-                  if (bigdif) then
-                     tt(i, j) = 1/abs(x(i, j))
-                  else
-                     tt(i, j) = 1/xmax
-                  end if
-               else
-                  tt(i, j) = 10/xmin
-               end if
-            end do
-         end if
+         call scale_beta(n, x(:, j), tt(1:n, j))
       end do
 
    end subroutine scale_delta
