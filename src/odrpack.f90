@@ -1352,12 +1352,12 @@ contains
                   taufac, temp, temp1, temp2, tsnorm
 
       integer, parameter :: ludflt = output_unit
-      integer :: i, idf, iflag, int2, ipr, ipr1, ipr2, ipr2f, ipr3, irank, istop, istopc, &
-                 iwrk, j, jpvt, l, looped, lunr, lunrpt, maxit, neta, nfev, niter, njev, &
-                 nlms, nnzw, npp, npr, npu, omega, qraux, sd, u, vcv, wrk1i, wrk2i, wrk3i, &
+      integer :: i, idf, int2, ipr1, ipr2, ipr2f, ipr3, irank, istop, istopc, &
+                 iwrk, j, jpvt, l, looped, lunrpt, maxit, neta, nfev, niter, njev, &
+                 nlms, nnzw, npp, npu, omega, qraux, sd, u, vcv, wrk1i, wrk2i, wrk3i, &
                  wrk4i, wrk5i, wrk6i
-      logical :: access, anajac, cdjac, chkjac, cnvpar, cnvss, didvcv, dovcv, implicit, initd, &
-                 intdbl, isodr, lstep, redoj, restart, shifted
+      logical :: access, anajac, cdjac, chkjac, cnvpar, cnvss, didvcv, dovcv, failed, implicit, &
+                 initd, intdbl, isodr, lstep, redoj, restart, shifted
 
       ! Local arrays
       real(dp) :: loweru(np), upperu(np), wss(3)
@@ -1386,10 +1386,11 @@ contains
       !  DOVCV:    The variable designating whether the covariance matrix should to be
       !            computed (TRUE) or not (FALSE).
       !  ETA:      The relative noise in the function results.
+      !  FAILED:   The variable designating whether the Jacobian could not be evaluated (TRUE)
+      !            or not (FALSE).
       !  I:        An indexing variable.
       !  IDF:      The degrees of freedom of the fit, equal to the number of observations with
       !            nonzero weighted derivatives minus the number of parameters being estimated.
-      !  IFLAG:    The variable designating which report is to be printed.
       !  IMPLICIT: The variable designating whether the solution is by implicit ODR (TRUE)
       !            or explicit ODR (FALSE).
       !  INFO:     The variable designating why the computations were stopped.
@@ -1398,7 +1399,6 @@ contains
       !  INT2:     The number of internal doubling steps taken.
       !  INTDBL:   The variable designating whether internal doubling is to be used (TRUE)
       !            or not (FALSE).
-      !  IPR:      The values designating the length of the printed report.
       !  IPR1:     The value of the 4th digit (from the right) of iprint, which controls the
       !            initial summary report.
       !  IPR2:     The value of the 3rd digit (from the right) of iprint, which controls the
@@ -1424,7 +1424,6 @@ contains
       !  LSTEP:    The variable designating whether a successful step has been found (TRUE)
       !            or not (FALSE).
       !  LUDFLT:   The default logical unit number, used for computation reports to the screen.
-      !  LUNR:     The logical unit number used for computation reports.
       !  LUNRPT:   The logical unit number used for computation reports.
       !  MAXIT:    The maximum number of iterations allowed.
       !  NETA:     The number of accurate digits in the function results.
@@ -1434,7 +1433,6 @@ contains
       !  NLMS:     The number of Levenberg-Marquardt steps taken.
       !  NNZW:     The number of nonzero weighted observations.
       !  NPP:      The number of function parameters being estimated.
-      !  NPR:      The number of times the report is to be written.
       !  NPU:      The number of unfixed parameters.
       !  OLMAVG:   The average number of Levenberg-Marquardt steps per iteration.
       !  OMEGA:    The starting location in RWORK of array OMEGA.
@@ -1503,40 +1501,7 @@ contains
       rnorm = sqrt(wss(1))
 
       ! Print initial summary if desired
-      if (ipr1 /= 0 .and. lunrpt /= 0) then
-         iflag = 1
-         if (ipr1 >= 3 .and. lunrpt /= ludflt) then
-            npr = 2
-         else
-            npr = 1
-         end if
-         if (ipr1 >= 6) then
-            ipr = 2
-         else
-            ipr = 2 - mod(ipr1, 2)
-         end if
-         lunr = lunrpt
-         do i = 1, npr
-            call print_reports(ipr, lunr, &
-                               head, printpen, firstitr, didvcv, iflag, &
-                               n, m, np, q, npp, nnzw, &
-                               msgb, msgd, beta, y, x, delta, &
-                               we, ldwe, ld2we, wd, ldwd, ld2wd, &
-                               ifixb, ifixx, ldifx, &
-                               lower, upper, &
-                               ssf, tt, ldtt, stpb, stpd, ldstpd, &
-                               job, neta, taufac, sstol, partol, maxit, &
-                               wss, rvar, idf, rwork(sd), &
-                               niter, nfev, njev, actred, prered, &
-                               tau, pnorm, alpha, f, rcond, irank, info, istop)
-            if (ipr1 >= 5) then
-               ipr = 2
-            else
-               ipr = 1
-            end if
-            lunr = ludflt
-         end do
-      end if
+      call report(1, ipr1, ifixb)
 
       ! Get subarray views
       wrk1_(1:n, 1:m, 1:q) => rwork(wrk1i:wrk1i + n*m*q - 1)
@@ -1574,23 +1539,8 @@ contains
 
       ! Evaluate jacobian using best estimate of function (FS)
       ! Checked derivatives still require weighting and fixed-column preparation.
-      call eval_jac(model, &
-                    anajac, cdjac, &
-                    n, m, np, q, &
-                    betac, beta, stpb, &
-                    ifixb, ifixx, ldifx, &
-                    x, delta, xplusd, stpd, ldstpd, &
-                    ssf, tt, ldtt, neta, fs, &
-                    t, rwork(wrk1i), rwork(wrk2i), rwork(wrk3i), rwork(wrk6i), tempret, &
-                    fjacb, isodr, fjacd, we1, ldwe, ld2we, &
-                    njev, nfev, istop, info, &
-                    lower, upper)
-      if (istop /= 0) then
-         info = 51000
-         goto 190
-      elseif (info == 50300 .or. info == 60001) then
-         goto 190
-      end if
+      call update_jacobian(failed)
+      if (failed) goto 190
 
       ! SUB-LOOP for internal doubling or computing new step when old failed
 110   continue
@@ -1633,13 +1583,7 @@ contains
       end do
 
       ! Compute norm of scaled steps S and T (TSNORM)
-      call scale_mat(npp, 1, ss, npp, 1, s, wrk(1:npp))
-      if (isodr) then
-         call scale_mat(n, m, tt, ldtt, 1, t, wrk(npp + 1:npp + 1 + n*m - 1))
-         tsnorm = norm2(wrk(1:npp + n*m))
-      else
-         tsnorm = norm2(wrk(1:npp))
-      end if
+      tsnorm = scaled_norm(s, t)
 
       ! Compute scaled predicted reduction
       iwrk = 0
@@ -1656,9 +1600,9 @@ contains
       if (shifted) cross = dot_product(wrk(1:n*q), reshape(f, [n*q]))
 
       if (isodr) then
-         call scale_mat(n, m, wd, ldwd, ld2wd, t, wrk(n*q + 1:n*q + 1 + n*m - 1))
+         temp = weighted_sumsq(t)
          if (shifted) cross = cross + ddot(n*m, delta, 1, wrk(n*q + 1), 1)
-         temp1 = ddot(n*q, wrk, 1, wrk, 1) + ddot(n*m, t, 1, wrk(n*q + 1), 1)
+         temp1 = ddot(n*q, wrk, 1, wrk, 1) + temp
          temp1 = sqrt(temp1)/rnorm
       else
          temp1 = norm2(wrk(1:n*q))/rnorm
@@ -1693,17 +1637,12 @@ contains
          rnormn = rnorm/(p1*p75)
       else
          ! Compute norm of new weighted EPSILONS and weighted DELTAS (RNORMN)
-         if (implicit) then
-            wrk(1:n*q) = reshape(fn, [n*q])
-         else
-            wrk(1:n*q) = reshape(fn - y, [n*q])
-         end if
+         call get_residuals(fn, wrk)
          call scale_mat(n, q, we1, ldwe, ld2we, wrk, tempret(1:n, 1:q))
          wrk(1:n*q) = reshape(tempret(1:n, 1:q), [n*q])
          if (isodr) then
-            call scale_mat(n, m, wd, ldwd, ld2wd, deltan, wrk(n*q + 1:n*q + 1 + n*m - 1))
-            rnormn = sqrt(ddot(n*q, wrk, 1, wrk, 1) + &
-                          ddot(n*m, deltan, 1, wrk(n*q + 1), 1))
+            temp = weighted_sumsq(deltan)
+            rnormn = sqrt(ddot(n*q, wrk, 1, wrk, 1) + temp)
          else
             rnormn = norm2(wrk(1:n*q))
          end if
@@ -1778,23 +1717,13 @@ contains
       ! Check acceptance
       if (ratio >= p0001) then
          fs = fn
-         if (implicit) then
-            f = fs
-         else
-            f = fs - y
-         end if
+         call get_residuals(fs, f)
          call scale_mat(n, q, we1, ldwe, ld2we, f, tempret(1:n, 1:q))
          f = tempret(1:n, 1:q)
          betac(1:npp) = betan(1:npp)
          delta = deltan
          rnorm = rnormn
-         call scale_mat(npp, 1, ss, npp, 1, betac, wrk(1:npp))
-         if (isodr) then
-            call scale_mat(n, m, tt, ldtt, 1, delta, wrk(npp + 1:npp + 1 + n*m - 1))
-            pnorm = norm2(wrk(1:npp + n*m))
-         else
-            pnorm = norm2(wrk(1:npp))
-         end if
+         pnorm = scaled_norm(betac, delta)
          lstep = .true.
       else
          lstep = .false.
@@ -1816,40 +1745,9 @@ contains
       if (info /= 0 .or. lstep) then
          if (ipr2 /= 0 .and. ipr2f /= 0 .and. lunrpt /= 0) then
             if (ipr2f == 1 .or. mod(niter, ipr2f) == 1) then
-               iflag = 2
                call unpack_vec(np, betac, beta, ifixb)
                wss(1) = rnorm*rnorm
-               if (ipr2 >= 3 .and. lunrpt /= ludflt) then
-                  npr = 2
-               else
-                  npr = 1
-               end if
-               if (ipr2 >= 6) then
-                  ipr = 2
-               else
-                  ipr = 2 - mod(ipr2, 2)
-               end if
-               lunr = lunrpt
-               do i = 1, npr
-                  call print_reports(ipr, lunr, &
-                                     head, printpen, firstitr, didvcv, iflag, &
-                                     n, m, np, q, npp, nnzw, &
-                                     msgb, msgd, beta, y, x, delta, &
-                                     we, ldwe, ld2we, wd, ldwd, ld2wd, &
-                                     ifixb, ifixx, ldifx, &
-                                     lower, upper, &
-                                     ssf, tt, ldtt, stpb, stpd, ldstpd, &
-                                     job, neta, taufac, sstol, partol, maxit, &
-                                     wss, rvar, idf, rwork(sd), &
-                                     niter, nfev, njev, actred, prered, &
-                                     tau, pnorm, alpha, f, rcond, irank, info, istop)
-                  if (ipr2 >= 5) then
-                     ipr = 2
-                  else
-                     ipr = 1
-                  end if
-                  lunr = ludflt
-               end do
+               call report(2, ipr2, ifixb)
                firstitr = .false.
                printpen = .false.
             end if
@@ -1878,11 +1776,7 @@ contains
       if (istop > 0) info = info + 100
 
       ! Store unweighted EPSILONS and X+DELTA to return to user
-      if (implicit) then
-         f = fs
-      else
-         f = fs - y
-      end if
+      call get_residuals(fs, f)
       call unpack_vec(np, betac, beta, ifixb)
       xplusd = x + delta
 
@@ -1894,29 +1788,12 @@ contains
          ! Otherwise, Jacobian from beginning of last iteration will be used
          ! to compute covariance matrix
          if (redoj) then
-            call eval_jac(model, &
-                          anajac, cdjac, &
-                          n, m, np, q, &
-                          betac, beta, stpb, &
-                          ifixb, ifixx, ldifx, &
-                          x, delta, xplusd, stpd, ldstpd, &
-                          ssf, tt, ldtt, neta, fs, &
-                          t, rwork(wrk1i), rwork(wrk2i), rwork(wrk3i), rwork(wrk6i), tempret, &
-                          fjacb, isodr, fjacd, we1, ldwe, ld2we, &
-                          njev, nfev, istop, info, &
-                          lower, upper)
-
-            if (istop /= 0) then
-               info = 51000
-               goto 190
-            elseif (info == 50300 .or. info == 60001) then
-               goto 190
-            end if
+            call update_jacobian(failed)
+            if (failed) goto 190
          end if
 
          if (implicit) then
-            call scale_mat(n, m, wd, ldwd, ld2wd, delta, wrk(n*q + 1:n*q + 1 + n*m - 1))
-            rss = ddot(n*m, delta, 1, wrk(n*q + 1), 1)
+            rss = weighted_sumsq(delta)
          else
             rss = rnorm*rnorm
          end if
@@ -1949,11 +1826,7 @@ contains
          betac(1:npp) = betas(1:npp)
          delta = deltas
       end if
-      if (implicit) then
-         f = fs
-      else
-         f = fs - y
-      end if
+      call get_residuals(fs, f)
       call unpack_vec(np, betac, beta, ifixb)
       xplusd = x + delta
 
@@ -2000,8 +1873,7 @@ contains
       call scale_mat(n, q, we1, ldwe, ld2we, f, wrk(1:n*q))
       wss(3) = ddot(n*q, wrk, 1, wrk, 1)
       if (isodr) then
-         call scale_mat(n, m, wd, ldwd, ld2wd, delta, wrk(n*q + 1:n*q + 1 + n*m - 1))
-         wss(2) = ddot(n*m, delta, 1, wrk(n*q + 1), 1)
+         wss(2) = weighted_sumsq(delta)
       else
          wss(2) = zero
       end if
@@ -2042,41 +1914,116 @@ contains
       ! Print final summary
       ! For implicit models, these errors end the computations before the last call
       if (info/10000 == 5 .or. info == 60001) ipr3 = max(ipr3, iprstop)
-      if (ipr3 /= 0 .and. lunrpt /= 0) then
-         iflag = 3
+      call report(3, ipr3, iwork(jpvt:jpvt + np - 1))
 
-         if (ipr3 >= 3 .and. lunrpt /= ludflt) then
-            npr = 2
-         else
-            npr = 1
-         end if
-         if (ipr3 >= 6) then
-            ipr = 2
-         else
-            ipr = 2 - mod(ipr3, 2)
-         end if
-         lunr = lunrpt
-         do i = 1, npr
-            call print_reports(ipr, lunr, &
-                               head, printpen, firstitr, didvcv, iflag, &
+   contains
+
+      impure subroutine report(stage, level, ifix)
+      !! Print the report of a given stage. From level 3, it is also written to standard output.
+
+         integer, intent(in) :: stage
+            !! Variable designating what is to be printed: initial summary (`1`), iteration
+            !! report (`2`) or final summary (`3`).
+         integer, intent(in) :: level
+            !! Digit of the print control variable for this stage.
+         integer, intent(in) :: ifix(np)
+            !! Values designating whether the elements of `beta` are fixed, estimated or dropped.
+
+         integer :: i, ncopies, lunit(2), ipr(2)
+
+         if (level == 0 .or. lunrpt == 0) return
+
+         ! Short (1) or long (2) report
+         lunit = [lunrpt, ludflt]
+         ipr(1) = merge(2, 2 - mod(level, 2), level >= 6)
+         ipr(2) = merge(2, 1, level >= 5)
+         ncopies = merge(2, 1, level >= 3 .and. lunrpt /= ludflt)
+
+         do i = 1, ncopies
+            call print_reports(ipr(i), lunit(i), &
+                               head, printpen, firstitr, didvcv, stage, &
                                n, m, np, q, npp, nnzw, &
                                msgb, msgd, beta, y, x, delta, &
                                we, ldwe, ld2we, wd, ldwd, ld2wd, &
-                               iwork(jpvt), ifixx, ldifx, &
+                               ifix, ifixx, ldifx, &
                                lower, upper, &
                                ssf, tt, ldtt, stpb, stpd, ldstpd, &
                                job, neta, taufac, sstol, partol, maxit, &
                                wss, rvar, idf, rwork(sd), &
                                niter, nfev, njev, actred, prered, &
                                tau, pnorm, alpha, f, rcond, irank, info, istop)
-            if (ipr3 >= 5) then
-               ipr = 2
-            else
-               ipr = 1
-            end if
-            lunr = ludflt
          end do
-      end if
+
+      end subroutine report
+
+      subroutine update_jacobian(failed)
+      !! Evaluate the weighted Jacobian at the best point found so far.
+
+         logical, intent(out) :: failed
+            !! Variable designating whether the computations must be stopped (`.true.`)
+            !! or not (`.false.`).
+
+         call eval_jac(model, &
+                       anajac, cdjac, &
+                       n, m, np, q, &
+                       betac, beta, stpb, &
+                       ifixb, ifixx, ldifx, &
+                       x, delta, xplusd, stpd, ldstpd, &
+                       ssf, tt, ldtt, neta, fs, &
+                       t, rwork(wrk1i), rwork(wrk2i), rwork(wrk3i), rwork(wrk6i), tempret, &
+                       fjacb, isodr, fjacd, we1, ldwe, ld2we, &
+                       njev, nfev, istop, info, &
+                       lower, upper)
+         if (istop /= 0) info = 51000
+         failed = istop /= 0 .or. info == 50300 .or. info == 60001
+
+      end subroutine update_jacobian
+
+      pure subroutine get_residuals(fval, res)
+      !! Compute the unweighted `epsilon`s for given predicted values.
+
+         real(dp), intent(in) :: fval(n, q)
+            !! Predicted values.
+         real(dp), intent(out) :: res(n, q)
+            !! Unweighted `epsilon`s.
+
+         if (implicit) then
+            res = fval
+         else
+            res = fval - y
+         end if
+
+      end subroutine get_residuals
+
+      real(dp) function scaled_norm(b, d) result(res)
+      !! Compute the norm of the scaled estimated parameters, or of a step. Overwrites `wrk`.
+
+         real(dp), intent(in) :: b(np)
+            !! Values for `beta`.
+         real(dp), intent(in) :: d(n, m)
+            !! Values for `delta`. Not used for OLS.
+
+         call scale_mat(npp, 1, ss, npp, 1, b, wrk(1:npp))
+         if (isodr) then
+            call scale_mat(n, m, tt, ldtt, 1, d, wrk(npp + 1:npp + n*m))
+            res = norm2(wrk(1:npp + n*m))
+         else
+            res = norm2(wrk(1:npp))
+         end if
+
+      end function scaled_norm
+
+      real(dp) function weighted_sumsq(d) result(res)
+      !! Compute the weighted sum-of-squares of `d`, and store the weighted values in
+      !! `wrk(n*q + 1:n*q + n*m)`.
+
+         real(dp), intent(in) :: d(n, m)
+            !! Values for `delta`.
+
+         call scale_mat(n, m, wd, ldwd, ld2wd, d, wrk(n*q + 1:n*q + n*m))
+         res = ddot(n*m, d, 1, wrk(n*q + 1), 1)
+
+      end function weighted_sumsq
 
    end subroutine odrsolve
 
