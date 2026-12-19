@@ -631,7 +631,7 @@ contains
    real(dp) pure function derstep(itype, k, betak, ssf, stpb, neta) result(res)
    !! Compute step size for center and forward difference calculations.
 
-      use odrpack_kinds, only: zero, one
+      use odrpack_kinds, only: one
 
       integer, intent(in) :: itype
          !! Finite difference method being used.
@@ -649,22 +649,7 @@ contains
       integer, intent(in) :: neta
          !! Number of good digits in the function results.
 
-      ! Local scalars
-      real(dp) :: typj
-
-      ! Variable definitions (alphabetically)
-      !  TYPJ:    The typical size of the J-th unkonwn BETA.
-
-      if (betak == zero) then
-         if (ssf(1) < zero) then
-            typj = 1/abs(ssf(1))
-         else
-            typj = 1/ssf(k)
-         end if
-      else
-         typj = abs(betak)
-      end if
-      res = sign(one, betak)*typj*hstep(itype, neta, 1, k, stpb, 1)
+      res = sign(one, betak)*typical_size(betak, 1, k, ssf, 1)*hstep(itype, neta, 1, k, stpb, 1)
 
    end function derstep
 
@@ -1454,6 +1439,32 @@ contains
 
    end function hstep
 
+   real(dp) pure function typical_size(value, i, j, scl, ldscl) result(res)
+   !! Typical size of an unknown `beta` or `delta`, used to compute step sizes.
+
+      use odrpack_kinds, only: zero
+
+      real(dp), intent(in) :: value
+         !! Value of `beta(j)` or `x(i, j) + delta(i, j)`.
+      integer, intent(in) :: i
+         !! Row of the unknown. One for `beta`.
+      integer, intent(in) :: j
+         !! Column of the unknown, or index for `beta`.
+      real(dp), intent(in) :: scl(ldscl, j)
+         !! Scaling values. A negative first value is the scale for all unknowns.
+      integer, intent(in) :: ldscl
+         !! Leading dimension of array `scl`. One for `beta`.
+
+      if (value /= zero) then
+         res = abs(value)
+      elseif (scl(1, 1) < zero) then
+         res = 1/abs(scl(1, 1))
+      else
+         res = 1/scl(min(i, ldscl), j)
+      end if
+
+   end function typical_size
+
    pure subroutine set_ifix(n, m, ifix, ldifix, t, ldt, tfix, ldtfix)
    !! Set elements of `t` to zero according to `ifix`.
 
@@ -1978,34 +1989,20 @@ contains
       ! Local scalars
       real(dp) :: betak, typj
       integer :: i, j, k, l
-      logical :: doit, setzero
 
       ! Variable Definitions (alphabetically)
       !  BETAK:    The K-th function parameter.
-      !  DOIT:     The variable designating whether the derivative wrt a given BETA or DELTA
-      !            needs to be computed (TRUE) or not (FALSE).
       !  I:        An indexing variable.
       !  J:        An indexing variable.
       !  K:        An indexing variable.
       !  L:        An indexing variable.
-      !  SETZERO:  The variable designating whether the derivative wrt some DELTA needs to be
-      !            set to zero (TRUE) or not (FALSE).
       !  TYPJ:     The typical size of the J-th unknown BETA or DELTA.
 
       istop = 0
 
       ! Compute the Jacobian wrt the estimated BETAS
       do k = 1, np
-         if (ifixb(1) >= 0) then
-            if (ifixb(k) == 0) then
-               doit = .false.
-            else
-               doit = .true.
-            end if
-         else
-            doit = .true.
-         end if
-         if (.not. doit) then
+         if (ifixb(1) >= 0 .and. ifixb(k) == 0) then
             fjacb(:, k, :) = zero
          else
             betak = beta(k)
@@ -2036,18 +2033,13 @@ contains
                               wrk2, wrk6, wrk1, istop, model%data)
                if (istop /= 0) then
                   return
-               else
-                  nfev = nfev + 1
                end if
+               nfev = nfev + 1
             end if
             fjacb(:, k, :) = wrk2
 
             beta(k) = beta(k) - 2*wrk3(k)
-            if (beta(k) > upper(k)) then
-               info = 60001
-               return
-            end if
-            if (beta(k) < lower(k)) then
+            if (beta(k) > upper(k) .or. beta(k) < lower(k)) then
                info = 60001
                return
             end if
@@ -2059,9 +2051,8 @@ contains
                               wrk2, wrk6, wrk1, istop, model%data)
                if (istop /= 0) then
                   return
-               else
-                  nfev = nfev + 1
                end if
+               nfev = nfev + 1
             end if
 
             fjacb(:, k, :) = (fjacb(:, k, :) - wrk2)/(2*wrk3(k))
@@ -2073,43 +2064,16 @@ contains
       ! Compute the Jacobian wrt the X's
       if (isodr) then
          do j = 1, m
-            if (ifixx(1, 1) < 0) then
-               doit = .true.
-               setzero = .false.
-            elseif (ldifx == 1) then
-               if (ifixx(1, j) == 0) then
-                  doit = .false.
-               else
-                  doit = .true.
-               end if
-               setzero = .false.
-            else
-               doit = any(ifixx(:, j) /= 0)
-               setzero = any(ifixx(:, j) == 0)
-            end if
-
-            if (.not. doit) then
+            if (ifixx(1, 1) >= 0 .and. all(ifixx(:, j) == 0)) then
                fjacd(:, j, :) = zero
             else
                do i = 1, n
 
-                  if (xplusd(i, j) == zero) then
-                     if (tt(1, 1) < zero) then
-                        typj = 1/abs(tt(1, 1))
-                     elseif (ldtt == 1) then
-                        typj = 1/tt(1, j)
-                     else
-                        typj = 1/tt(i, j)
-                     end if
-                  else
-                     typj = abs(xplusd(i, j))
-                  end if
-
+                  typj = typical_size(xplusd(i, j), i, j, tt, ldtt)
                   stp(i) = xplusd(i, j) &
                            + sign(one, xplusd(i, j))*typj*hstep(1, neta, i, j, stpd, ldstpd)
                   stp(i) = stp(i) - xplusd(i, j)
                   xplusd(i, j) = xplusd(i, j) + stp(i)
-
                end do
 
                istop = 0
@@ -2117,10 +2081,9 @@ contains
                               wrk2, wrk6, wrk1, istop, model%data)
                if (istop /= 0) then
                   return
-               else
-                  nfev = nfev + 1
-                  fjacd(:, j, :) = wrk2
                end if
+               nfev = nfev + 1
+               fjacd(:, j, :) = wrk2
 
                xplusd(:, j) = x(:, j) + delta(:, j) - stp
 
@@ -2129,11 +2092,10 @@ contains
                               wrk2, wrk6, wrk1, istop, model%data)
                if (istop /= 0) then
                   return
-               else
-                  nfev = nfev + 1
                end if
+               nfev = nfev + 1
 
-               if (setzero) then
+               if (ifixx(1, 1) >= 0 .and. any(ifixx(:, j) == 0)) then
                   do i = 1, n
                      if (ifixx(i, j) == 0) then
                         fjacd(i, j, :) = zero
@@ -2240,34 +2202,20 @@ contains
       ! Local scalars
       real(dp) :: betak, step, typj
       integer :: i, j, k, l
-      logical :: doit, setzero
 
       ! Variable Definitions (alphabetically)
       !  BETAK:   The K-th function parameter.
-      !  DOIT:    The variable designating whether the derivative wrt a given BETA or DELTA needs
-      !           to be computed (TRUE) or not (FALSE).
       !  I:       An indexing variable.
       !  J:       An indexing variable.
       !  K:       An indexing variable.
       !  L:       An indexing variable.
-      !  SETZRO:  The variable designating whether the derivative wrt some DELTA needs to be set
-      !           to zero (TRUE) or not (FALSE).
       !  TYPJ:    The typical size of the J-th unknown BETA or DELTA.
 
       istop = 0
 
       ! Compute the Jacobian wrt the estimated BETAS
       do k = 1, np
-         if (ifixb(1) >= 0) then
-            if (ifixb(k) == 0) then
-               doit = .false.
-            else
-               doit = .true.
-            end if
-         else
-            doit = .true.
-         end if
-         if (.not. doit) then
+         if (ifixb(1) >= 0 .and. ifixb(k) == 0) then
             fjacb(:, k, :) = zero
          else
             betak = beta(k)
@@ -2296,9 +2244,8 @@ contains
                            wrk2, wrk6, wrk1, istop, model%data)
             if (istop /= 0) then
                return
-            else
-               nfev = nfev + 1
             end if
+            nfev = nfev + 1
             fjacb(:, k, :) = (wrk2 - fn)/wrk3(k)
             beta(k) = betak
          end if
@@ -2308,43 +2255,16 @@ contains
       if (isodr) then
          do j = 1, m
 
-            if (ifixx(1, 1) < 0) then
-               doit = .true.
-               setzero = .false.
-            elseif (ldifx == 1) then
-               if (ifixx(1, j) == 0) then
-                  doit = .false.
-               else
-                  doit = .true.
-               end if
-               setzero = .false.
-            else
-               doit = any(ifixx(:, j) /= 0)
-               setzero = any(ifixx(:, j) == 0)
-            end if
-
-            if (.not. doit) then
+            if (ifixx(1, 1) >= 0 .and. all(ifixx(:, j) == 0)) then
                fjacd(:, j, :) = zero
             else
                do i = 1, n
 
-                  if (xplusd(i, j) == zero) then
-                     if (tt(1, 1) < zero) then
-                        typj = 1/abs(tt(1, 1))
-                     elseif (ldtt == 1) then
-                        typj = 1/tt(1, j)
-                     else
-                        typj = 1/tt(i, j)
-                     end if
-                  else
-                     typj = abs(xplusd(i, j))
-                  end if
-
+                  typj = typical_size(xplusd(i, j), i, j, tt, ldtt)
                   stp(i) = xplusd(i, j) &
                            + sign(one, xplusd(i, j))*typj*hstep(0, neta, i, j, stpd, ldstpd)
                   stp(i) = stp(i) - xplusd(i, j)
                   xplusd(i, j) = xplusd(i, j) + stp(i)
-
                end do
 
                istop = 0
@@ -2352,12 +2272,11 @@ contains
                               wrk2, wrk6, wrk1, istop, model%data)
                if (istop /= 0) then
                   return
-               else
-                  nfev = nfev + 1
-                  fjacd(:, j, :) = wrk2
                end if
+               nfev = nfev + 1
+               fjacd(:, j, :) = wrk2
 
-               if (setzero) then
+               if (ifixx(1, 1) >= 0 .and. any(ifixx(:, j) == 0)) then
                   do i = 1, n
                      if (ifixx(i, j) == 0) then
                         fjacd(i, j, :) = zero
@@ -2394,7 +2313,7 @@ contains
    !! Driver routine for the derivative checking process.
       ! Adapted from STARPAC subroutine DCKCNT.
 
-      use odrpack_kinds, only: zero, one, p5 => half
+      use odrpack_kinds, only: one, p5 => half
 
       type(odrpack_model) :: model
          !! User-supplied model.
@@ -2476,7 +2395,7 @@ contains
       ! Local scalars
       real(dp) :: diffj, h0, hc0, pv, tol, typj
       integer :: ideval, j, lq, msgb1, msgd1
-      logical :: isfixd, iswrtb
+      logical :: iswrtb
 
       ! Local arrays
       real(dp) :: pv0(n, q)
@@ -2488,7 +2407,6 @@ contains
       !  HC0:      The initial relative step size for central differences.
       !  IDEVAL:   The variable designating what computations are to be performed by user supplied
       !            subroutine FCN.
-      !  ISFIXD:   The variable designating whether the parameter is fixed (TRUE) or not (FALSE).
       !  ISWRTB:   The variable designating whether the derivatives wrt BETA (TRUE) or DELTA
       !            (FALSE) are being checked.
       !  J:        An index variable.
@@ -2547,26 +2465,10 @@ contains
          iswrtb = .true.
          do j = 1, np
 
-            if (ifixb(1) < 0) then
-               isfixd = .false.
-            elseif (ifixb(j) == 0) then
-               isfixd = .true.
-            else
-               isfixd = .false.
-            end if
-
-            if (isfixd) then
+            if (ifixb(1) >= 0 .and. ifixb(j) == 0) then
                msgb(1 + lq + (j - 1)*q) = -1
             else
-               if (beta(j) == zero) then
-                  if (ssf(1) < zero) then
-                     typj = one/abs(ssf(1))
-                  else
-                     typj = one/ssf(j)
-                  end if
-               else
-                  typj = abs(beta(j))
-               end if
+               typj = typical_size(beta(j), 1, j, ssf, 1)
 
                h0 = hstep(0, neta, 1, j, stpb, 1)
                hc0 = h0
@@ -2601,32 +2503,10 @@ contains
             iswrtb = .false.
             do j = 1, m
 
-               if (ifixx(1, 1) < 0) then
-                  isfixd = .false.
-               elseif (ldifx == 1) then
-                  if (ifixx(1, j) == 0) then
-                     isfixd = .true.
-                  else
-                     isfixd = .false.
-                  end if
-               else
-                  isfixd = ifixx(nrow, j) == 0
-               end if
-
-               if (isfixd) then
+               if (ifixx(1, 1) >= 0 .and. ifixx(min(nrow, ldifx), j) == 0) then
                   msgd(1 + lq + (j - 1)*q) = -1
                else
-                  if (xplusd(nrow, j) == zero) then
-                     if (tt(1, 1) < zero) then
-                        typj = one/abs(tt(1, 1))
-                     elseif (ldtt == 1) then
-                        typj = one/tt(1, j)
-                     else
-                        typj = one/tt(nrow, j)
-                     end if
-                  else
-                     typj = abs(xplusd(nrow, j))
-                  end if
+                  typj = typical_size(xplusd(nrow, j), nrow, j, tt, ldtt)
 
                   h0 = hstep(0, neta, nrow, j, stpd, ldstpd)
                   hc0 = hstep(1, neta, nrow, j, stpd, ldstpd)
@@ -4592,15 +4472,7 @@ contains
          hc1 = eta**(one/three)
          h = max(ten*h1, min(hundred*h0, one))
          hc = max(ten*hc1, min(hundred*hc0, one))
-         if (beta(k) == zero) then
-            if (ssf(1) < zero) then
-               typj = one/abs(ssf(1))
-            else
-               typj = one/ssf(k)
-            end if
-         else
-            typj = abs(beta(k))
-         end if
+         typj = typical_size(beta(k), 1, k, ssf, 1)
          stpr = (h*typj*sign(one, beta(k)) + beta(k)) - beta(k)
          stpl = (hc*typj*sign(one, beta(k)) + beta(k)) - beta(k)
          ! Check outer interval
