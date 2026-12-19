@@ -392,32 +392,32 @@ contains
          !! Sum-of-squares of the weighted `epsilon`s.
 
       ! Local scalars
-      real(dp) :: temp1, temp2, temp3
-      integer :: i, itemp, j, job1, job2, job3, job4, job5, l
+      real(dp) :: sclb
+      integer :: i, j, job1, job2, job3, job4, job5, l
+      logical :: assess
+      character(len=4) :: label
+      character(len=10) :: jobc
+      character(len=13) :: deriv
 
       ! Local arrays
-      character(len=2) :: tempc0
-      character(len=5) :: tempc1
-      character(len=13) :: tempc2
-      character(len=10) :: tempc3
+      character(len=10) :: titles(3)
 
       ! Variable Definitions (alphabetically)
+      !  ASSESS:  The variable designating whether the results of the derivative check are to be
+      !           printed for each parameter and variable.
+      !  DERIV:   The text in the column with the derivative check result or the step size.
       !  I:       An indexing variable.
-      !  ITEMP:   A temporary integer value.
       !  J:       An indexing variable.
       !  JOB1:    The 1st digit (from the left) of variable JOB.
       !  JOB2:    The 2nd digit (from the left) of variable JOB.
       !  JOB3:    The 3rd digit (from the left) of variable JOB.
       !  JOB4:    The 4th digit (from the left) of variable JOB.
       !  JOB5:    The 5th digit (from the left) of variable JOB.
+      !  JOBC:    The value of JOB as text.
       !  L:       An indexing variable.
-      !  TEMPC0:  A temporary CHARACTER*2 value.
-      !  TEMPC1:  A temporary CHARACTER*5 value.
-      !  TEMPC2:  A temporary CHARACTER*13 value.
-      !  TEMPC3:  A temporary CHARACTER*10 value.
-      !  TEMP1:   A temporary REAL (wp) value.
-      !  TEMP2:   A temporary REAL (wp) value.
-      !  TEMP3:   A temporary REAL (wp) value.
+      !  LABEL:   The text in the index column.
+      !  SCLB:    The scale of the current parameter.
+      !  TITLES:  The three lines of the heading of the column DERIV.
 
       ! Print problem size specification
       write (lunrpt, 1000) n, nnzw, q, m, np, npp
@@ -430,11 +430,11 @@ contains
       job5 = mod(job, 10)
       ! (a restart can be requested with more than five digits)
       if (job <= 99999) then
-         write (tempc3, '(I5.5)') job
+         write (jobc, '(I5.5)') job
       else
-         write (tempc3, '(I0)') job
+         write (jobc, '(I0)') job
       end if
-      write (lunrpt, 1100) trim(tempc3)
+      write (lunrpt, 1100) trim(jobc)
       if (restart) then
          write (lunrpt, 1110) job1
       else
@@ -509,233 +509,70 @@ contains
 
       if (ipr >= 2) then
 
+         assess = chkjac .and. (msgb1 >= 1 .or. msgd1 >= 1)
+         if (assess) then
+            titles = ['Derivative', 'Assessment', '          ']
+         elseif (anajac) then
+            titles = ' '
+         else
+            titles = ['Derivative', ' Step Size', '    (STPB)']
+         end if
+
          ! Print function parameter data
          write (lunrpt, 4000)
-         if (chkjac .and. &
-             ((msgb1 >= 1) .or. &
-              (msgd1 >= 1))) then
-            write (lunrpt, 4110)
-         elseif (anajac) then
-            write (lunrpt, 4120)
-         else
-            write (lunrpt, 4200)
-         end if
+         write (lunrpt, 4100) titles
          do j = 1, np
-            if (ifixb(1) < 0) then
-               tempc1 = '   NO'
+            sclb = merge(abs(ssf(1)), ssf(j), ssf(1) < zero)
+            if (.not. anajac) then
+               deriv = step_size(1, j, stpb, 1)
+            elseif (assess) then
+               deriv = assessment(msgb(:, j))
             else
-               if (ifixb(j) /= 0) then
-                  tempc1 = '   NO'
-               else
-                  tempc1 = '  YES'
-               end if
+               deriv = ' '
             end if
-            if (anajac) then
-               if (chkjac .and. &
-                   ((msgb1 >= 1) .or. &
-                    (msgd1 >= 1))) then
-                  itemp = -1
-                  do l = 1, q
-                     itemp = max(itemp, msgb(l, j))
-                  end do
-                  if (itemp <= -1) then
-                     tempc2 = '    UNCHECKED'
-                  elseif (itemp == 0) then
-                     tempc2 = '     VERIFIED'
-                  elseif (itemp >= 1) then
-                     tempc2 = ' QUESTIONABLE'
-                  end if
-               else
-                  tempc2 = '             '
-               end if
-            else
-               tempc2 = '             '
-            end if
-            if (ssf(1) < zero) then
-               temp1 = abs(ssf(1))
-            else
-               temp1 = ssf(j)
-            end if
-            if (anajac) then
-               write (lunrpt, 4310) j, beta(j), tempc1, temp1, lower(j), &
-                  upper(j), tempc2
-            else
-               if (cdjac) then
-                  temp2 = hstep(1, neta, 1, j, stpb, 1)
-               else
-                  temp2 = hstep(0, neta, 1, j, stpb, 1)
-               end if
-               write (lunrpt, 4320) j, beta(j), tempc1, temp1, &
-                  lower(j), upper(j), temp2
-            end if
+            write (lunrpt, 4300) j, beta(j), yes_no(ifixb(1) >= 0 .and. ifixb(j) == 0), sclb, &
+               lower(j), upper(j), deriv
          end do
 
          ! Print explanatory variable data
          if (isodr) then
+            if (.not. (assess .or. anajac)) titles(3) = '    (STPD)'
             write (lunrpt, 2010)
-            if (chkjac .and. &
-                ((msgb1 >= 1) .or. &
-                 (msgd1 >= 1))) then
-               write (lunrpt, 2110)
-            elseif (anajac) then
-               write (lunrpt, 2120)
-            else
-               write (lunrpt, 2130)
-            end if
+            write (lunrpt, 2100) titles
          else
             write (lunrpt, 2020)
             write (lunrpt, 2140)
          end if
-         if (isodr) then
-            do j = 1, m
-               tempc0 = '1,'
-               do i = 1, n, max(n - 1, 1)
-
-                  if (ifixx(1, 1) < 0) then
-                     tempc1 = '   NO'
+         do j = 1, m
+            do i = 1, n, max(n - 1, 1)
+               label = index_label(i, j, m)
+               if (isodr) then
+                  if (.not. anajac) then
+                     deriv = step_size(i, j, stpd, ldstpd)
+                  elseif (assess .and. i == 1) then
+                     deriv = assessment(msgd(:, j))
                   else
-                     if (ldifx == 1) then
-                        if (ifixx(1, j) == 0) then
-                           tempc1 = '  YES'
-                        else
-                           tempc1 = '   NO'
-                        end if
-                     else
-                        if (ifixx(i, j) == 0) then
-                           tempc1 = '  YES'
-                        else
-                           tempc1 = '   NO'
-                        end if
-                     end if
+                     deriv = ' '
                   end if
-
-                  if (tt(1, 1) < zero) then
-                     temp1 = abs(tt(1, 1))
-                  else
-                     if (ldtt == 1) then
-                        temp1 = tt(1, j)
-                     else
-                        temp1 = tt(i, j)
-                     end if
-                  end if
-
-                  if (wd(1, 1, 1) < zero) then
-                     temp2 = abs(wd(1, 1, 1))
-                  else
-                     if (ldwd == 1) then
-                        if (ld2wd == 1) then
-                           temp2 = wd(1, 1, j)
-                        else
-                           temp2 = wd(1, j, j)
-                        end if
-                     else
-                        if (ld2wd == 1) then
-                           temp2 = wd(i, 1, j)
-                        else
-                           temp2 = wd(i, j, j)
-                        end if
-                     end if
-                  end if
-
-                  if (anajac) then
-                     if (chkjac .and. &
-                         (((msgb1 >= 1) .or. &
-                           (msgd1 >= 1)) .and. &
-                          (i == 1))) then
-                        itemp = -1
-                        do l = 1, q
-                           itemp = max(itemp, msgd(l, j))
-                        end do
-                        if (itemp <= -1) then
-                           tempc2 = '    UNCHECKED'
-                        elseif (itemp == 0) then
-                           tempc2 = '     VERIFIED'
-                        elseif (itemp >= 1) then
-                           tempc2 = ' QUESTIONABLE'
-                        end if
-                     else
-                        tempc2 = '             '
-                     end if
-                     if (m <= 9) then
-                        write (lunrpt, 5110) &
-                           tempc0, j, x(i, j), &
-                           delta(i, j), tempc1, temp1, temp2, tempc2
-                     else
-                        write (lunrpt, 5120) &
-                           tempc0, j, x(i, j), &
-                           delta(i, j), tempc1, temp1, temp2, tempc2
-                     end if
-                  else
-                     tempc2 = '             '
-                     if (cdjac) then
-                        temp3 = hstep(1, neta, i, j, stpd, ldstpd)
-                     else
-                        temp3 = hstep(0, neta, i, j, stpd, ldstpd)
-                     end if
-                     if (m <= 9) then
-                        write (lunrpt, 5210) &
-                           tempc0, j, x(i, j), &
-                           delta(i, j), tempc1, temp1, temp2, temp3
-                     else
-                        write (lunrpt, 5220) &
-                           tempc0, j, x(i, j), &
-                           delta(i, j), tempc1, temp1, temp2, temp3
-                     end if
-                  end if
-
-                  tempc0 = 'N,'
-
-               end do
-               if (j < m) write (lunrpt, 6000)
+                  write (lunrpt, 5100) label, x(i, j), delta(i, j), &
+                     yes_no(ifixx(1, 1) >= 0 .and. ifixx(min(i, ldifx), j) == 0), &
+                     merge(abs(tt(1, 1)), tt(min(i, ldtt), j), tt(1, 1) < zero), &
+                     weight(wd, i, j), deriv
+               else
+                  write (lunrpt, 5100) label, x(i, j)
+               end if
             end do
-         else
-
-            do j = 1, m
-               tempc0 = '1,'
-               do i = 1, n, max(n - 1, 1)
-                  if (m <= 9) then
-                     write (lunrpt, 5110) &
-                        tempc0, j, x(i, j)
-                  else
-                     write (lunrpt, 5120) &
-                        tempc0, j, x(i, j)
-                  end if
-                  tempc0 = 'N,'
-               end do
-               if (j < m) write (lunrpt, 6000)
-            end do
-         end if
+            if (j < m) write (lunrpt, 6000)
+         end do
 
          ! Print response variable data and observation error weights
          if (.not. implicit) then
             write (lunrpt, 3000)
             write (lunrpt, 3100)
             do l = 1, q
-               tempc0 = '1,'
                do i = 1, n, max(n - 1, 1)
-                  if (we(1, 1, 1) < zero) then
-                     temp1 = abs(we(1, 1, 1))
-                  elseif (ldwe == 1) then
-                     if (ld2we == 1) then
-                        temp1 = we(1, 1, l)
-                     else
-                        temp1 = we(1, l, l)
-                     end if
-                  else
-                     if (ld2we == 1) then
-                        temp1 = we(i, 1, l)
-                     else
-                        temp1 = we(i, l, l)
-                     end if
-                  end if
-                  if (q <= 9) then
-                     write (lunrpt, 5110) &
-                        tempc0, l, y(i, l), temp1
-                  else
-                     write (lunrpt, 5120) &
-                        tempc0, l, y(i, l), temp1
-                  end if
-                  tempc0 = 'N,'
+                  label = index_label(i, l, q)
+                  write (lunrpt, 5100) label, y(i, l), weight(we, i, l)
                end do
                if (l < q) write (lunrpt, 6000)
             end do
@@ -837,27 +674,13 @@ contains
          (/' --- Explanatory Variable and Delta Weight Summary:')
 2020  format &
          (/' --- Explanatory Variable Summary:')
-2110  format &
+2100  format &
          (/'       Index      X(I,J)  DELTA(I,J)    Fixed', &
-           '     Scale    Weight    Derivative'/ &
+           '     Scale    Weight    ', A10/ &
            '                                             ', &
-           '                        Assessment'/, &
+           '                        ', A10/, &
            '       (I,J)                          (IFIXX)', &
-           '    (SCLD)      (WD)              '/)
-2120  format &
-         (/'       Index      X(I,J)  DELTA(I,J)    Fixed', &
-           '     Scale    Weight              '/ &
-           '                                             ', &
-           '                                  '/, &
-           '       (I,J)                          (IFIXX)', &
-           '    (SCLD)      (WD)              '/)
-2130  format &
-         (/'       Index      X(I,J)  DELTA(I,J)    Fixed', &
-           '     Scale    Weight    Derivative'/ &
-           '                                             ', &
-           '                         Step Size'/, &
-           '       (I,J)                          (IFIXX)', &
-           '    (SCLD)      (WD)        (STPD)'/)
+           '    (SCLD)      (WD)    ', A10/)
 2140  format &
          (/'       Index      X(I,J)'/ &
            '       (I,J)            '/)
@@ -869,41 +692,100 @@ contains
            '       (I,L)                    (WE)'/)
 4000  format &
          (/' --- Function Parameter Summary:')
-4110  format &
+4100  format &
          (/'       Index   BETA(K)    Fixed     Scale   LOWER(K)', &
-           '   UPPER(K)    Derivative'/ &
+           '   UPPER(K)    ', A10/ &
            '                                                    ', &
-           '               Assessment'/, &
+           '               ', A10/, &
            '         (K)            (IFIXB)    (SCLB)           ', &
-           '                         '/)
-4120  format &
-         (/'       Index   BETA(K)    Fixed     Scale   LOWER(K)', &
-           '   UPPER(K)              '/ &
-           '                                                    ', &
-           '                         '/, &
-           '         (K)            (IFIXB)    (SCLB)           ', &
-           '                         '/)
-4200  format &
-         (/'       Index   BETA(K)    Fixed     Scale   LOWER(K)', &
-           '   UPPER(K)    Derivative'/ &
-           '                                                    ', &
-           '                Step Size'/, &
-           '         (K)            (IFIXB)    (SCLB)           ', &
-           '                   (STPB)'/)
-4310  format &
+           '               ', A10/)
+4300  format &
          (7X, I5, 1P, E10.2, 4X, A5, E10.2, E11.2E3, E11.2E3, 1X, A13)
-4320  format &
-         (7X, I5, 1P, E10.2, 4X, A5, E10.2, E11.2E3, E11.2E3, 1X, E13.5)
-5110  format &
-         (9X, A2, I1, 1P, 2E12.3, 4X, A5, 2E10.2, 1X, A13)
-5120  format &
-         (8X, A2, I2, 1P, 2E12.3, 4X, A5, 2E10.2, 1X, A13)
-5210  format &
-         (9X, A2, I1, 1P, 2E12.3, 4X, A5, 2E10.2, 1X, E13.5)
-5220  format &
-         (8X, A2, I2, 1P, 2E12.3, 4X, A5, 2E10.2, 1X, E13.5)
+5100  format &
+         (8X, A4, 1P, 2E12.3, 4X, A5, 2E10.2, 1X, A13)
 6000  format &
          (' ')
+
+   contains
+
+      pure character(len=5) function yes_no(condition) result(res)
+      !! Text for a logical value.
+
+         logical, intent(in) :: condition
+            !! Logical value.
+
+         res = merge('  YES', '   NO', condition)
+
+      end function yes_no
+
+      pure character(len=4) function index_label(i, j, nj) result(res)
+      !! Text for the index `(i, j)`, where `i` is the first or the last row.
+
+         integer, intent(in) :: i
+            !! Row.
+         integer, intent(in) :: j
+            !! Column.
+         integer, intent(in) :: nj
+            !! Number of columns.
+
+         if (nj <= 9) then
+            write (res, '(1X, A2, I1)') merge('1,', 'N,', i == 1), j
+         else
+            write (res, '(A2, I2)') merge('1,', 'N,', i == 1), j
+         end if
+
+      end function index_label
+
+      pure character(len=13) function assessment(msg) result(res)
+      !! Text for the results of the derivative check, given the results for all responses.
+
+         integer, intent(in) :: msg(:)
+            !! Error checking results.
+
+         if (maxval(msg) >= 1) then
+            res = ' QUESTIONABLE'
+         elseif (maxval(msg) == 0) then
+            res = '     VERIFIED'
+         else
+            res = '    UNCHECKED'
+         end if
+
+      end function assessment
+
+      pure character(len=13) function step_size(i, j, stp, ldstp) result(res)
+      !! Text for the relative step size used to compute finite difference derivatives.
+
+         integer, intent(in) :: i
+            !! Row.
+         integer, intent(in) :: j
+            !! Column.
+         integer, intent(in) :: ldstp
+            !! Leading dimension of array `stp`.
+         real(dp), intent(in) :: stp(ldstp, *)
+            !! Relative step sizes.
+
+         write (res, '(1P, E13.5)') hstep(merge(1, 0, cdjac), neta, i, j, stp, ldstp)
+
+      end function step_size
+
+      pure real(dp) function weight(w, i, j) result(res)
+      !! Diagonal element of the weights of row `i` and column `j`.
+
+         real(dp), intent(in) :: w(:, :, :)
+            !! Array `wd` or `we`.
+         integer, intent(in) :: i
+            !! Row.
+         integer, intent(in) :: j
+            !! Column.
+
+         if (w(1, 1, 1) < zero) then
+            res = abs(w(1, 1, 1))
+         else
+            res = w(min(i, size(w, 1)), min(j, size(w, 2)), j)
+         end if
+
+      end function weight
+
    end subroutine print_report_initial
 
    impure subroutine print_report_iter &
