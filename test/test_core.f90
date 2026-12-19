@@ -284,11 +284,12 @@ contains
 
    subroutine test_check_inputs()
    !! Error codes of `check_inputs`. `odr` detects the dimension errors before this point.
-   !! @note: Valid inputs are not tested, because `info` is then undefined on return; see
-   !! `coverage-findings.md`.
 
       integer, parameter :: n = 5, m = 2, np = 2, q = 2
 
+      ! Valid inputs, with the smallest and with the full leading dimensions
+      call inputs([n, m, np, q], [1, 1, 1, 1, 1, 1, 1], [10, 10], 0)
+      call inputs([n, m, np, q], [n, n, n, n, q, n, m], [10, 10], 0)
       ! Problem dimensions
       call inputs([0, m, np, q], [1, 1, 1, 1, 1, 1, 1], [10, 10], 11010)
       call inputs([n, 0, np, q], [1, 1, 1, 1, 1, 1, 1], [10, 10], 10100)
@@ -320,6 +321,8 @@ contains
       scl = -1.0_dp
       scld = -1.0_dp
       stpd = -1.0_dp
+      ! The value on entry does not matter
+      info = -1
       call check_inputs(dims(1), dims(2), dims(3), dims(4), .true., .false., beta, [1, 1], &
                         ld(1), ld(2), ld(3), ld(4), ld(5), ld(6), ld(7), &
                         lwork(1), 10, lwork(2), 10, scl, scld, scl, stpd, info, -big, big)

@@ -113,8 +113,6 @@ contains
 
    subroutine test_outcomes()
    !! Outcomes of the check of a single derivative, with respect to BETA and to X.
-   !! @note: The summary flag is only tested if the derivatives disagree (2), because it is
-   !! undefined otherwise; see `coverage-findings.md`.
 
       integer, parameter :: full = 111
 
@@ -140,21 +138,28 @@ contains
    end subroutine test_outcomes
 
    subroutine outcome(id, d, eta, interval, expected)
-   !! Check one outcome. The derivative of `g` is the same for BETA and X, as both are 1.
+   !! Check one outcome. The derivative of `g` is the same for BETA and X, as both are 1. The
+   !! summary flag keeps the worst result so far: 0 (correct), 1 (questionable) or 2 (wrong).
 
       integer, intent(in) :: id, interval, expected
       real(dp), intent(in) :: d, eta
-      integer :: i, istop, msg, summary, nfev
+      integer :: i, istop, k, msg, summary, nfev, flag
 
       stop_at = 0
+      flag = 0
+      if (expected >= 1) flag = 1
+      if (expected >= 7) flag = 2
       do i = 1, 2
          ! The bounds do not matter for X
          if (i == 2 .and. interval < 100) exit
-         call check_value(id, d, eta, i == 1, interval, msg, summary, istop, nfev)
-         if (msg /= expected) write (*, *) 'shape, wrt, msg:', id, i, msg
-         call check(istop == 0 .and. nfev == ncalls, 'number of evaluations')
-         call check(msg == expected, 'outcome')
-         if (expected >= 7) call check(summary == 2, 'outcome, summary')
+         do k = 0, 2
+            summary = k
+            call check_value(id, d, eta, i == 1, interval, msg, summary, istop, nfev)
+            if (msg /= expected) write (*, *) 'shape, wrt, msg:', id, i, msg
+            call check(istop == 0 .and. nfev == ncalls, 'number of evaluations')
+            call check(msg == expected, 'outcome')
+            call check(summary == max(k, flag), 'outcome, summary')
+         end do
       end do
 
    end subroutine outcome
@@ -166,7 +171,8 @@ contains
       integer, intent(in) :: id, interval
       real(dp), intent(in) :: d, eta
       logical, intent(in) :: wrt_beta
-      integer, intent(out) :: msg, summary, istop, nfev
+      integer, intent(inout) :: summary
+      integer, intent(out) :: msg, istop, nfev
       real(dp), parameter :: h0 = 5.0e-3_dp, tol = 1.0e-2_dp
       type(odrpack_model) :: scalar_model
       real(dp) :: beta(1), xplusd(1, 1), diffj, wrk1(1, 1, 1), wrk2(1, 1), wrk6(1, 1, 1)
@@ -199,6 +205,7 @@ contains
       real(dp), parameter :: d(2) = [3.0_dp, 0.0_dp]
       integer :: i, j, k, ntotal, msg, summary, istop, nfev
 
+      summary = 0
       do k = 1, size(d)
          do j = 1, 2
             stop_at = 0

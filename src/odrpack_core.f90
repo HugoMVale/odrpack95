@@ -3726,8 +3726,9 @@ contains
       real(dp), intent(out) :: diffj
          !! Relative differences between the user supplied and finite difference derivatives
          !! for the derivative being checked.
-      integer, intent(out) :: msg1
-         !! First set of error checking results.
+      integer, intent(inout) :: msg1
+         !! First set of error checking results. Keeps the worst result of all calls, so it
+         !! must be set to zero before the first one.
       integer, intent(out) :: msg(q, j)
          !! Error checking results.
       integer, intent(out) :: istop
@@ -4084,6 +4085,8 @@ contains
       ! Variable Definitions (alphabetically)
       !  LAST:    The last row of the array to be accessed.
       !  NPP:     The number of function parameters being estimated.
+
+      info = 0
 
       ! Find actual number of parameters being estimated
       if ((np <= 0) .or. (ifixb(1) < 0)) then

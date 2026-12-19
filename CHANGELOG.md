@@ -19,6 +19,8 @@ with `stop_message_c`.
 ### Fixed
 
 * **C API**: `stop_message_c` did not null-terminate the message if the buffer was too small.
+* **Input and derivative checks**: Two status variables were read before being set. Depending on the compiler, valid inputs or
+correct derivatives could have been rejected. No such case is known.
 
 ## 3.4.0 (2026-12-17)
 
