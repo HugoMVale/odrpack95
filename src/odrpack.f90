@@ -964,7 +964,6 @@ contains
       !  BETAJ:    The parameters to use in the derivative checking algorithm.
       !  INTERVAL: Specifies which checks can be performed when checking derivatives based on the
       !            interval of the bound constraints.
-      !  K:        An index variable.
       !  OPT:      The options encoded in JOB.
       !  WRK0:     A work array for the factorization of WE. The work space has no array of this
       !            size if Q > N.
@@ -1368,14 +1367,10 @@ contains
       !  DIDVCV:   The variable designating whether the covariance matrix was computed
       !            (TRUE) or not (FALSE).
       !  DIRDER:   The directional derivative.
-      !  I:        An indexing variable.
-      !  INFO:     The variable designating why the computations were stopped.
       !  INTDBL:   The variable designating whether internal doubling is to be used (TRUE)
       !            or not (FALSE).
-      !  ISTOPC:   The variable designating whether the computations were stoped due to some
-      !            numerical error within routine  DODSTP.
-      !  IWRK:     An index variable.
-      !  L:        An index variable.
+      !  ISTOPC:   The variable designating whether the computations were stopped due to some
+      !            numerical error within TRUST_REGION_BOUNDED or VCV_BETA.
       !  LOOPED:   A counter used to determine how many times the subloop has been executed,
       !            where if the count becomes large enough the computations will be stopped.
       !  LOWERU:   The lower bound for unfixed BETAs.
@@ -1397,9 +1392,6 @@ contains
       !            or not (FALSE).
       !  STOPPED:  The variable designating whether the computations were stopped by an error or by
       !            the user (TRUE) or not (FALSE).
-      !  TEMP:     A temporary storage location.
-      !  TEMP1:    A temporary storage location.
-      !  TEMP2:    A temporary storage location.
       !  TSNORM:   The norm of the scaled step.
       !  UPPERU:   The upper bound for unfixed BETAs.
 
@@ -1835,7 +1827,7 @@ contains
          end if
          ws%wss(1) = ws%wss(2) + ws%wss(3)
 
-         ! Encode existance of questionable results into info
+         ! Encode existence of questionable results into info
          ! (INFO > 60000 was already encoded in a previous call for an implicit model)
          if (info <= 9 .or. info == 60000) then
             if (ws%msgb(1) == 1 .or. ws%msgd(1) == 1) then

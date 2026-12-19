@@ -156,7 +156,7 @@ contains
          !! Length of vector `wrk`.
       integer, intent(out) :: istopc
          !! Variable designating whether the computations were stopped due to some other
-         !! numerical error detected within subroutine `dodstp`.
+         !! numerical error detected within subroutine `lcstep`.
 
       ! Local scalars
       real(dp), parameter :: p001 = 0.001_dp, p1 = 0.1_dp
@@ -170,10 +170,6 @@ contains
       !  BOT:     The lower limit for setting ALPHA.
       !  FORVCV:  The variable designating whether this subroutine was called to set up for the
       !           covariance matrix computations (TRUE) or not (FALSE).
-      !  I:       An indexing variable.
-      !  IWRK:    An indexing variable.
-      !  J:       An indexing variable.
-      !  K:       An indexing variable.
       !  PHI1:    The previous difference between the norm of the scaled step and the trust
       !           region diameter.
       !  PHI2:    The current difference between the norm of the scaled step and the trust region
@@ -264,7 +260,7 @@ contains
             return
          end if
 
-         ! Current step is not optimaL
+         ! Current step is not optimal
 
          ! Update bounds for ALPHA and compute new ALPHA
          if (phi1 - phi2 == zero) then
@@ -295,7 +291,7 @@ contains
 
       end do
 
-      ! Set NLMS to indicate an optimal step could not be found in 10 trys
+      ! Set NLMS to indicate an optimal step could not be found in 10 tries
       nlms = 12
 
    end subroutine trust_region
@@ -406,7 +402,7 @@ contains
          !! Length of vector `wrk`.
       integer, intent(out) :: istopc
          !! Variable designating whether the computations were stopped due to some other
-         !! numerical error detected within subroutine `dodstp`.
+         !! numerical error detected within subroutine `lcstep`.
 
       ! Local scalars
       real(dp), parameter :: p1 = 0.1_dp
@@ -424,11 +420,8 @@ contains
       !  FREE:      The indices of the free BETAs, i.e., those not held at a bound.
       !  GRAD:      The rate at which releasing a held BETA improves the model.
       !  GRADMAX:   The largest slope found, or the smallest slope considered significant.
-      !  I:         An indexing variable.
       !  JPVTFREE:  The pivot vector for the free BETAs.
-      !  K:         An indexing variable.
       !  KREL:      The index of the BETA to be released.
-      !  L:         An indexing variable.
       !  NFREE:     The number of free BETAs.
       !  NREL:      The number of releases.
       !  RANK:      The rank deficiency of the Jacobian wrt the free BETAs.
@@ -686,7 +679,6 @@ contains
       ! Variable Definitions (alphabetically)
       !  D:      The J-th diagonal element of the weights.
       !  IWD:    The row of WD to be used.
-      !  J:      An indexing variable.
       !  T:      The scale of the J-th column.
 
       ! N.B. the locations of WD and TT accessed depend on the value of the first element of
@@ -793,12 +785,9 @@ contains
       ! Local arrays
       real(dp) :: parpts(-2:2, np)
 
-      ! Variable Definitions (ALPHABETICALLY)
+      ! Variable Definitions (alphabetically)
       !  A:       Parameters of the local fit.
       !  B:       Parameters of the local fit.
-      !  FAC:     A factor used in the computations.
-      !  J:       An index variable.
-      !  K:       An index variable.
       !  SHIFT:   When PARPTS cross the parameter bounds they are shifted by SHIFT.
       !  SBK:     The sign of BETA(K).
       !  STP:     A small value used to perturb the parameters.
@@ -1005,8 +994,6 @@ contains
       !           by computing FJACD in the OLS case.
       !  IDEVAL:  The variable designating what computations are to be performed by user-supplied
       !           subroutine FCN.
-      !  J:       An indexing variable.
-      !  J1:      An indexing variable.
 
       ! Insert current unfixed BETA estimates into BETA
       call unpack_vec(np, betac, beta, ifixb)
@@ -1056,7 +1043,7 @@ contains
       if (istop < 0 .or. info == 60001) then
          return
       elseif (.not. isodr) then
-         ! Try to detect whether the user has computed JFACD within FCN in the OLS case
+         ! Try to detect whether the user has computed FJACD within FCN in the OLS case
          ferror = sum(delta**2) /= zero
          if (ferror) then
             info = 50300
@@ -1085,7 +1072,7 @@ contains
          end do
       end if
 
-      ! Weight the Jacobian's wrt DELTA as appropriate
+      ! Weight the Jacobians wrt DELTA as appropriate
       if (isodr) then
          do j = 1, m
             call scale_mat(n, q, we1, ldwe, ld2we, &
@@ -1124,8 +1111,6 @@ contains
       integer j, k
 
       ! Variable Definitions (alphabetically)
-      !  J:       An indexing variable.
-      !  K:       An indexing variable.
       !  XI:      A value used to test for non positive semidefiniteness.
 
       ! Set relative tolerance for detecting non positive semidefiniteness.
@@ -1187,7 +1172,7 @@ contains
       integer, intent(in) :: npp
          !! Number of function parameters being estimated.
       logical, intent(in) :: isodr
-         !! Variable designating whether the solution is by ODR (`.true`) or by OLS (`.false`).
+         !! Variable designating whether the solution is by ODR (`.true.`) or by OLS (`.false.`).
       real(dp), intent(in) :: we(ldwe, ld2we, q)
          !! Squared `epsilon` weights.
       integer, intent(in) :: ldwe
@@ -1217,8 +1202,6 @@ contains
 
       ! Variable Definitions (alphabetically)
       !  FINFO:    The status of the factorization.
-      !  I:        An indexing variable.
-      !  J:        An indexing variable.
       !  NOTZERO:  The variable designating whether a given component of the weight array WE
       !            contains a nonzero element (TRUE) or not (FALSE).
 
@@ -1335,7 +1318,6 @@ contains
       ! Variable Definitions (alphabetically)
       !  DIGITS:  The last four digits of JOB, counting from the right. A negative value is
       !           equivalent to 0.
-      !  I:       An indexing variable.
 
       digits = [(mod(max(job, 0)/10**(i - 1), 10), i=1, 4)]
 
@@ -1437,9 +1419,6 @@ contains
 
       ! Local scalars
       integer :: j
-
-      ! Variable Definitions (alphabetically)
-      !  J:       an indexing variable.
 
       if (n == 0 .or. m == 0) return
 
@@ -1716,7 +1695,7 @@ contains
       integer :: next
 
       ! Variable Definitions (alphabetically)
-      !  NEXT:    The next available location with RWORK.
+      !  NEXT:    The next available location within RWORK.
 
       if (n >= 1 .and. m >= 1 .and. np >= 1 .and. q >= 1 .and. ldwe >= 1 &
           .and. ld2we >= 1) then
@@ -1940,10 +1919,6 @@ contains
 
       ! Variable Definitions (alphabetically)
       !  BETAK:    The K-th function parameter.
-      !  I:        An indexing variable.
-      !  J:        An indexing variable.
-      !  K:        An indexing variable.
-      !  L:        An indexing variable.
       !  TYPJ:     The typical size of the J-th unknown BETA or DELTA.
 
       istop = 0
@@ -2153,10 +2128,6 @@ contains
 
       ! Variable Definitions (alphabetically)
       !  BETAK:   The K-th function parameter.
-      !  I:       An indexing variable.
-      !  J:       An indexing variable.
-      !  K:       An indexing variable.
-      !  L:       An indexing variable.
       !  TYPJ:    The typical size of the J-th unknown BETA or DELTA.
 
       istop = 0
@@ -2199,7 +2170,7 @@ contains
          end if
       end do
 
-      ! Compute the Jacobian wrt the X'S
+      ! Compute the Jacobian wrt the X's
       if (isodr) then
          do j = 1, m
 
@@ -2357,7 +2328,6 @@ contains
       !            subroutine FCN.
       !  ISWRTB:   The variable designating whether the derivatives wrt BETA (TRUE) or DELTA
       !            (FALSE) are being checked.
-      !  J:        An index variable.
       !  LQ:       The response currently being examined.
       !  MSGB1:    The error checking results for the Jacobian wrt BETA.
       !  MSGD1:    The error checking results for the Jacobian wrt DELTA.
@@ -3145,7 +3115,7 @@ contains
          !! Length of vector `wrk`.
       integer, intent(inout) :: istopc
          !! Variable designating whether the computations were stopped due to a numerical
-         !! error within subroutine `dodstp`.
+         !! error within subroutine `lcstep`.
 
       ! Local scalars
       real(dp) :: co, si, temp
@@ -3156,20 +3126,12 @@ contains
 
       ! Variable definitions (alphabetically)
       !  CO:      The cosine from the plane rotation.
-      !  DUM:     A dummy array.
-      !  I:       An indexing variable.
       !  IMAX:    The index of the element of U having the largest absolute value.
       !  INF:     The return code from LINPACK routines.
       !  IPVT:    The variable designating whether pivoting is to be done.
-      !  J:       An indexing variable.
-      !  K:       An indexing variable.
-      !  K1:      An indexing variable.
-      !  K2:      An indexing variable.
       !  KP:      The rank of the Jacobian wrt BETA.
-      !  L:       An indexing variable.
       !  SCL:     The scale of each unfixed BETA.
       !  SI:      The sine from the plane rotation.
-      !  TEMP:    A temporary storage LOCATION.
 
       ! Compute loop parameters which depend on weight structure
 
@@ -3219,7 +3181,7 @@ contains
                istopc = 60000
                return
             end if
-            ! Compute WRK1 = trans(FJACD)*(I-FJACD*inv(P)*trans(JFACD))
+            ! Compute WRK1 = trans(FJACD)*(I-FJACD*inv(P)*trans(FJACD))
             !              = trans(FJACD)*inv(trans(OMEGA)*OMEGA)
             do j = 1, m
                wrk1(i, :, j) = fjacd(i, j, :)
@@ -3327,7 +3289,7 @@ contains
       if (isodr) then
          !  NOTE: T and WRK1 have been initialized above,
          !          where T    = WD * DELTA = D*G2
-         !          WRK1 = trans(FJACD)*(I-FJACD*inv(P)*trans(JFACD))
+         !          WRK1 = trans(FJACD)*(I-FJACD*inv(P)*trans(FJACD))
          do i = 1, n
 
             ! Compute WRK4, such that trans(WRK4)*WRK4 = E = (D**2 + ALPHA*TT**2)
@@ -3467,10 +3429,10 @@ contains
       real(dp), intent(out) :: wrk(lwrk)
          !! A work array of `(lwrk)` elements, _equivalenced_ to `wrk1` and `wrk2`.
       integer, intent(in) :: lwrk
-         !! Length of vector `lwrk`.
+         !! Length of vector `wrk`.
       integer, intent(out) :: istopc
-         !! Variable designating whether the computations were stoped due to a numerical
-         !! error within subroutine `dodstp`.
+         !! Variable designating whether the computations were stopped due to a numerical
+         !! error within subroutine `lcstep`.
 
       ! Local scalars
       real(dp) :: temp
@@ -3481,14 +3443,11 @@ contains
       integer :: unfixed(npp)
 
       ! Variable definitions (alphabetically)
-      !  FORVCV:  The variable designating whether subroutine DODSTP is called to set up for
+      !  FORVCV:  The variable designating whether subroutine LCSTEP is called to set up for
       !           the covariance matrix computations (TRUE) or not (FALSE).
-      !  I:       An indexing variable.
-      !  J:       An indexing variable.
       !  K:       The index of a parameter.
       !  KP:      The rank of the Jacobian wrt BETA.
       !  L:       The index of a parameter.
-      !  TEMP:    A temporary storage location
       !  UNFIXED: The indices of the estimated parameters.
 
       forvcv = .true.
@@ -3571,9 +3530,6 @@ contains
       ! Local scalars
       integer :: i
 
-      ! Variable definitions (alphabetically)
-      !  I:       An indexing variable.
-
       n1 = 0
       if (ifix(1) >= 0) then
          do i = 1, n2
@@ -3607,7 +3563,6 @@ contains
       integer :: i, n1
 
       ! Variable Definitions (alphabetically)
-      !  I:       An indexing variable.
       !  N1:      The number of items in V1.
 
       n1 = 0
@@ -3632,7 +3587,7 @@ contains
    !!       `f(x) = (1/sqrt(2*pi))*exp(-x^2/2)`
    !!
       ! Adapted from DATAPAC subroutine TPPF, with modifications to facilitate conversion to
-      ! real(wp) automatically.
+      ! double precision automatically.
       !***Author  Filliben, James J.,
       !       Statistical Engineering Division
       !       National Bureau of Standards
@@ -3644,15 +3599,15 @@ contains
       !***Description
       !       --The coding as presented below is essentially
       !       identical to that presented by Odeh and Evans
-      !       as Algortihm 70 of Applied Statistics.
+      !       as Algorithm 70 of Applied Statistics.
       !       --As pointed out by Odeh and Evans in Applied
-      !       Statistics, their algorithm representes a
+      !       Statistics, their algorithm represents a
       !       substantial improvement over the previously employed
       !       Hastings approximation for the normal percent point
       !       function, with accuracy improving from 4.5*(10**-4)
       !       to 1.5*(10**-8).
       !***References  Odeh and Evans, the Percentage Points of the Normal
-      !       Distribution, Algortihm 70, Applied Statistics, 1974,
+      !       Distribution, Algorithm 70, Applied Statistics, 1974,
       !       Pages 96-97.
       !       Evans, Algorithms for Minimal Degree Polynomial and
       !       Rational Approximation, M. Sc. Thesis, 1972,
@@ -3693,20 +3648,7 @@ contains
       real(dp) :: aden, anum, r, t
 
       ! Variable Definitions (alphabetically)
-      !  ADEN:    A value used in the approximation.
-      !  ANUM:    A value used in the approximation.
-      !  P0:      A parameter used in the approximation.
-      !  P1:      A parameter used in the approximation.
-      !  P2:      A parameter used in the approximation.
-      !  P3:      A parameter used in the approximation.
-      !  P4:      A parameter used in the approximation.
-      !  Q0:      A parameter used in the approximation.
-      !  Q1:      A parameter used in the approximation.
-      !  Q2:      A parameter used in the approximation.
-      !  Q3:      A parameter used in the approximation.
-      !  Q4:      A parameter used in the approximation.
       !  R:       The probability at which the percent point is evaluated.
-      !  T:       A value used in the approximation.
 
       if (p == half) then
          res = zero
@@ -3726,7 +3668,7 @@ contains
    !! Compute the percent point function value for the student's T distribution with `idf`
    !! degrees of freedom.
       ! Adapted from DATAPAC subroutine TPPF, with modifications to facilitate conversion to
-      ! real(wp) automatically.
+      ! double precision automatically.
       !***Author  Filliben, James J.,
       !       Statistical Engineering Division
       !       National Bureau of Standards
@@ -3740,12 +3682,12 @@ contains
       !       --For IDF between 3 and 6, inclusively, the approximation
       !       is augmented by 3 iterations of Newton's method to
       !       improve the accuracy, especially for P near 0 or 1.
-      !***References  National Bureau of Standards Applied Mathmatics
+      !***References  National Bureau of Standards Applied Mathematics
       !       Series 55, 1964, Page 949, Formula 26.7.5.
       !       Johnson and Kotz, Continuous Univariate Distributions,
       !       Volume 2, 1970, Page 102, Formula 11.
       !       Federighi, "Extended Tables of the Percentage Points
-      !       of Student"S T Distribution, Journal of the American
+      !       of Student's T Distribution, Journal of the American
       !       Statistical Association, 1969, Pages 683-688.
       !       Hastings and Peacock, Statistical Distributions, A
       !       Handbook for Students and Practitioners, 1975,
@@ -3780,41 +3722,9 @@ contains
       integer :: ipass, maxit
 
       ! Variable definitions (alphabetically)
-      !  ARG:    A value used in the approximation.
-      !  B21:    A parameter used in the approximation.
-      !  B31:    A parameter used in the approximation.
-      !  B32:    A parameter used in the approximation.
-      !  B33:    A parameter used in the approximation.
-      !  B34:    A parameter used in the approximation.
-      !  B41:    A parameter used in the approximation.
-      !  B42:    A parameter used in the approximation.
-      !  B43:    A parameter used in the approximation.
-      !  B44:    A parameter used in the approximation.
-      !  B45:    A parameter used in the approximation.
-      !  B51:    A parameter used in the approximation.
-      !  B52:    A parameter used in the approximation.
-      !  B53:    A parameter used in the approximation.
-      !  B54:    A parameter used in the approximation.
-      !  B55:    A parameter used in the approximation.
-      !  B56:    A parameter used in the approximation.
-      !  C:      A value used in the approximation.
-      !  CON:    A value used in the approximation.
       !  DF:     The degrees of freedom.
-      !  D1:     A value used in the approximation.
-      !  D3:     A value used in the approximation.
-      !  D5:     A value used in the approximation.
-      !  D7:     A value used in the approximation.
-      !  D9:     A value used in the approximation.
-      !  IPASS:  A value used in the approximation.
       !  MAXIT:  The maximum number of iterations allowed for the approx.
       !  PPFN:   The normal percent point value.
-      !  S:      A value used in the approximation.
-      !  TERM1:  A value used in the approximation.
-      !  TERM2:  A value used in the approximation.
-      !  TERM3:  A value used in the approximation.
-      !  TERM4:  A value used in the approximation.
-      !  TERM5:  A value used in the approximation.
-      !  Z:      A value used in the approximation.
 
       df = idf
       maxit = 5
@@ -3927,9 +3837,6 @@ contains
       ! Local scalars
       integer :: j
 
-      ! Variable Definitions (alphabetically)
-      !  J:       An indexing variable.
-
       if (n == 0 .or. m == 0) return
 
       if (scl(1, 1) >= zero) then
@@ -3969,7 +3876,6 @@ contains
       !           magnitudes of the nonzero elements of BETA (TRUE) or not (FALSE).
       !  BMAX:    The largest nonzero magnitude.
       !  BMIN:    The smallest nonzero magnitude.
-      !  K:       An indexing variable.
 
       bmax = abs(beta(1))
       do k = 2, np
@@ -4022,9 +3928,6 @@ contains
       ! Local scalars
       integer :: j
 
-      ! Variable Definitions (alphabetically)
-      !  J:       An indexing variable.
-
       ! The algorithm for each column is the same as for BETA
       do j = 1, m
          call scale_beta(n, x(:, j), tt(1:n, j))
@@ -4048,14 +3951,6 @@ contains
 
       ! Local scalars
       integer :: i
-
-      ! Variable Definitions (alphabetically)
-      !  I:       An index variable.
-      !  J:       An index variable.
-      !  M:       The number of columns of data in the independent variable.
-      !  N:       The number of observations.
-      !  NROW:    The selected row number of the independent variable.
-      !  X:       The independent variable.
 
       if ((nrow >= 1) .and. (nrow <= n)) return
 
@@ -4086,7 +3981,7 @@ contains
       integer, intent(in) :: n
          !! Number of rows and columns of data in array `t`.
       real(dp), intent(in) :: t(ldt, n)
-         !! Upper or lower tridiagonal system.
+         !! Upper or lower triangular system.
       integer, intent(in) :: ldt
          !! Leading dimension of array `t`.
       real(dp), intent(inout) :: b(:)
@@ -4103,18 +3998,8 @@ contains
       integer :: j1, j, jn
 
       ! Variable Definitions (alphabetically)
-      !  B:       On input: the right hand side; On exit: the solution
       !  J1:      The first nonzero entry in T.
-      !  J:       An indexing variable.
       !  JN:      The last nonzero entry in T.
-      !  JOB:     What kind of system is to be solved, where if JOB is
-      !           1   Solve T*X=B, T lower triangular,
-      !           2   Solve T*X=B, T upper triangular,
-      !           3   Solve trans(T)*X=B, T lower triangular,
-      !           4   Solve trans(T)*X=B, T upper triangular.
-      !  LDT:     The leading dimension of array T.
-      !  N:       The number of rows and columns of data in array T.
-      !  T:       The upper or lower tridiagonal system.
 
       !  Find first nonzero diagonal entry in T
       j1 = 0
@@ -4229,11 +4114,6 @@ contains
       ! Local scalars
       integer :: l1, l2
 
-      ! Variable Definitions (alphabetically)
-      !  J:       An indexing variable.
-      !  L1:      An indexing variable.
-      !  L2:      An indexing variable.
-
       if (q == 0 .or. m == 0) return
 
       do l1 = 1, q
@@ -4276,10 +4156,6 @@ contains
       ! Local scalars
       integer :: i, j
       real(dp), pointer :: wt_(:, :, :), t_(:, :), wtt_(:, :)
-
-      ! Variable Definitions (alphabetically)
-      !  I:       An indexing variable.
-      !  J:       An indexing variable.
 
       if (n == 0 .or. m == 0) return
 
@@ -4370,7 +4246,7 @@ contains
       integer :: k
       real(dp) :: h, h0, h1, hc, hc0, hc1, stpl, stpr, typj
 
-      ! VARIABLE DEFINITIONS (ALPHABETICALLY)
+      ! Variable Definitions (alphabetically)
       !  H:        Relative step size for forward differences.
       !  H0:       Initial relative step size for forward differences.
       !  H1:       Default relative step size for forward differences.
@@ -4380,7 +4256,7 @@ contains
       !  K:        Index variable for BETA.
       !  STPL:     Maximum step to the left of BETA (-) the derivative checker will use.
       !  STPR:     Maximum step to the right of BETA (+) the derivative checker will use.
-      !  TYPJ:     The typical size of the J-th unkonwn BETA.
+      !  TYPJ:     The typical size of the J-th unknown BETA.
 
       interval = 111
       do k = 1, np

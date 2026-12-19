@@ -185,7 +185,7 @@ contains
       ! Variable Definitions (alphabetically)
       !  ANAJAC:   The variable designating whether the Jacobians are computed by finite
       !            differences (FALSE) or not (TRUE).
-      !  CDJAC:    The variable designating whether the jacobians are computed by central
+      !  CDJAC:    The variable designating whether the Jacobians are computed by central
       !            differences (TRUE) or by forward differences (FALSE).
       !  CHKJAC:   The variable designating whether the user supplied Jacobians are to be checked
       !            (TRUE) or not (FALSE).
@@ -202,7 +202,7 @@ contains
       !            the computation of the covariance matrix (TRUE) or not (FALSE).
       !  RESTART:  The variable designating whether the call is a restart (TRUE) or not
       !            (FALSE).
-      !  TYP:      The CHARACTER*3 string "ODR" or "OLS".
+      !  TYP:      The string "ODR" or "OLS".
 
       call set_flags(job, restart, initd, dovcv, redoj, anajac, cdjac, chkjac, isodr, implicit)
       penalty = abs(we(1, 1, 1))
@@ -406,15 +406,12 @@ contains
       !  ASSESS:  The variable designating whether the results of the derivative check are to be
       !           printed for each parameter and variable.
       !  DERIV:   The text in the column with the derivative check result or the step size.
-      !  I:       An indexing variable.
-      !  J:       An indexing variable.
       !  JOB1:    The 1st digit (from the left) of variable JOB.
       !  JOB2:    The 2nd digit (from the left) of variable JOB.
       !  JOB3:    The 3rd digit (from the left) of variable JOB.
       !  JOB4:    The 4th digit (from the left) of variable JOB.
       !  JOB5:    The 5th digit (from the left) of variable JOB.
       !  JOBC:    The value of JOB as text.
-      !  L:       An indexing variable.
       !  LABEL:   The text in the index column.
       !  SCLB:    The scale of the current parameter.
       !  TITLES:  The three lines of the heading of the column DERIV.
@@ -841,10 +838,7 @@ contains
       character(len=3) :: gn
 
       ! Variable Definitions (alphabetically)
-      !  GN:      The CHARACTER*3 variable indicating whether a Gauss-Newton step was taken.
-      !  J:       An indexing variable.
-      !  K:       An indexing variable.
-      !  L:       An indexing variable.
+      !  GN:      The text indicating whether a Gauss-Newton step was taken.
       !  RATIO:   The ratio of TAU to PNORM.
 
       if (firstitr) then
@@ -1055,9 +1049,6 @@ contains
       !  D3:      The third digit of INFO.
       !  D4:      The fourth digit of INFO.
       !  D5:      The fifth digit of INFO.
-      !  I:       An indexing variable.
-      !  J:       An indexing variable.
-      !  L:       An indexing variable.
       !  NDELTA:  The number of columns of DELTA to be printed.
       !  NEPS:    The number of columns of EPSILON to be printed.
       !  REASONS: The reasons for stopping, in the order of the last digit of INFO.
@@ -1300,11 +1291,6 @@ contains
 1340  format &
          ('        RCOND = ', 1P, E12.2, &
           '   (inverse condition number)')
-      !1341 FORMAT
-      !       +  ('                      ==> POSSIBLY FEWER THAN 2 SIGNIFICANT',
-      !       +                        ' DIGITS IN RESULTS;'/
-      !       +   '                          SEE ODRPACK95 REFERENCE',
-      !       +                        ' GUIDE, SECTION 4.C.')
 1350  format &
          ('        ISTOP = ', I5, &
           '          (returned by user from', &
@@ -1920,11 +1906,7 @@ contains
 
       ! Variable Definitions (alphabetically)
       !  FLAG:    The character string indicating highly questionable results.
-      !  FTNOTE:  The array controling footnotes.
-      !  I:       An index variable.
-      !  J:       An index variable.
-      !  K:       An index variable.
-      !  L:       An index variable.
+      !  FTNOTE:  The array controlling footnotes.
       !  LABEL:   The name of an element of DELTA or X.
       !  RESP:    The number of the current response as text.
       !  TYP:     The character string indicating solution type, ODR or OLS.
