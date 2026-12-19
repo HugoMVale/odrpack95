@@ -1282,7 +1282,8 @@ contains
                rwork(etai) = eta
             end if
          else
-            iwork(netai) = min(ndigit, int(p5 - log10(epsmac)))
+            neta = min(ndigit, int(p5 - log10(epsmac)))
+            iwork(netai) = neta
             rwork(etai) = max(epsmac, ten**(-ndigit))
          end if
 

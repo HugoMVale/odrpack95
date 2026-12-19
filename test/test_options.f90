@@ -112,6 +112,7 @@ program test_options
    call test_fixed_x()
    call test_start_at_bounds()
    call test_equal_bounds()
+   call test_bounds_width()
    call test_unrequested_fjacd()
    call test_input_errors()
    call test_print_levels()
@@ -430,6 +431,37 @@ contains
       call check(abs(beta(2) - start(2)) <= 0.0_dp .and. abs(beta(1) - ref(1)) <= 1.0e-6_dp, 'equal bounds')
 
    end subroutine test_equal_bounds
+
+   subroutine test_bounds_width()
+   !! The minimum distance between the bounds is twice the default step, which follows from `ndigit`.
+
+      integer, parameter :: digits(2) = [2, 8], jobs(3) = [0, 10, 20]
+      real(dp) :: beta(np), h, width
+      integer :: i, j, k, info
+
+      do i = 1, size(digits)
+         do j = 1, size(jobs)
+            if (jobs(j) == 10) then
+               h = 10.0_dp**(-digits(i)/3.0_dp)
+            else
+               h = 10.0_dp**(-digits(i)/2.0_dp - 2.0_dp)
+            end if
+            do k = 1, 2
+               ! Slightly too narrow, and just wide enough; relative to the upper bound
+               width = 2*h*merge(0.9_dp, 1.1_dp, k == 1)
+               beta = start
+               call odr(model, n, m, q, np, beta, y, x, job=jobs(j), ndigit=digits(i), maxit=0, &
+                        lower=start, upper=start/(1.0_dp - width), iprint=0, info=info)
+               if (k == 1) then
+                  call check(info == 90020, 'bounds too narrow for the given precision')
+               else
+                  call check(mod(info, 1000) == 4, 'bounds wide enough for the given precision')
+               end if
+            end do
+         end do
+      end do
+
+   end subroutine test_bounds_width
 
    subroutine test_unrequested_fjacd()
    !! For OLS, a model that returns the derivatives with respect to X is rejected.

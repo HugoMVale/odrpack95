@@ -21,6 +21,8 @@ with `stop_message_c`.
 * **C API**: `stop_message_c` did not null-terminate the message if the buffer was too small.
 * **Input and derivative checks**: Two status variables were read before being set. Depending on the compiler, valid inputs or
 correct derivatives could have been rejected. No such case is known.
+* **Bounds**: If `ndigit` was given, but not `stpb`, the check that the bounds are wide enough for the finite difference steps used
+an undefined number of digits. Valid bounds could be rejected (`info = 90020`), or too narrow ones accepted.
 
 ## 3.4.0 (2026-12-17)
 
