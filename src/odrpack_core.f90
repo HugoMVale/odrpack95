@@ -3758,7 +3758,7 @@ contains
       real(dp), parameter :: p01 = 0.01_dp, p1 = 0.1_dp
       real(dp), parameter :: big = 1.0E19_dp, tol2 = 5.0E-2_dp
       real(dp) :: fd, h, hc, h1, hc1, pvpstp, stp0
-      integer :: i
+      integer :: i, room
 
       ! Variable Definitions (alphabetically)
       !  BIG:      A big value, used to initialize DIFFJ.
@@ -3769,6 +3769,7 @@ contains
       !  HC1:      The default relative step size for central differences.
       !  PVPSTP:   The predicted value for row NROW of the model using the current parameter
       !            estimates for all but the Jth parameter value, which is BETA(J) + STP0.
+      !  ROOM:     The value of INTERVAL for the Jth parameter. DELTA has no bounds.
       !  STP0:     The initial step size for the finite difference derivative.
       !  TOL2:     A minimum agreement tolerance.
 
@@ -3777,6 +3778,12 @@ contains
 
       h1 = sqrt(eta)
       hc1 = eta**(1/three)
+
+      if (iswrtb) then
+         room = interval(j)
+      else
+         room = 111
+      end if
 
       msg(lq, j) = 7
       diffj = big
@@ -3847,7 +3854,7 @@ contains
          else
             ! Numerical and analytic derivatives disagree.  Check why
             if ((d == zero) .or. (fd == zero)) then
-               if (interval(j) >= 10 .or. .not. iswrtb) then
+               if (room >= 10) then
                   call check_jac_zero(model, &
                                       n, m, np, q, &
                                       beta, xplusd, ifixb, ifixx, ldifx, &
@@ -3859,7 +3866,7 @@ contains
                   msg(lq, j) = 8
                end if
             else
-               if (interval(j) >= 100 .or. .not. iswrtb) then
+               if (room >= 100) then
                   call check_jac_curv(model, &
                                       n, m, np, q, &
                                       beta, xplusd, ifixb, ifixx, ldifx, &

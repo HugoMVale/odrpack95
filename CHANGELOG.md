@@ -27,6 +27,8 @@ The computations now stop at once, with `info = 54000`.
 attributed to the wrong parameter and response in the report.
 * **Derivative check**: Derivatives that could not be checked because of narrow bounds were reported as correct. They are now reported
 as questionable, so `info` is 1000 higher for such fits (e.g. 1001 instead of 1).
+* **Derivative check**: An array was read out of bounds if `x` has more columns than there are parameters. The results were not
+affected.
 * **Confidence intervals**: The 95% confidence intervals in the printed reports were slightly too wide for 7 or more degrees of freedom
 (0.25% for 7, less than 0.01% from 20 on).
 * **Triangular systems**: `solve_trl` (in `odrpack_core`) read out of bounds with `job = 3`, and did not set all unknowns of zero

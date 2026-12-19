@@ -87,6 +87,25 @@ contains
 
    end subroutine fcn
 
+   subroutine fcn_plane( &
+      n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, ideval, f, fjacb, fjacd, istop, data)
+   !! f = beta*(x1 + 2*x2 + 3*x3), with fewer parameters than columns of X
+
+      integer, intent(in) :: n, m, q, np, ldifx, ideval, ifixb(np), ifixx(ldifx, m)
+      real(dp), intent(in) :: beta(np), xplusd(n, m)
+      real(dp), intent(out) :: f(n, q), fjacb(n, np, q), fjacd(n, m, q)
+      integer, intent(out) :: istop
+      type(c_ptr), intent(in), value :: data
+
+      istop = 0
+      f(:, 1) = beta(1)*(xplusd(:, 1) + 2*xplusd(:, 2) + 3*xplusd(:, 3))
+      fjacb(:, 1, 1) = xplusd(:, 1) + 2*xplusd(:, 2) + 3*xplusd(:, 3)
+      fjacd(:, 1, 1) = beta(1)
+      fjacd(:, 2, 1) = 2*beta(1)
+      fjacd(:, 3, 1) = 3*beta(1) + error_x
+
+   end subroutine fcn_plane
+
 end module test_derivative_check_m
 
 program test_derivative_check
@@ -94,7 +113,7 @@ program test_derivative_check
 
    use iso_fortran_env, only: dp => real64
    use odrpack, only: odr, odrpack_model, workspace_dimensions
-   use test_derivative_check_m, only: fcn, fcn_scalar, g, ncalls, stop_at, shape_id, &
+   use test_derivative_check_m, only: fcn, fcn_plane, fcn_scalar, g, ncalls, stop_at, shape_id, &
                                       error_b, error_x
    implicit none
 
@@ -108,6 +127,7 @@ program test_derivative_check
    call test_odr()
    call test_bounds()
    call test_narrow_bounds()
+   call test_more_columns()
    call test_odr_interrupted()
 
 contains
@@ -358,6 +378,38 @@ contains
       end do
 
    end subroutine test_narrow_bounds
+
+   subroutine test_more_columns()
+   !! The columns of X are checked even if there are more of them than parameters. The bounds on BETA
+   !! do not limit these checks. An error is either a wrong or a zero derivative.
+
+      integer, parameter :: mp = 3
+      real(dp), parameter :: errors(3) = [0.0_dp, 5.0_dp, -3.0_dp]
+      type(odrpack_model) :: plane
+      real(dp) :: beta(1), xp(n, mp), yp(n, 1)
+      integer :: i, info
+
+      plane%fcn => fcn_plane
+      do i = 1, n
+         xp(i, :) = [1.0_dp*i, 2.0_dp + cos(1.0_dp*i), 2.0_dp + sin(2.0_dp*i)]
+      end do
+      yp(:, 1) = xp(:, 1) + 2*xp(:, 2) + 3*xp(:, 3)
+      do i = 1, size(errors)
+         error_x = errors(i)
+         beta = 1.0_dp
+         call odr(plane, n, mp, 1, 1, beta, yp, xp, job=20, maxit=0, iprint=0, info=info)
+         select case (i)
+         case (1)
+            call check(info == 1, 'more columns, correct derivatives')
+         case (2)
+            call check(info == 40100, 'more columns, wrong derivative')
+         case (3)
+            call check(info == 1001, 'more columns, zero derivative')
+         end select
+      end do
+      error_x = 0.0_dp
+
+   end subroutine test_more_columns
 
    subroutine test_odr_interrupted()
    !! A stop requested before the iterations start is reported, whatever the stage.
