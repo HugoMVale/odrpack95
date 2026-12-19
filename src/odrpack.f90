@@ -929,210 +929,204 @@ contains
 
       else
 
-         ! Perform error checking
-         info = 0
-         call check_inputs(n, m, np, q, &
-                           isodr, anajac, &
-                           beta, ifixb, &
-                           ldifx, ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, &
-                           lrwork, lrwkmin, liwork, liwkmin, &
-                           sclb, scld, stpb, stpd, &
-                           info, &
-                           lower, upper)
-         if (info > 0) then
-            goto 50
-         end if
+         ! The block is left as soon as an error is found
+         initialization: block
 
-         ! Initialize work vectors as necessary
-         rwork(n*m + n*q + 1:lrwork) = zero
-         iwork = 0
-         call init_work(n, m, np, &
-                        rwork, lrwork, iwork, liwork, &
-                        x, ifixx, ldifx, scld, ldscld, &
-                        beta, sclb, &
-                        sstol, partol, maxit, taufac, &
-                        job, iprint, lunerr, lunrpt, &
-                        lower, upper, &
-                        epsmaci, sstoli, partoli, maxiti, taufaci, &
-                        jobi, iprini, luneri, lunrpi, &
-                        ssfi, tti, ldtti, deltai, &
-                        loweri, upperi, boundi)
-
-         iwork(msgb) = -1
-         iwork(msgd) = -1
-         rwork(taui) = -rwork(taufaci)
-
-         ! Set up for parameter estimation
-         ! Pull BETA's to be estimated and corresponding scale values
-         ! and store in RWORK(BETACI) and RWORK(SSI), respectively
-         call pack_vec(np, iwork(nppi), rwork(betaci), beta, ifixb)
-         call pack_vec(np, iwork(nppi), rwork(ssi), rwork(ssfi), ifixb)
-         npp = iwork(nppi)
-
-         ! Check that WD is positive definite and WE is positive semidefinite,
-         ! saving factorization of WE, and counting number of nonzero weights
-         call fctrw(n, m, q, npp, &
-                    isodr, &
-                    we, ldwe, ld2we, wd, ldwd, ld2wd, &
-                    rwork(wrk2i), rwork(wrk4i), &
-                    rwork(we1i), nnzw, info)
-         iwork(nnzwi) = nnzw
-
-         if (info /= 0) then
-            goto 50
-         end if
-
-         ! Evaluate the predicted values and weighted EPSILONS at the starting point
-         call unpack_vec(np, rwork(betaci), beta, ifixb)
-         xplusd_ = x + delta_
-
-         istop = 0
-         call model%fcn(n, m, q, np, ldifx, beta, xplusd_, ifixb, ifixx, 002, &
-                        fn_, wrk6_, wrk1_, istop, model%data)
-         iwork(istopi) = istop
-
-         if (istop == 0) then
-            iwork(nfevi) = iwork(nfevi) + 1
-            if (implicit) then
-               f_ = fn_
-            else
-               f_ = fn_ - y
+            ! Perform error checking
+            info = 0
+            call check_inputs(n, m, np, q, &
+                              isodr, anajac, &
+                              beta, ifixb, &
+                              ldifx, ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, &
+                              lrwork, lrwkmin, liwork, liwkmin, &
+                              sclb, scld, stpb, stpd, &
+                              info, &
+                              lower, upper)
+            if (info > 0) then
+               exit initialization
             end if
-            call scale_mat(n, q, we1_, ldwe, ld2we, f_, tempret(1:n, 1:q))
-            f_ = tempret(1:n, 1:q)
-         else
-            info = 52000
-            goto 50
-         end if
 
-         ! Compute norm of the initial estimates
-         call scale_mat(npp, 1, rwork(ssi:ssi + npp - 1), &
-                        npp, 1, rwork(betaci:betaci + npp - 1), tempret(1:npp, 1:1))
-         rwork(wrki:wrki + npp - 1) = tempret(1:npp, 1)
+            ! Initialize work vectors as necessary
+            rwork(n*m + n*q + 1:lrwork) = zero
+            iwork = 0
+            call init_work(n, m, np, &
+                           rwork, lrwork, iwork, liwork, &
+                           x, ifixx, ldifx, scld, ldscld, &
+                           beta, sclb, &
+                           sstol, partol, maxit, taufac, &
+                           job, iprint, lunerr, lunrpt, &
+                           lower, upper, &
+                           epsmaci, sstoli, partoli, maxiti, taufaci, &
+                           jobi, iprini, luneri, lunrpi, &
+                           ssfi, tti, ldtti, deltai, &
+                           loweri, upperi, boundi)
 
-         if (isodr) then
-            call scale_mat(n, m, rwork(tti:tti + iwork(ldtti)*1*m - 1), &
-                           iwork(ldtti), 1, delta_, tempret(1:n, 1:m))
-            rwork(wrki + npp:wrki + npp + n*m - 1) = reshape(tempret(1:n, 1:m), [n*m])
-            rwork(pnormi) = norm2(rwork(wrki:wrki + npp + n*m - 1))
-         else
-            rwork(pnormi) = norm2(rwork(wrki:wrki + npp - 1))
-         end if
-
-         ! Compute sum of squares of the weighted EPSILONS and weighted DELTAS
-         rwork(wssepsi) = sum(f_**2)
-         if (isodr) then
-            call scale_mat(n, m, wd, ldwd, ld2wd, delta_, tempret(1:n, 1:m))
-            rwork(wrki:wrki + n*m - 1) = reshape(tempret(1:n, 1:m), [n*m])
-            rwork(wssdeli) = ddot(n*m, rwork(deltai), 1, rwork(wrki), 1)
-         else
-            rwork(wssdeli) = zero
-         end if
-         rwork(wssi) = rwork(wssepsi) + rwork(wssdeli)
-
-         ! Select first row of X + DELTA that contains no zeros
-         nrow = -1
-         call select_row(n, m, rwork(xplusdi), nrow)
-         iwork(nrowi) = nrow
-
-         ! Set number of good digits in function results
-         epsmac = rwork(epsmaci)
-         if (ndigit < 2) then
-            iwork(netai) = -1
-            nfev = iwork(nfevi)
-            call eta_fcn(model, &
-                         n, m, np, q, &
-                         rwork(xplusdi), beta, epsmac, nrow, &
-                         rwork(betani), rwork(fni), &
-                         ifixb, ifixx, ldifx, &
-                         istop, nfev, eta, neta, &
-                         rwork(wrk1i), rwork(wrk2i), rwork(wrk6i), rwork(wrk7i), &
-                         info, &
-                         lower, upper)
-            iwork(istopi) = istop
-            iwork(nfevi) = nfev
-            if (istop /= 0 .or. info /= 0) then
-               if (info == 0) then
-                  info = 53000
-               end if
-               iwork(netai) = 0
-               rwork(etai) = zero
-               goto 50
-            else
-               iwork(netai) = -neta
-               rwork(etai) = eta
-            end if
-         else
-            neta = min(ndigit, int(p5 - log10(epsmac)))
-            iwork(netai) = neta
-            rwork(etai) = max(epsmac, ten**(-ndigit))
-         end if
-
-         ! Check bounds are large enough for derivative calculations. Fixed parameters need no derivatives.
-         if (.not. anajac .or. chkjac) then
-            if (cdjac) then
-               do k = 1, np
-                  if (ifixb(1) >= 0 .and. ifixb(k) == 0) cycle
-                  if (upper(k) - abs(2*derstep(1, k, upper(k), rwork(ssfi), stpb, neta)) &
-                      < lower(k)) then
-                     info = 90020
-                     goto 50
-                  end if
-               end do
-            else
-               do k = 1, np
-                  if (ifixb(1) >= 0 .and. ifixb(k) == 0) cycle
-                  if (upper(k) - abs(2*derstep(0, k, upper(k), rwork(ssfi), stpb, neta)) &
-                      < lower(k)) then
-                     info = 90020
-                     goto 50
-                  end if
-               end do
-            end if
-         end if
-
-         ! Check derivatives if necessary
-         if (chkjac .and. anajac) then
-            ntol = -1
-            nfev = iwork(nfevi)
-            njev = iwork(njevi)
-            neta = iwork(netai)
-            eta = rwork(etai)
-            epsmac = rwork(epsmaci)
-
-            ! Ensure beta is not too close to bounds for the derivative check
-            betaj = beta
-            call move_beta(np, betaj, lower, upper, rwork(ssfi), stpb, neta, eta, interval)
-
-            ! Check the derivatives
-            call check_jac(model, &
-                           n, m, np, q, &
-                           beta, betaj, rwork(xplusdi), &
-                           ifixb, ifixx, ldifx, stpb, stpd, ldstpd, &
-                           rwork(ssfi), rwork(tti), iwork(ldtti), &
-                           eta, neta, ntol, nrow, isodr, epsmac, &
-                           rwork(fni), rwork(fjacbi), rwork(fjacdi), &
-                           iwork(msgb), iwork(msgd), rwork(diffi), &
-                           istop, nfev, njev, &
-                           rwork(wrk1i), rwork(wrk2i), rwork(wrk6i), &
-                           interval)
-            iwork(istopi) = istop
-            iwork(nfevi) = nfev
-            iwork(njevi) = njev
-            iwork(ntoli) = ntol
-            if (istop /= 0) then
-               info = 54000
-            elseif (iwork(msgb) /= 0 .or. iwork(msgd) /= 0) then
-               info = 40000
-            end if
-         else
-            ! Indicate user supplied derivatives were not checked
             iwork(msgb) = -1
             iwork(msgd) = -1
-         end if
+            rwork(taui) = -rwork(taufaci)
+
+            ! Set up for parameter estimation
+            ! Pull BETA's to be estimated and corresponding scale values
+            ! and store in RWORK(BETACI) and RWORK(SSI), respectively
+            call pack_vec(np, iwork(nppi), rwork(betaci), beta, ifixb)
+            call pack_vec(np, iwork(nppi), rwork(ssi), rwork(ssfi), ifixb)
+            npp = iwork(nppi)
+
+            ! Check that WD is positive definite and WE is positive semidefinite,
+            ! saving factorization of WE, and counting number of nonzero weights
+            call fctrw(n, m, q, npp, &
+                       isodr, &
+                       we, ldwe, ld2we, wd, ldwd, ld2wd, &
+                       rwork(wrk2i), rwork(wrk4i), &
+                       rwork(we1i), nnzw, info)
+            iwork(nnzwi) = nnzw
+
+            if (info /= 0) then
+               exit initialization
+            end if
+
+            ! Evaluate the predicted values and weighted EPSILONS at the starting point
+            call unpack_vec(np, rwork(betaci), beta, ifixb)
+            xplusd_ = x + delta_
+
+            istop = 0
+            call model%fcn(n, m, q, np, ldifx, beta, xplusd_, ifixb, ifixx, 002, &
+                           fn_, wrk6_, wrk1_, istop, model%data)
+            iwork(istopi) = istop
+
+            if (istop == 0) then
+               iwork(nfevi) = iwork(nfevi) + 1
+               if (implicit) then
+                  f_ = fn_
+               else
+                  f_ = fn_ - y
+               end if
+               call scale_mat(n, q, we1_, ldwe, ld2we, f_, tempret(1:n, 1:q))
+               f_ = tempret(1:n, 1:q)
+            else
+               info = 52000
+               exit initialization
+            end if
+
+            ! Compute norm of the initial estimates
+            call scale_mat(npp, 1, rwork(ssi:ssi + npp - 1), &
+                           npp, 1, rwork(betaci:betaci + npp - 1), tempret(1:npp, 1:1))
+            rwork(wrki:wrki + npp - 1) = tempret(1:npp, 1)
+
+            if (isodr) then
+               call scale_mat(n, m, rwork(tti:tti + iwork(ldtti)*1*m - 1), &
+                              iwork(ldtti), 1, delta_, tempret(1:n, 1:m))
+               rwork(wrki + npp:wrki + npp + n*m - 1) = reshape(tempret(1:n, 1:m), [n*m])
+               rwork(pnormi) = norm2(rwork(wrki:wrki + npp + n*m - 1))
+            else
+               rwork(pnormi) = norm2(rwork(wrki:wrki + npp - 1))
+            end if
+
+            ! Compute sum of squares of the weighted EPSILONS and weighted DELTAS
+            rwork(wssepsi) = sum(f_**2)
+            if (isodr) then
+               call scale_mat(n, m, wd, ldwd, ld2wd, delta_, tempret(1:n, 1:m))
+               rwork(wrki:wrki + n*m - 1) = reshape(tempret(1:n, 1:m), [n*m])
+               rwork(wssdeli) = ddot(n*m, rwork(deltai), 1, rwork(wrki), 1)
+            else
+               rwork(wssdeli) = zero
+            end if
+            rwork(wssi) = rwork(wssepsi) + rwork(wssdeli)
+
+            ! Select first row of X + DELTA that contains no zeros
+            nrow = -1
+            call select_row(n, m, rwork(xplusdi), nrow)
+            iwork(nrowi) = nrow
+
+            ! Set number of good digits in function results
+            epsmac = rwork(epsmaci)
+            if (ndigit < 2) then
+               iwork(netai) = -1
+               nfev = iwork(nfevi)
+               call eta_fcn(model, &
+                            n, m, np, q, &
+                            rwork(xplusdi), beta, epsmac, nrow, &
+                            rwork(betani), rwork(fni), &
+                            ifixb, ifixx, ldifx, &
+                            istop, nfev, eta, neta, &
+                            rwork(wrk1i), rwork(wrk2i), rwork(wrk6i), rwork(wrk7i), &
+                            info, &
+                            lower, upper)
+               iwork(istopi) = istop
+               iwork(nfevi) = nfev
+               if (istop /= 0 .or. info /= 0) then
+                  if (info == 0) then
+                     info = 53000
+                  end if
+                  iwork(netai) = 0
+                  rwork(etai) = zero
+                  exit initialization
+               else
+                  iwork(netai) = -neta
+                  rwork(etai) = eta
+               end if
+            else
+               neta = min(ndigit, int(p5 - log10(epsmac)))
+               iwork(netai) = neta
+               rwork(etai) = max(epsmac, ten**(-ndigit))
+            end if
+
+            ! Check bounds are large enough for derivative calculations. Fixed parameters need no
+            ! derivatives.
+            if (.not. anajac .or. chkjac) then
+               do k = 1, np
+                  if (ifixb(1) >= 0 .and. ifixb(k) == 0) cycle
+                  if (upper(k) - abs(2*derstep(merge(1, 0, cdjac), k, upper(k), rwork(ssfi), &
+                                               stpb, neta)) < lower(k)) then
+                     info = 90020
+                     exit initialization
+                  end if
+               end do
+            end if
+
+            ! Check derivatives if necessary
+            if (chkjac .and. anajac) then
+               ntol = -1
+               nfev = iwork(nfevi)
+               njev = iwork(njevi)
+               neta = iwork(netai)
+               eta = rwork(etai)
+               epsmac = rwork(epsmaci)
+
+               ! Ensure beta is not too close to bounds for the derivative check
+               betaj = beta
+               call move_beta(np, betaj, lower, upper, rwork(ssfi), stpb, neta, eta, interval)
+
+               ! Check the derivatives
+               call check_jac(model, &
+                              n, m, np, q, &
+                              beta, betaj, rwork(xplusdi), &
+                              ifixb, ifixx, ldifx, stpb, stpd, ldstpd, &
+                              rwork(ssfi), rwork(tti), iwork(ldtti), &
+                              eta, neta, ntol, nrow, isodr, epsmac, &
+                              rwork(fni), rwork(fjacbi), rwork(fjacdi), &
+                              iwork(msgb), iwork(msgd), rwork(diffi), &
+                              istop, nfev, njev, &
+                              rwork(wrk1i), rwork(wrk2i), rwork(wrk6i), &
+                              interval)
+               iwork(istopi) = istop
+               iwork(nfevi) = nfev
+               iwork(njevi) = njev
+               iwork(ntoli) = ntol
+               if (istop /= 0) then
+                  info = 54000
+               elseif (iwork(msgb) /= 0 .or. iwork(msgd) /= 0) then
+                  info = 40000
+               end if
+            else
+               ! Indicate user supplied derivatives were not checked
+               iwork(msgb) = -1
+               iwork(msgd) = -1
+            end if
+
+         end block initialization
 
          ! Print appropriate error messages
-50       continue
          if ((info /= 0) .or. (iwork(msgb) /= -1)) then
             ! (for implicit models, IPRINT does not include the digit of the final summary)
             if (lunerr /= 0 .and. (iprint /= 0 .or. iprstop /= 0)) then
@@ -1353,11 +1347,11 @@ contains
 
       integer, parameter :: ludflt = output_unit
       integer :: i, idf, int2, ipr1, ipr2, ipr2f, ipr3, irank, istop, istopc, &
-                 iwrk, j, jpvt, l, looped, lunrpt, maxit, neta, nfev, niter, njev, &
+                 iwrk, jpvt, l, looped, lunrpt, maxit, neta, nfev, niter, njev, &
                  nlms, nnzw, npp, npu, omega, qraux, sd, u, vcv, wrk1i, wrk2i, wrk3i, &
                  wrk4i, wrk5i, wrk6i
-      logical :: access, anajac, cdjac, chkjac, cnvpar, cnvss, didvcv, dovcv, failed, implicit, &
-                 initd, intdbl, isodr, lstep, redoj, restart, shifted
+      logical :: access, anajac, cdjac, chkjac, cnvpar, cnvss, didvcv, dovcv, implicit, initd, &
+                 intdbl, isodr, lstep, redoj, restart, shifted, stopped
 
       ! Local arrays
       real(dp) :: loweru(np), upperu(np), wss(3)
@@ -1386,8 +1380,6 @@ contains
       !  DOVCV:    The variable designating whether the covariance matrix should to be
       !            computed (TRUE) or not (FALSE).
       !  ETA:      The relative noise in the function results.
-      !  FAILED:   The variable designating whether the Jacobian could not be evaluated (TRUE)
-      !            or not (FALSE).
       !  I:        An indexing variable.
       !  IDF:      The degrees of freedom of the fit, equal to the number of observations with
       !            nonzero weighted derivatives minus the number of parameters being estimated.
@@ -1415,7 +1407,6 @@ contains
       !  ISTOPC:   The variable designating whether the computations were stoped due to some
       !            numerical error within routine  DODSTP.
       !  IWRK:     An index variable.
-      !  J:        An index variable.
       !  JPVT:     The starting location in IWORK of array JPVT.
       !  L:        An index variable.
       !  LOOPED:   A counter used to determine how many times the subloop has been executed,
@@ -1457,6 +1448,8 @@ contains
       !  SHIFTED:  The variable designating whether the step moves parameters onto a bound (TRUE)
       !            or not (FALSE).
       !  SSTOL:    The sum-of-squares convergence stopping tolerance.
+      !  STOPPED:  The variable designating whether the computations were stopped by an error or by
+      !            the user (TRUE) or not (FALSE).
       !  TAU:      The trust region diameter.
       !  TAUFAC:   The factor used to compute the initial trust region diameter.
       !  TEMP:     A temporary storage location.
@@ -1507,414 +1500,321 @@ contains
       wrk1_(1:n, 1:m, 1:q) => rwork(wrk1i:wrk1i + n*m*q - 1)
       wrk6_(1:n, 1:np, 1:q) => rwork(wrk6i:wrk6i + n*np*q - 1)
 
-      ! Stop if initial estimates are exact solution
+      stopped = .false.
+
       if (rnorm == zero) then
+         ! Initial estimates are exact solution
          info = 1
          olmavg = zero
          istop = 0
-         goto 150
-      end if
 
-      ! Stop if number of iterations already equals maximum permitted
-      if (restart .and. (niter >= maxit)) then
-         istop = 0
-         goto 150
       elseif (niter >= maxit) then
-         info = 4
+         ! Number of iterations already equals maximum permitted
+         if (.not. restart) info = 4
          istop = 0
-         goto 150
-      end if
 
-      ! Initialize the pivoting in case the computations are stopped before the first step
-      do i = 1, np
-         iwork(jpvt + i - 1) = i
-      end do
-
-      ! MAIN LOOP
-100   continue
-
-      niter = niter + 1
-      rnorms = rnorm
-      looped = 0
-
-      ! Evaluate jacobian using best estimate of function (FS)
-      ! Checked derivatives still require weighting and fixed-column preparation.
-      call update_jacobian(failed)
-      if (failed) goto 190
-
-      ! SUB-LOOP for internal doubling or computing new step when old failed
-110   continue
-
-      ! Compute steps S and T
-      if (looped > 100) then
-         info = 60000
-         goto 190
       else
-         looped = looped + 1
-         call trust_region_bounded(n, m, np, q, npp, &
-                                   f, fjacb, fjacd, &
-                                   wd, ldwd, ld2wd, ss, tt, ldtt, delta, &
-                                   betac, loweru, upperu, &
-                                   alpha, tau, eta, isodr, &
-                                   rwork(wrk6i), rwork(omega), &
-                                   rwork(u), rwork(qraux), iwork(jpvt), &
-                                   s, t, nlms, rcond, irank, bound, shifted, &
-                                   rwork(wrk1i), rwork(wrk2i), rwork(wrk3i), rwork(wrk4i), &
-                                   rwork(wrk5i), wrk, lwrk, istopc)
-      end if
-      if (istopc /= 0) then
-         info = istopc
-         goto 190
-      end if
-      olmavg = olmavg + nlms
 
-      ! Compute BETAN = BETAC + S
-      !         DELTAN = DELTA + T
-      betan = betac + s
-      if (isodr) deltan = delta + t
-
-      ! Make sure that rounding errors do not move parameters off their bounds
-      do i = 1, npu
-         if (bound(i) == 2) then
-            betan(i) = loweru(i)
-         elseif (bound(i) /= 0) then
-            betan(i) = upperu(i)
-         end if
-      end do
-
-      ! Compute norm of scaled steps S and T (TSNORM)
-      tsnorm = scaled_norm(s, t)
-
-      ! Compute scaled predicted reduction
-      iwrk = 0
-      do l = 1, q
-         do i = 1, n
-            iwrk = iwrk + 1
-            wrk(iwrk) = dot_product(fjacb(i, 1:npp, l), s(1:npp))
-            if (isodr) then
-               wrk(iwrk) = wrk(iwrk) + dot_product(fjacd(i, :, l), t(i, :))
-            end if
+         ! Initialize the pivoting in case the computations are stopped before the first step
+         do i = 1, np
+            iwork(jpvt + i - 1) = i
          end do
-      end do
 
-      if (shifted) cross = dot_product(wrk(1:n*q), reshape(f, [n*q]))
+         ! Iterate until convergence, or until the computations are stopped
+         iterations: do
 
-      if (isodr) then
-         temp = weighted_sumsq(t)
-         if (shifted) cross = cross + ddot(n*m, delta, 1, wrk(n*q + 1), 1)
-         temp1 = ddot(n*q, wrk, 1, wrk, 1) + temp
-         temp1 = sqrt(temp1)/rnorm
-      else
-         temp1 = norm2(wrk(1:n*q))/rnorm
-      end if
-      temp2 = sqrt(alpha)*tsnorm/rnorm
-      prered = temp1**2 + temp2**2/p5
+            niter = niter + 1
+            rnorms = rnorm
+            looped = 0
 
-      dirder = -(temp1**2 + temp2**2)
+            ! Evaluate jacobian using best estimate of function (FS)
+            ! Checked derivatives still require weighting and fixed-column preparation.
+            call update_jacobian(stopped)
+            if (stopped) exit iterations
 
-      ! The expressions above do not hold if the step moves parameters onto a bound
-      if (shifted) then
-         dirder = min(cross/rnorm**2, zero)
-         prered = max(-(2*dirder + temp1**2), zero)
-      end if
+            ! Compute new steps while the last one failed, or could be doubled
+            steps: do
 
-      ! Evaluate predicted values at new point
-      call unpack_vec(np, betan, beta, ifixb)
-      xplusd = x + deltan
-      istop = 0
-      call model%fcn(n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, 002, &
-                     fn, wrk6_, wrk1_, istop, model%data)
-      if (istop == 0) then
-         nfev = nfev + 1
-      end if
+               ! Compute steps S and T
+               if (looped > 100) then
+                  info = 60000
+                  stopped = .true.
+                  exit iterations
+               else
+                  looped = looped + 1
+                  call trust_region_bounded(n, m, np, q, npp, &
+                                            f, fjacb, fjacd, &
+                                            wd, ldwd, ld2wd, ss, tt, ldtt, delta, &
+                                            betac, loweru, upperu, &
+                                            alpha, tau, eta, isodr, &
+                                            rwork(wrk6i), rwork(omega), &
+                                            rwork(u), rwork(qraux), iwork(jpvt), &
+                                            s, t, nlms, rcond, irank, bound, shifted, &
+                                            rwork(wrk1i), rwork(wrk2i), rwork(wrk3i), &
+                                            rwork(wrk4i), rwork(wrk5i), wrk, lwrk, istopc)
+               end if
+               if (istopc /= 0) then
+                  info = istopc
+                  stopped = .true.
+                  exit iterations
+               end if
+               olmavg = olmavg + nlms
 
-      if (istop < 0) then
-         ! Set INFO to indicate user has stopped the computations in FCN
-         info = 51000
-         goto 190
-      elseif (istop > 0) then
-         ! Set norm to indicate step should be rejected
-         rnormn = rnorm/(p1*p75)
-      else
-         ! Compute norm of new weighted EPSILONS and weighted DELTAS (RNORMN)
-         call get_residuals(fn, wrk)
-         call scale_mat(n, q, we1, ldwe, ld2we, wrk, tempret(1:n, 1:q))
-         wrk(1:n*q) = reshape(tempret(1:n, 1:q), [n*q])
-         if (isodr) then
-            temp = weighted_sumsq(deltan)
-            rnormn = sqrt(ddot(n*q, wrk, 1, wrk, 1) + temp)
-         else
-            rnormn = norm2(wrk(1:n*q))
-         end if
-      end if
+               ! Compute BETAN = BETAC + S
+               !         DELTAN = DELTA + T
+               betan = betac + s
+               if (isodr) deltan = delta + t
 
-      ! Compute scaled actual reduction
-      if (p1*rnormn < rnorm) then
-         actred = one - (rnormn/rnorm)**2
-      else
-         actred = -one
-      end if
+               ! Make sure that rounding errors do not move parameters off their bounds
+               do i = 1, npu
+                  if (bound(i) == 2) then
+                     betan(i) = loweru(i)
+                  elseif (bound(i) /= 0) then
+                     betan(i) = upperu(i)
+                  end if
+               end do
 
-      ! Compute ratio of actual reduction to predicted reduction
-      if (prered == zero) then
-         ratio = zero
-      else
-         ratio = actred/prered
-      end if
+               ! Compute norm of scaled steps S and T (TSNORM)
+               tsnorm = scaled_norm(s, t)
 
-      ! Check on lack of reduction in internal doubling case
-      if (intdbl .and. (ratio < p0001 .or. rnormn > rnorms)) then
-         istop = 0
-         tau = tau*p5
-         alpha = alpha/p5
-         betan(1:npp) = betas(1:npp)
-         deltan = deltas
-         fn = fs
-         actred = actrs
-         prered = prers
-         rnormn = rnorms
-         ratio = p5
-      end if
+               ! Compute scaled predicted reduction
+               iwrk = 0
+               do l = 1, q
+                  do i = 1, n
+                     iwrk = iwrk + 1
+                     wrk(iwrk) = dot_product(fjacb(i, 1:npp, l), s(1:npp))
+                     if (isodr) then
+                        wrk(iwrk) = wrk(iwrk) + dot_product(fjacd(i, :, l), t(i, :))
+                     end if
+                  end do
+               end do
 
-      ! Update step bound
-      intdbl = .false.
-      if (ratio < p25) then
-         if (actred >= zero) then
-            temp = p5
-         else
-            temp = p5*dirder/(dirder + p5*actred)
-         end if
-         if (p1*rnormn >= rnorm .or. temp < p1) then
-            temp = p1
-         end if
-         tau = temp*min(tau, tsnorm/p1)
-         ! For implicit models, TAU is not used to test convergence, so it must not shrink to zero
-         if (implicit) tau = max(tau, taumin)
-         alpha = alpha/temp
-      elseif (alpha == zero) then
-         tau = tsnorm/p5
-      elseif (ratio >= p75 .and. nlms <= 11) then
-         ! Step qualifies for internal doubling
-         !  - Update TAU and ALPHA
-         !  - Save information for current point
-         intdbl = .true.
-         tau = tsnorm/p5
-         alpha = alpha*p5
-         betas(1:npp) = betan(1:npp)
-         deltas = deltan
-         fs = fn
-         actrs = actred
-         prers = prered
-         rnorms = rnormn
-      end if
+               if (shifted) cross = dot_product(wrk(1:n*q), reshape(f, [n*q]))
 
-      ! If internal doubling, skip convergence checks
-      if (intdbl .and. tau > zero) then
-         int2 = int2 + 1
-         goto 110
-      end if
+               if (isodr) then
+                  temp = weighted_sumsq(t)
+                  if (shifted) cross = cross + ddot(n*m, delta, 1, wrk(n*q + 1), 1)
+                  temp1 = ddot(n*q, wrk, 1, wrk, 1) + temp
+                  temp1 = sqrt(temp1)/rnorm
+               else
+                  temp1 = norm2(wrk(1:n*q))/rnorm
+               end if
+               temp2 = sqrt(alpha)*tsnorm/rnorm
+               prered = temp1**2 + temp2**2/p5
 
-      ! Check acceptance
-      if (ratio >= p0001) then
-         fs = fn
-         call get_residuals(fs, f)
-         call scale_mat(n, q, we1, ldwe, ld2we, f, tempret(1:n, 1:q))
-         f = tempret(1:n, 1:q)
-         betac(1:npp) = betan(1:npp)
-         delta = deltan
-         rnorm = rnormn
-         pnorm = scaled_norm(betac, delta)
-         lstep = .true.
-      else
-         lstep = .false.
-      end if
+               dirder = -(temp1**2 + temp2**2)
 
-      ! Test convergence
-      info = 0
-      cnvss = rnorm == zero &
-              .or. &
-              (abs(actred) <= sstol .and. &
-               prered <= sstol .and. &
-               p5*ratio <= one)
-      cnvpar = (tau <= partol*pnorm) .and. (.not. implicit)
-      if (cnvss) info = 1
-      if (cnvpar) info = 2
-      if (cnvss .and. cnvpar) info = 3
+               ! The expressions above do not hold if the step moves parameters onto a bound
+               if (shifted) then
+                  dirder = min(cross/rnorm**2, zero)
+                  prered = max(-(2*dirder + temp1**2), zero)
+               end if
 
-      ! Print iteration report
-      if (info /= 0 .or. lstep) then
-         if (ipr2 /= 0 .and. ipr2f /= 0 .and. lunrpt /= 0) then
-            if (ipr2f == 1 .or. mod(niter, ipr2f) == 1) then
-               call unpack_vec(np, betac, beta, ifixb)
-               wss(1) = rnorm*rnorm
-               call report(2, ipr2, ifixb)
-               firstitr = .false.
-               printpen = .false.
-            end if
-         end if
-      end if
+               ! Evaluate predicted values at new point
+               call unpack_vec(np, betan, beta, ifixb)
+               xplusd = x + deltan
+               istop = 0
+               call model%fcn(n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, 002, &
+                              fn, wrk6_, wrk1_, istop, model%data)
+               if (istop == 0) then
+                  nfev = nfev + 1
+               end if
 
-      ! Check if finished
-      if (info == 0) then
+               if (istop < 0) then
+                  ! Set INFO to indicate user has stopped the computations in FCN
+                  info = 51000
+                  stopped = .true.
+                  exit iterations
+               elseif (istop > 0) then
+                  ! Set norm to indicate step should be rejected
+                  rnormn = rnorm/(p1*p75)
+               else
+                  ! Compute norm of new weighted EPSILONS and weighted DELTAS (RNORMN)
+                  call get_residuals(fn, wrk)
+                  call scale_mat(n, q, we1, ldwe, ld2we, wrk, tempret(1:n, 1:q))
+                  wrk(1:n*q) = reshape(tempret(1:n, 1:q), [n*q])
+                  if (isodr) then
+                     temp = weighted_sumsq(deltan)
+                     rnormn = sqrt(ddot(n*q, wrk, 1, wrk, 1) + temp)
+                  else
+                     rnormn = norm2(wrk(1:n*q))
+                  end if
+               end if
 
-         if (lstep) then
-            ! Begin next interation unless a stopping criteria has been met
+               ! Compute scaled actual reduction
+               if (p1*rnormn < rnorm) then
+                  actred = one - (rnormn/rnorm)**2
+               else
+                  actred = -one
+               end if
+
+               ! Compute ratio of actual reduction to predicted reduction
+               if (prered == zero) then
+                  ratio = zero
+               else
+                  ratio = actred/prered
+               end if
+
+               ! Check on lack of reduction in internal doubling case
+               if (intdbl .and. (ratio < p0001 .or. rnormn > rnorms)) then
+                  istop = 0
+                  tau = tau*p5
+                  alpha = alpha/p5
+                  betan(1:npp) = betas(1:npp)
+                  deltan = deltas
+                  fn = fs
+                  actred = actrs
+                  prered = prers
+                  rnormn = rnorms
+                  ratio = p5
+               end if
+
+               ! Update step bound
+               intdbl = .false.
+               if (ratio < p25) then
+                  if (actred >= zero) then
+                     temp = p5
+                  else
+                     temp = p5*dirder/(dirder + p5*actred)
+                  end if
+                  if (p1*rnormn >= rnorm .or. temp < p1) then
+                     temp = p1
+                  end if
+                  tau = temp*min(tau, tsnorm/p1)
+                  ! For implicit models, TAU is not used to test convergence, so it must not shrink
+                  ! to zero
+                  if (implicit) tau = max(tau, taumin)
+                  alpha = alpha/temp
+               elseif (alpha == zero) then
+                  tau = tsnorm/p5
+               elseif (ratio >= p75 .and. nlms <= 11) then
+                  ! Step qualifies for internal doubling
+                  !  - Update TAU and ALPHA
+                  !  - Save information for current point
+                  intdbl = .true.
+                  tau = tsnorm/p5
+                  alpha = alpha*p5
+                  betas(1:npp) = betan(1:npp)
+                  deltas = deltan
+                  fs = fn
+                  actrs = actred
+                  prers = prered
+                  rnorms = rnormn
+               end if
+
+               ! If internal doubling, skip convergence checks
+               if (intdbl .and. tau > zero) then
+                  int2 = int2 + 1
+                  cycle steps
+               end if
+
+               ! Check acceptance
+               if (ratio >= p0001) then
+                  fs = fn
+                  call get_residuals(fs, f)
+                  call scale_mat(n, q, we1, ldwe, ld2we, f, tempret(1:n, 1:q))
+                  f = tempret(1:n, 1:q)
+                  betac(1:npp) = betan(1:npp)
+                  delta = deltan
+                  rnorm = rnormn
+                  pnorm = scaled_norm(betac, delta)
+                  lstep = .true.
+               else
+                  lstep = .false.
+               end if
+
+               ! Test convergence
+               info = 0
+               cnvss = rnorm == zero &
+                       .or. &
+                       (abs(actred) <= sstol .and. &
+                        prered <= sstol .and. &
+                        p5*ratio <= one)
+               cnvpar = (tau <= partol*pnorm) .and. (.not. implicit)
+               if (cnvss) info = 1
+               if (cnvpar) info = 2
+               if (cnvss .and. cnvpar) info = 3
+
+               ! Print iteration report
+               if (info /= 0 .or. lstep) then
+                  if (ipr2 /= 0 .and. ipr2f /= 0 .and. lunrpt /= 0) then
+                     if (ipr2f == 1 .or. mod(niter, ipr2f) == 1) then
+                        call unpack_vec(np, betac, beta, ifixb)
+                        wss(1) = rnorm*rnorm
+                        call report(2, ipr2, ifixb)
+                        firstitr = .false.
+                        printpen = .false.
+                     end if
+                  end if
+               end if
+
+               ! Check if finished
+               if (info /= 0) exit iterations
+               if (lstep) exit steps
+
+            end do steps
+
             if (niter >= maxit) then
                info = 4
-            else
-               goto 100
+               exit iterations
             end if
-         else
-            ! Step failed - recompute unless a stopping criteria has been met
-            goto 110
-         end if
+
+         end do iterations
 
       end if
 
-150   continue
+      if (.not. stopped) then
 
-      if (istop > 0) info = info + 100
+         if (istop > 0) info = info + 100
+         call set_solution()
 
-      ! Store unweighted EPSILONS and X+DELTA to return to user
-      call get_residuals(fs, f)
-      call unpack_vec(np, betac, beta, ifixb)
-      xplusd = x + delta
+         ! Compute covariance matrix of estimated parameters in upper NP by NP portion
+         ! of RWORK(VCV) if requested
+         if (dovcv .and. istop == 0) then
 
-      ! Compute covariance matrix of estimated parameters in upper NP by NP portion
-      ! of RWORK(VCV) if requested
-      if (dovcv .and. istop == 0) then
+            ! Re-evaluate Jacobian at final solution, if requested
+            ! Otherwise, Jacobian from beginning of last iteration will be used
+            ! to compute covariance matrix
+            if (redoj) call update_jacobian(stopped)
 
-         ! Re-evaluate Jacobian at final solution, if requested
-         ! Otherwise, Jacobian from beginning of last iteration will be used
-         ! to compute covariance matrix
-         if (redoj) then
-            call update_jacobian(failed)
-            if (failed) goto 190
-         end if
-
-         if (implicit) then
-            rss = weighted_sumsq(delta)
-         else
-            rss = rnorm*rnorm
-         end if
-         if (redoj .or. niter >= 1) then
-            call vcv_beta(n, m, np, q, npp, &
-                          f, fjacb, fjacd, &
-                          wd, ldwd, ld2wd, ssf, ss, tt, ldtt, delta, &
-                          eta, isodr, &
-                          rwork(vcv), rwork(sd), &
-                          rwork(wrk6i), rwork(omega), &
-                          rwork(u), rwork(qraux), iwork(jpvt), &
-                          s, t, irank, rcond, rss, idf, rvar, ifixb, &
-                          rwork(wrk1i), rwork(wrk2i), rwork(wrk3i), rwork(wrk4i), &
-                          rwork(wrk5i), wrk, lwrk, istopc)
-            if (istopc /= 0) then
-               info = istopc
-               goto 200
+            if (.not. stopped .and. (redoj .or. niter >= 1)) then
+               if (implicit) then
+                  rss = weighted_sumsq(delta)
+               else
+                  rss = rnorm*rnorm
+               end if
+               call vcv_beta(n, m, np, q, npp, &
+                             f, fjacb, fjacd, &
+                             wd, ldwd, ld2wd, ssf, ss, tt, ldtt, delta, &
+                             eta, isodr, &
+                             rwork(vcv), rwork(sd), &
+                             rwork(wrk6i), rwork(omega), &
+                             rwork(u), rwork(qraux), iwork(jpvt), &
+                             s, t, irank, rcond, rss, idf, rvar, ifixb, &
+                             rwork(wrk1i), rwork(wrk2i), rwork(wrk3i), rwork(wrk4i), &
+                             rwork(wrk5i), wrk, lwrk, istopc)
+               if (istopc /= 0) then
+                  info = istopc
+               else
+                  didvcv = .true.
+               end if
             end if
-            didvcv = .true.
+
          end if
 
       end if
-
-      goto 200
 
       ! Computations were stopped - return the best point found so far. BETA, XPLUSD and F may
       ! refer to a trial point, and F may be weighted.
-190   continue
-      if (intdbl) then
-         betac(1:npp) = betas(1:npp)
-         delta = deltas
-      end if
-      call get_residuals(fs, f)
-      call unpack_vec(np, betac, beta, ifixb)
-      xplusd = x + delta
-
-200   continue
-      ! FN may refer to a rejected step - return the predicted values of the best point, which are
-      ! also the starting point for a restart (including the next call for an implicit model)
-      fn = fs
-
-      ! Set JPVT to indicate dropped, fixed and estimated parameters
-      do i = 0, np - 1
-         rwork(wrk3i + i) = iwork(jpvt + i)
-         iwork(jpvt + i) = -2
-      end do
-      if (redoj .or. niter >= 1) then
-         do i = 0, npp - 1
-            j = int(rwork(wrk3i + i)) - 1
-            if (i <= npp - irank - 1) then
-               iwork(jpvt + j) = 1
-            else
-               iwork(jpvt + j) = -1
-            end if
-         end do
-         if (npp < np) then
-            j = npp - 1
-            do i = np - 1, 0, -1
-               if (ifixb(i + 1) == 0) then
-                  iwork(jpvt + i) = 0
-               else
-                  iwork(jpvt + i) = iwork(jpvt + j)
-                  j = j - 1
-               end if
-            end do
+      if (stopped) then
+         if (intdbl) then
+            betac(1:npp) = betas(1:npp)
+            delta = deltas
          end if
+         call set_solution()
       end if
 
-      ! Store various scalars in work arrays for return to user
-      if (niter >= 1) then
-         olmavg = olmavg/niter
-      else
-         olmavg = zero
-      end if
-
-      ! Compute weighted sums of squares for return to user
-      call scale_mat(n, q, we1, ldwe, ld2we, f, wrk(1:n*q))
-      wss(3) = ddot(n*q, wrk, 1, wrk, 1)
-      if (isodr) then
-         wss(2) = weighted_sumsq(delta)
-      else
-         wss(2) = zero
-      end if
-      wss(1) = wss(2) + wss(3)
-
-      access = .false.
-      call access_workspace( &
-         n, m, np, q, ldwe, ld2we, &
-         rwork, lrwork, iwork, liwork, &
-         access, isodr, &
-         jpvt, omega, u, qraux, sd, vcv, &
-         wrk1i, wrk2i, wrk3i, wrk4i, wrk5i, wrk6i, &
-         nnzw, npp, &
-         job, partol, sstol, maxit, taufac, eta, neta, &
-         lunrpt, ipr1, ipr2, ipr2f, ipr3, &
-         wss, rvar, idf, &
-         tau, alpha, niter, nfev, njev, int2, olmavg, &
-         rcond, irank, actrs, pnorm, prers, rnorms, istop)
-
-      ! Encode existance of questionable results into info
-      ! (INFO > 60000 was already encoded in a previous call for an implicit model)
-      if (info <= 9 .or. info == 60000) then
-         if (msgb(1) == 1 .or. msgd(1) == 1) then
-            info = info + 1000
-         end if
-         if (istop /= 0) then
-            info = info + 100
-         end if
-         if (irank >= 1) then
-            if (npp > irank) then
-               info = info + 10
-            else
-               info = info + 20
-            end if
-         end if
-      end if
-
-      ! Print final summary
-      ! For implicit models, these errors end the computations before the last call
-      if (info/10000 == 5 .or. info == 60001) ipr3 = max(ipr3, iprstop)
-      call report(3, ipr3, iwork(jpvt:jpvt + np - 1))
+      call finalize()
 
    contains
 
@@ -1955,6 +1855,109 @@ contains
          end do
 
       end subroutine report
+
+      impure subroutine finalize()
+      !! Store the results in the work arrays, encode `info`, and print the final summary.
+
+         integer :: i, j
+
+         ! FN may refer to a rejected step - return the predicted values of the best point, which
+         ! are also the starting point for a restart (including the next call for an implicit
+         ! model)
+         fn = fs
+
+         ! Set JPVT to indicate dropped, fixed and estimated parameters
+         do i = 0, np - 1
+            rwork(wrk3i + i) = iwork(jpvt + i)
+            iwork(jpvt + i) = -2
+         end do
+         if (redoj .or. niter >= 1) then
+            do i = 0, npp - 1
+               j = int(rwork(wrk3i + i)) - 1
+               if (i <= npp - irank - 1) then
+                  iwork(jpvt + j) = 1
+               else
+                  iwork(jpvt + j) = -1
+               end if
+            end do
+            if (npp < np) then
+               j = npp - 1
+               do i = np - 1, 0, -1
+                  if (ifixb(i + 1) == 0) then
+                     iwork(jpvt + i) = 0
+                  else
+                     iwork(jpvt + i) = iwork(jpvt + j)
+                     j = j - 1
+                  end if
+               end do
+            end if
+         end if
+
+         ! Store various scalars in work arrays for return to user
+         if (niter >= 1) then
+            olmavg = olmavg/niter
+         else
+            olmavg = zero
+         end if
+
+         ! Compute weighted sums of squares for return to user
+         call scale_mat(n, q, we1, ldwe, ld2we, f, wrk(1:n*q))
+         wss(3) = ddot(n*q, wrk, 1, wrk, 1)
+         if (isodr) then
+            wss(2) = weighted_sumsq(delta)
+         else
+            wss(2) = zero
+         end if
+         wss(1) = wss(2) + wss(3)
+
+         access = .false.
+         call access_workspace( &
+            n, m, np, q, ldwe, ld2we, &
+            rwork, lrwork, iwork, liwork, &
+            access, isodr, &
+            jpvt, omega, u, qraux, sd, vcv, &
+            wrk1i, wrk2i, wrk3i, wrk4i, wrk5i, wrk6i, &
+            nnzw, npp, &
+            job, partol, sstol, maxit, taufac, eta, neta, &
+            lunrpt, ipr1, ipr2, ipr2f, ipr3, &
+            wss, rvar, idf, &
+            tau, alpha, niter, nfev, njev, int2, olmavg, &
+            rcond, irank, actrs, pnorm, prers, rnorms, istop)
+
+         ! Encode existance of questionable results into info
+         ! (INFO > 60000 was already encoded in a previous call for an implicit model)
+         if (info <= 9 .or. info == 60000) then
+            if (msgb(1) == 1 .or. msgd(1) == 1) then
+               info = info + 1000
+            end if
+            if (istop /= 0) then
+               info = info + 100
+            end if
+            if (irank >= 1) then
+               if (npp > irank) then
+                  info = info + 10
+               else
+                  info = info + 20
+               end if
+            end if
+         end if
+
+         ! Print final summary
+         ! For implicit models, these errors end the computations before the last call
+         if (info/10000 == 5 .or. info == 60001) ipr3 = max(ipr3, iprstop)
+         call report(3, ipr3, iwork(jpvt:jpvt + np - 1))
+
+      end subroutine finalize
+
+      subroutine set_solution()
+      !! Set the values returned to the user for the best point: `beta`, unweighted `epsilon`s and
+      !! `x + delta`.
+
+         call get_residuals(fs, f)
+         call unpack_vec(np, betac, beta, ifixb)
+         xplusd = x + delta
+
+      end subroutine set_solution
 
       subroutine update_jacobian(failed)
       !! Evaluate the weighted Jacobian at the best point found so far.
