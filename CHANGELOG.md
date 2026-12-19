@@ -23,6 +23,8 @@ with `stop_message_c`.
 correct derivatives could have been rejected. No such case is known.
 * **Derivative check**: A request to stop (`istop /= 0`) could be ignored if the user-supplied and numerical derivatives disagreed.
 The computations now stop at once, with `info = 54000`.
+* **Derivative check**: For models with more than one response, derivatives that could not be checked because of narrow bounds were
+attributed to the wrong parameter and response in the report.
 * **Bounds**: If `ndigit` was given, but not `stpb`, the check that the bounds are wide enough for the finite difference steps used
 an undefined number of digits. Valid bounds could be rejected (`info = 90020`), or too narrow ones accepted.
 * **Bounds**: If the finite difference steps did not fit between the bounds during the fit (`info = 60001`), the computations went on

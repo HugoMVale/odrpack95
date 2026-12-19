@@ -93,7 +93,7 @@ program test_derivative_check
    !! Check the detection of errors in user-supplied derivatives.
 
    use iso_fortran_env, only: dp => real64
-   use odrpack, only: odr, odrpack_model
+   use odrpack, only: odr, odrpack_model, workspace_dimensions
    use test_derivative_check_m, only: fcn, fcn_scalar, g, ncalls, stop_at, shape_id, &
                                       error_b, error_x
    implicit none
@@ -107,6 +107,7 @@ program test_derivative_check
    call test_interrupted()
    call test_odr()
    call test_bounds()
+   call test_narrow_bounds()
    call test_odr_interrupted()
 
 contains
@@ -309,6 +310,45 @@ contains
       end do
 
    end subroutine test_bounds
+
+   subroutine test_narrow_bounds()
+   !! The derivatives with respect to a parameter with narrow bounds are not checked (9), for any
+   !! response. The results for the other parameter are not affected.
+
+      use odrpack_core, only: loc_iwork
+      real(dp), parameter :: width = 1.0e-6_dp
+      real(dp) :: beta(np), lower(np), upper(np)
+      real(dp), allocatable :: rwork(:)
+      integer, allocatable :: iwork(:)
+      integer :: j, k, info, lrwork, liwork, idx(23), expected(q, np)
+
+      call set_data()
+      call workspace_dimensions(n, m, q, np, .true., lrwork, liwork)
+      allocate (rwork(lrwork), iwork(liwork))
+      call loc_iwork(m, q, np, &
+                     idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), idx(9), &
+                     idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), idx(17), &
+                     idx(18), idx(19), idx(20), idx(21), idx(22), idx(23))
+      do k = 1, np
+         lower = start - 1.0_dp
+         upper = start + 1.0_dp
+         lower(k) = start(k) - width/2
+         upper(k) = start(k) + width/2
+         beta = start
+         call odr(model, n, m, q, np, beta, y, x, job=20, ndigit=12, maxit=0, lower=lower, upper=upper, &
+                  iprint=0, info=info, rwork=rwork, iwork=iwork)
+         call check(mod(info, 1000) == 4, 'narrow bounds, info')
+
+         ! As X(:, 2) is zero, the derivative of the first response with respect to BETA(2) is zero
+         expected = reshape([0, 0, 1, 0], [q, np])
+         expected(:, k) = 9
+         do j = 1, np
+            call check(all(iwork(idx(1) + 1 + (j - 1)*q:idx(1) + j*q) == expected(:, j)), &
+                       'narrow bounds, results')
+         end do
+      end do
+
+   end subroutine test_narrow_bounds
 
    subroutine test_odr_interrupted()
    !! A stop requested before the iterations start is reported, whatever the stage.

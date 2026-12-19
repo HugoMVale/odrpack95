@@ -3246,7 +3246,7 @@ contains
                      diff(lq, j) = diffj
                   end if
                else
-                  msgb(1 + j) = 9
+                  msgb(1 + lq + (j - 1)*q) = 9
                end if
             end if
 
@@ -3384,8 +3384,8 @@ contains
       real(dp), intent(out) :: diffj
          !! Relative differences between the user supplied and finite difference derivatives
          !! for the derivative being checked.
-      integer, intent(out) :: msg(q, j)
-         !! Error checking results.
+      integer, intent(inout) :: msg(q, j)
+         !! Error checking results. Only the element `(lq, j)` is changed.
       integer, intent(out) :: istop
          !! Variable designating whether there are problems computing the function at the
          !! current `beta` and `delta`.
@@ -3590,8 +3590,8 @@ contains
       real(dp), intent(out) :: diffj
          !! Relative differences between the user supplied and finite difference derivatives
          !! for the derivative being checked.
-      integer, intent(out) :: msg(q, j)
-         !! Error checking results.
+      integer, intent(inout) :: msg(q, j)
+         !! Error checking results. Only the element `(lq, j)` is changed.
       integer, intent(out) :: istop
          !! Variable designating whether there are problems computing the function at the
          !! current `beta` and `delta`.
@@ -3733,8 +3733,8 @@ contains
       integer, intent(inout) :: msg1
          !! First set of error checking results. Keeps the worst result of all calls, so it
          !! must be set to zero before the first one.
-      integer, intent(out) :: msg(q, j)
-         !! Error checking results.
+      integer, intent(inout) :: msg(q, j)
+         !! Error checking results. Only the element `(lq, j)` is changed.
       integer, intent(out) :: istop
          !! Variable designating whether there are problems computing the function at the
          !! current `beta` and `delta`.
@@ -3953,8 +3953,8 @@ contains
       real(dp), intent(out) :: diffj
          !! Relative differences between the user supplied and finite difference derivatives
          !! for the derivative being checked.
-      integer, intent(out) :: msg(q, j)
-         !! Error checking results.
+      integer, intent(inout) :: msg(q, j)
+         !! Error checking results. Only the element `(lq, j)` is changed.
       integer, intent(out) :: istop
          !! Variable designating whether there are problems computing the function at the
          !! current `beta` and `delta`.
