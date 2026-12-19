@@ -1062,7 +1062,7 @@ contains
       else
          j1 = 0
          do j = 1, np
-            if (ifixb(j) >= 1) then
+            if (ifixb(j) /= 0) then
                j1 = j1 + 1
                call scale_mat(n, q, we1, ldwe, ld2we, &
                               reshape(fjacb(:, j, :), [n, q]), &

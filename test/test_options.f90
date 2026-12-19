@@ -153,6 +153,7 @@ program test_options
    call test_implicit_responses()
    call test_weights()
    call test_many_responses()
+   call test_negative_ifixb()
    call test_fixed_x()
    call test_start_at_bounds()
    call test_equal_bounds()
@@ -573,6 +574,26 @@ contains
       end do
 
    end subroutine test_many_responses
+
+   subroutine test_negative_ifixb()
+   !! Any nonzero value of `ifixb` means that the parameter is not fixed.
+
+      integer, parameter :: jobs(4) = [0, 2, 20, 22]
+      real(dp) :: beta(np), ref(np)
+      integer :: k, info, info_ref
+
+      do k = 1, size(jobs)
+         ref = start
+         call odr(model, n, m, q, np, ref, y, x, ifixb=[1, 1], job=jobs(k), iprint=0, info=info_ref)
+         beta = start
+         call odr(model, n, m, q, np, beta, y, x, ifixb=[1, -1], job=jobs(k), iprint=0, info=info)
+         ! Zero derivatives with respect to x are reported as questionable (1000)
+         call check(any(mod(info_ref, 1000) == [1, 2, 3]) .and. info == info_ref, &
+                    'negative ifixb, info')
+         call check(all(abs(beta - ref) <= 0.0_dp), 'negative ifixb, solution')
+      end do
+
+   end subroutine test_negative_ifixb
 
    subroutine test_fixed_x()
    !! Fixed elements of X keep DELTA at zero, even if DELTA is initialized by the user.
