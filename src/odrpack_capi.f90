@@ -248,7 +248,8 @@ contains
       real(c_double), intent(in), optional :: partol
          !! Parameter convergence stopping tolerance.
       integer(c_int), intent(in), optional :: maxit
-         !! Maximum number of iterations allowed.
+         !! Maximum number of iterations allowed. If zero, no iterations are done, except for
+         !! implicit models, for which the default value (100) is used.
       integer(c_int), intent(in), optional :: iprint
          !! Print control variable.
       integer(c_int), intent(in), optional :: lunerr

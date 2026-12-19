@@ -144,7 +144,7 @@ ODRPACK_EXTERN void odr_short_c(
  * @param taufac  `==>` Optional factor used to compute the initial trust region diameter.
  * @param sstol   `==>` Optional sum-of-squares convergence stopping tolerance.
  * @param partol  `==>` Optional parameter convergence stopping tolerance.
- * @param maxit   `==>` Optional maximum number of iterations allowed.
+ * @param maxit   `==>` Optional maximum number of iterations allowed. If zero, no iterations are done, except for implicit models, for which the default value (100) is used.
  * @param iprint  `==>` Optional print control variable.
  * @param lunerr  `==>` Optional logical unit number for error messages.
  * @param lunrpt  `==>` Optional logical unit number for computation reports.

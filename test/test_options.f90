@@ -270,6 +270,11 @@ contains
       call odr(circle, nc, m, 1, npc, beta, yc, xc, job=1, maxit=1, iprint=0, info=info)
       call check(info == 4, 'implicit, iteration limit')
 
+      ! Unlike for explicit models, zero stands for the default value
+      beta = startc
+      call odr(circle, nc, m, 1, npc, beta, yc, xc, job=1, maxit=0, iprint=0, info=info)
+      call check(info == 2 .and. all(abs(beta - ref) <= 0.0_dp), 'implicit, default iteration limit')
+
    end subroutine test_implicit
 
    subroutine test_weights()

@@ -112,7 +112,8 @@ contains
       real(dp), intent(in), optional :: partol
          !! Parameter convergence stopping tolerance.
       integer, intent(in), optional :: maxit
-         !! Maximum number of iterations allowed.
+         !! Maximum number of iterations allowed. If zero, no iterations are done, except for
+         !! implicit models, for which the default value (100) is used.
       integer, intent(in), optional :: iprint
          !! Print control variable.
       integer, intent(in), optional :: lunerr
