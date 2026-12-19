@@ -3867,6 +3867,9 @@ contains
                   msg(lq, j) = 8
                end if
             end if
+            if (istop /= 0) then
+               return
+            end if
 
             if (msg(lq, j) <= 2) then
                exit
@@ -5225,13 +5228,13 @@ contains
       istop = 0
       call model%fcn(n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, 003, &
                      f, fjacb, fjacd, istop, model%data)
+      beta(j) = betaj
       if (istop == 0) then
          nfev = nfev + 1
       else
          return
       end if
 
-      beta(j) = betaj
       pvb = f(nrow, lq)
 
    end subroutine fpvb
@@ -5299,13 +5302,13 @@ contains
       istop = 0
       call model%fcn(n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, 003, &
                      f, fjacb, fjacd, istop, model%data)
+      xplusd(nrow, j) = xpdj
       if (istop == 0) then
          nfev = nfev + 1
       else
          return
       end if
 
-      xplusd(nrow, j) = xpdj
       pvd = f(nrow, lq)
 
    end subroutine fpvd

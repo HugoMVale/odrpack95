@@ -21,6 +21,8 @@ with `stop_message_c`.
 * **C API**: `stop_message_c` did not null-terminate the message if the buffer was too small.
 * **Input and derivative checks**: Two status variables were read before being set. Depending on the compiler, valid inputs or
 correct derivatives could have been rejected. No such case is known.
+* **Derivative check**: A request to stop (`istop /= 0`) could be ignored if the user-supplied and numerical derivatives disagreed.
+The computations now stop at once, with `info = 54000`.
 * **Bounds**: If `ndigit` was given, but not `stpb`, the check that the bounds are wide enough for the finite difference steps used
 an undefined number of digits. Valid bounds could be rejected (`info = 90020`), or too narrow ones accepted.
 * **Bounds**: If the finite difference steps did not fit between the bounds during the fit (`info = 60001`), the computations went on

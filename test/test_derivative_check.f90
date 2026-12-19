@@ -33,7 +33,7 @@ contains
 
    subroutine fcn_scalar( &
       n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, ideval, f, fjacb, fjacd, istop, data)
-   !! f = g(beta*x), for a single observation. From call `stop_at` on, all calls ask to stop.
+   !! f = g(beta*x), for a single observation. Call `stop_at` asks to stop.
 
       integer, intent(in) :: n, m, q, np, ldifx, ideval, ifixb(np), ifixx(ldifx, m)
       real(dp), intent(in) :: beta(np), xplusd(n, m)
@@ -43,7 +43,7 @@ contains
 
       istop = 0
       ncalls = ncalls + 1
-      if (stop_at > 0 .and. ncalls >= stop_at) then
+      if (ncalls == stop_at) then
          istop = 1
          return
       end if
@@ -191,16 +191,13 @@ contains
                            wrt_beta, g(id, 1.0_dp), d, diffj, summary, msgs, istop, nfev, &
                            wrk1, wrk2, wrk6, [interval])
       msg = msgs(1, 1)
-      if (istop == 0) then
-         call check(abs(beta(1) - 1.0_dp) <= 0.0_dp .and. abs(xplusd(1, 1) - 1.0_dp) <= 0.0_dp, &
-                    'point restored')
-      end if
+      call check(abs(beta(1) - 1.0_dp) <= 0.0_dp .and. abs(xplusd(1, 1) - 1.0_dp) <= 0.0_dp, &
+                 'point restored')
 
    end subroutine check_value
 
    subroutine test_interrupted()
-   !! The check ends if the model keeps asking to stop, whatever the stage.
-   !! @note: A single request to stop may be ignored, see `coverage-findings.md`.
+   !! The check ends as soon as the model asks to stop, whatever the stage.
 
       real(dp), parameter :: d(2) = [3.0_dp, 0.0_dp]
       integer :: i, j, k, ntotal, msg, summary, istop, nfev
@@ -214,7 +211,7 @@ contains
             do i = 1, ntotal
                stop_at = i
                call check_value(2, d(k), 1.0e-12_dp, j == 1, 111, msg, summary, istop, nfev)
-               call check(istop == 1 .and. nfev == i - 1, 'interrupted check')
+               call check(istop == 1 .and. nfev == i - 1 .and. ncalls == i, 'interrupted check')
             end do
          end do
       end do
@@ -339,6 +336,24 @@ contains
          call check(ncalls == k .and. all(abs(beta - start) <= 1.0e-12_dp), 'interrupted, start')
       end do
       call check(all(found), 'interrupted, all stages')
+
+      ! With wrong derivatives, the check needs more evaluations
+      error_b = 5.0_dp
+      error_x = 5.0_dp
+      k = 0
+      do
+         k = k + 1
+         stop_at = k
+         ncalls = 0
+         beta = start
+         call odr(model, n, m, q, np, beta, y, x, job=20, maxit=0, lower=start, iprint=0, info=info)
+         if (ncalls < k) exit
+         call check(info == 52000 .or. info == 53000 .or. info == 54000, 'interrupted, wrong derivatives')
+         call check(ncalls == k, 'interrupted, wrong derivatives, calls')
+      end do
+      call check(info == 41100, 'wrong derivatives, not interrupted')
+      error_b = 0.0_dp
+      error_x = 0.0_dp
       stop_at = 0
 
    end subroutine test_odr_interrupted
