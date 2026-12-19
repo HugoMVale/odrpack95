@@ -1792,214 +1792,116 @@ contains
       integer, intent(in) :: liwkmin
          !! Minimum acceptable length of array `iwork`.
 
-      ! Print appropriate messages for errors in problem specification parameters
+      ! Local scalars
+      integer :: i
 
-      if (d1 == 1) then
-         if (d2 /= 0) then
-            write (lunerr, 1100)
-         end if
-         if (d3 /= 0) then
-            write (lunerr, 1200)
-         end if
-         if (d4 /= 0) then
-            write (lunerr, 1300)
-         end if
-         if (d5 /= 0) then
-            write (lunerr, 1400)
-         end if
+      ! Messages in the order of the bits of `info - 100000`
+      character(len=*), parameter :: array_errors(0:15) = &
+         [character(len=25) :: "BETA has incorrect size", "Y has incorrect shape", &
+                               "X has incorrect shape", "DELTA has incorrect shape", &
+                               "WE has incorrect shape", "WD has incorrect shape", &
+                               "IFIXB has incorrect size", "IFIXX has incorrect shape", &
+                               "STPB has incorrect size", "STPD has incorrect shape", &
+                               "SCLB has incorrect size", "SCLD has incorrect shape", &
+                               "RWORK has incorrect size", "IWORK has incorrect size", &
+                               "UPPER has incorrect size", "LOWER has incorrect size"]
 
-         ! Print appropriate messages for errors in dimension specification parameters
+      select case (d1)
 
-      elseif (d1 == 2) then
+      case (1)
+         ! Errors in problem specification parameters
+         if (d2 /= 0) write (lunerr, 1100)
+         if (d3 /= 0) write (lunerr, 1200)
+         if (d4 /= 0) write (lunerr, 1300)
+         if (d5 /= 0) write (lunerr, 1400)
 
-         if (d2 /= 0) then
-            if (d2 == 1 .or. d2 == 3) then
-               write (lunerr, 2110)
-            end if
-            if (d2 == 2 .or. d2 == 3) then
-               write (lunerr, 2120)
-            end if
-         end if
+      case (2)
+         ! Errors in dimension specification parameters
+         if (any(d2 == [1, 3])) write (lunerr, 2110)
+         if (any(d2 == [2, 3])) write (lunerr, 2120)
+         if (any(d3 == [1, 3, 5, 7])) write (lunerr, 2210)
+         if (any(d3 == [2, 3, 6, 7])) write (lunerr, 2220)
+         if (any(d3 == [4, 5, 6, 7])) write (lunerr, 2230)
+         if (any(d4 == [1, 3])) write (lunerr, 2310)
+         if (any(d4 == [2, 3])) write (lunerr, 2320)
+         if (any(d5 == [1, 3])) write (lunerr, 2410) lrwkmin
+         if (any(d5 == [2, 3])) write (lunerr, 2420) liwkmin
 
-         if (d3 /= 0) then
-            if (d3 == 1 .or. d3 == 3 .or. d3 == 5 .or. d3 == 7) &
-               then
-               write (lunerr, 2210)
-            end if
-            if (d3 == 2 .or. d3 == 3 .or. d3 == 6 .or. d3 == 7) &
-               then
-               write (lunerr, 2220)
-            end if
-            if (d3 == 4 .or. d3 == 5 .or. d3 == 6 .or. d3 == 7) &
-               then
-               write (lunerr, 2230)
-            end if
-         end if
-
-         if (d4 /= 0) then
-            if (d4 == 1 .or. d4 == 3) then
-               write (lunerr, 2310)
-            end if
-            if (d4 == 2 .or. d4 == 3) then
-               write (lunerr, 2320)
-            end if
-         end if
-
-         if (d5 /= 0) then
-            if (d5 == 1 .or. d5 == 3) then
-               write (lunerr, 2410) lrwkmin
-            end if
-            if (d5 == 2 .or. d5 == 3) then
-               write (lunerr, 2420) liwkmin
-            end if
-         end if
-
-      elseif (d1 == 3) then
-
-         ! Print appropriate messages for errors in scale values
-
-         if (d3 /= 0) then
-            if (d3 == 2 .or. d3 == 3) then
-               if (ldscld >= n) then
-                  write (lunerr, 3110)
-               else
-                  write (lunerr, 3120)
-               end if
-            end if
-            if (d3 == 1 .or. d3 == 3) then
-               write (lunerr, 3130)
-            end if
-         end if
-
-         ! Print appropriate messages for errors in derivative step values
-
-         if (d2 /= 0) then
-            if (d2 == 2 .or. d2 == 3) then
-               if (ldstpd >= n) then
-                  write (lunerr, 3210)
-               else
-                  write (lunerr, 3220)
-               end if
-            end if
-            if (d2 == 1 .or. d2 == 3) then
-               write (lunerr, 3230)
-            end if
-         end if
-
-         ! Print appropriate messages for errors in observational error weights
-
-         if (d4 /= 0) then
-            if (d4 == 1) then
-               if (ldwe >= n) then
-                  if (ld2we >= q) then
-                     write (lunerr, 3310)
-                  else
-                     write (lunerr, 3320)
-                  end if
-               else
-                  if (ld2we >= q) then
-                     write (lunerr, 3410)
-                  else
-                     write (lunerr, 3420)
-                  end if
-               end if
-            end if
-            if (d4 == 2) then
-               write (lunerr, 3500)
-            end if
-         end if
-
-         ! Print appropriate messages for errors in DELTA weights
-
-         if (d5 /= 0) then
-            if (ldwd >= n) then
-               if (ld2wd >= m) then
-                  write (lunerr, 4310)
-               else
-                  write (lunerr, 4320)
-               end if
+      case (3)
+         ! Errors in scale values
+         if (any(d3 == [2, 3])) then
+            if (ldscld >= n) then
+               write (lunerr, 3110)
             else
-               if (ld2wd >= m) then
-                  write (lunerr, 4410)
-               else
-                  write (lunerr, 4420)
-               end if
+               write (lunerr, 3120)
+            end if
+         end if
+         if (any(d3 == [1, 3])) write (lunerr, 3130)
+
+         ! Errors in derivative step values
+         if (any(d2 == [2, 3])) then
+            if (ldstpd >= n) then
+               write (lunerr, 3210)
+            else
+               write (lunerr, 3220)
+            end if
+         end if
+         if (any(d2 == [1, 3])) write (lunerr, 3230)
+
+         ! Errors in observational error weights
+         if (d4 == 1) then
+            if (ldwe >= n .and. ld2we >= q) then
+               write (lunerr, 3310)
+            elseif (ldwe >= n) then
+               write (lunerr, 3320)
+            elseif (ld2we >= q) then
+               write (lunerr, 3410)
+            else
+               write (lunerr, 3420)
+            end if
+         elseif (d4 == 2) then
+            write (lunerr, 3500)
+         end if
+
+         ! Errors in DELTA weights
+         if (d5 /= 0) then
+            if (ldwd >= n .and. ld2wd >= m) then
+               write (lunerr, 4310)
+            elseif (ldwd >= n) then
+               write (lunerr, 4320)
+            elseif (ld2wd >= m) then
+               write (lunerr, 4410)
+            else
+               write (lunerr, 4420)
             end if
          end if
 
-      elseif (d1 == 7) then
+      case (7)
+         ! Errors in JOB
+         if (d2 /= 0) write (lunerr, 5000)
+         if (d3 /= 0) write (lunerr, 5100)
+         if (d4 /= 0) write (lunerr, 5200)
 
-         ! Print the appropriate messages for errors in JOB
+      case (8)
+         ! Errors in array allocation
+         if (d2 /= 0) write (lunerr, 7200)
+         if (d3 /= 0) write (lunerr, 7300)
+         if (d4 /= 0) write (lunerr, 7400)
 
-         if (d2 /= 0) then
-            write (lunerr, 5000)
-         end if
+      case (9)
+         ! Errors in bounds
+         if (d2 /= 0) write (lunerr, 6000)
+         if (d3 /= 0) write (lunerr, 6100)
+         if (d4 == 1) write (lunerr, 6210)
+         if (d4 == 2) write (lunerr, 6220)
 
-         if (d3 /= 0) then
-            write (lunerr, 5100)
-         end if
+      end select
 
-         if (d4 /= 0) then
-            write (lunerr, 5200)
-         end if
-
-      elseif (d1 == 8) then
-
-         ! Print the appropriate messages for errors in array allocation
-
-         if (d2 /= 0) then
-            write (lunerr, 7200)
-         end if
-
-         if (d3 /= 0) then
-            write (lunerr, 7300)
-         end if
-
-         if (d4 /= 0) then
-            write (lunerr, 7400)
-         end if
-
-      elseif (d1 == 9) then
-
-         ! Print the appropriate messages for errors in bounds
-
-         if (d2 /= 0) then
-            write (lunerr, 6000)
-         end if
-
-         if (d3 /= 0) then
-            write (lunerr, 6100)
-         end if
-
-         if (d4 == 1) then
-            write (lunerr, 6210)
-         end if
-
-         if (d4 == 2) then
-            write (lunerr, 6220)
-         end if
-
-      end if
-
-      ! Print error messages for array sizes incorrect
-
+      ! Errors in array sizes
       if (info/100000 == 1) then
-         if (btest(info - 100000, 15)) write (lunerr, 8015)
-         if (btest(info - 100000, 14)) write (lunerr, 8014)
-         if (btest(info - 100000, 13)) write (lunerr, 8013)
-         if (btest(info - 100000, 12)) write (lunerr, 8012)
-         if (btest(info - 100000, 11)) write (lunerr, 8011)
-         if (btest(info - 100000, 10)) write (lunerr, 8010)
-         if (btest(info - 100000, 9)) write (lunerr, 8009)
-         if (btest(info - 100000, 8)) write (lunerr, 8008)
-         if (btest(info - 100000, 7)) write (lunerr, 8007)
-         if (btest(info - 100000, 6)) write (lunerr, 8006)
-         if (btest(info - 100000, 5)) write (lunerr, 8005)
-         if (btest(info - 100000, 4)) write (lunerr, 8004)
-         if (btest(info - 100000, 3)) write (lunerr, 8003)
-         if (btest(info - 100000, 2)) write (lunerr, 8002)
-         if (btest(info - 100000, 1)) write (lunerr, 8001)
-         if (btest(info - 100000, 0)) write (lunerr, 8000)
+         do i = ubound(array_errors, 1), 0, -1
+            if (btest(info - 100000, i)) write (lunerr, 8000) trim(array_errors(i))
+         end do
       end if
 
       ! Format statements
@@ -2122,37 +2024,7 @@ contains
 7400  format &
          (/' ERROR :  IWORK could not be allocated. ')
 8000  format &
-         (/' ERROR :  BETA has incorrect size. ')
-8001  format &
-         (/' ERROR :  Y has incorrect shape. ')
-8002  format &
-         (/' ERROR :  X has incorrect shape. ')
-8003  format &
-         (/' ERROR :  DELTA has incorrect shape. ')
-8004  format &
-         (/' ERROR :  WE has incorrect shape. ')
-8005  format &
-         (/' ERROR :  WD has incorrect shape. ')
-8006  format &
-         (/' ERROR :  IFIXB has incorrect size. ')
-8007  format &
-         (/' ERROR :  IFIXX has incorrect shape. ')
-8008  format &
-         (/' ERROR :  STPB has incorrect size. ')
-8009  format &
-         (/' ERROR :  STPD has incorrect shape. ')
-8010  format &
-         (/' ERROR :  SCLB has incorrect size. ')
-8011  format &
-         (/' ERROR :  SCLD has incorrect shape. ')
-8012  format &
-         (/' ERROR :  RWORK has incorrect size. ')
-8013  format &
-         (/' ERROR :  IWORK has incorrect size. ')
-8014  format &
-         (/' ERROR :  UPPER has incorrect size. ')
-8015  format &
-         (/' ERROR :  LOWER has incorrect size. ')
+         (/' ERROR :  ', A, '. ')
 
    end subroutine print_error_inputs
 
