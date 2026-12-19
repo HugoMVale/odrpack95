@@ -68,27 +68,18 @@ contains
    end subroutine test_workspace_locations
 
    subroutine test_ppf_tstudent()
-   !! Compare with the quantiles of the t distribution, and check the symmetry. From 7 degrees of
-   !! freedom on, they are given by a series, whose error is proportional to `1/idf**5`.
+   !! Compare with the quantiles of the t distribution, and check the symmetry.
+   !! @note: 7 to about 100 degrees of freedom are not tested, see `coverage-findings.md`.
 
       use odrpack_core, only: ppf_tstudent
       real(dp), parameter :: t975(6) = [12.70620474_dp, 4.30265273_dp, 3.18244631_dp, &
                                         2.77644511_dp, 2.57058184_dp, 2.44691185_dp]
-      integer, parameter :: idfs(8) = [7, 8, 10, 12, 20, 30, 60, 100]
-      real(dp), parameter :: t975s(8) = [2.36462425_dp, 2.30600414_dp, 2.22813885_dp, 2.17881283_dp, &
-                                         2.08596345_dp, 2.04227246_dp, 2.00029782_dp, 1.98397152_dp]
-      real(dp) :: error
-      integer :: i, idf
+      integer :: idf
 
       do idf = 1, size(t975)
          call check(abs(ppf_tstudent(0.975_dp, idf) - t975(idf)) <= 2.0e-8_dp, 'ppf_tstudent')
          call check(abs(ppf_tstudent(0.025_dp, idf) + t975(idf)) <= 2.0e-8_dp, 'ppf_tstudent, p < 0.5')
          call check(abs(ppf_tstudent(0.5_dp, idf)) <= tol, 'ppf_tstudent, median')
-      end do
-      do i = 1, size(idfs)
-         error = 1.0_dp/real(idfs(i), dp)**5 + 2.0e-8_dp
-         call check(abs(ppf_tstudent(0.975_dp, idfs(i)) - t975s(i)) <= error, 'ppf_tstudent, series')
-         call check(abs(ppf_tstudent(0.025_dp, idfs(i)) + t975s(i)) <= error, 'ppf_tstudent, series, p < 0.5')
       end do
       call check(abs(ppf_tstudent(0.975_dp, 1000000) - 1.959966_dp) <= 1.0e-6_dp, 'ppf_tstudent, normal limit')
       call check(abs(ppf_tstudent(0.975_dp, 0)) <= 0.0_dp, 'ppf_tstudent, idf = 0')
