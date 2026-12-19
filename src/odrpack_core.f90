@@ -1280,154 +1280,86 @@ contains
 
       ! Local scalars
       integer :: i, finfo, j
-      logical :: notzero, exited
+      logical :: notzero
 
       ! Variable Definitions (alphabetically)
+      !  FINFO:    The status of the factorization.
       !  I:        An indexing variable.
       !  J:        An indexing variable.
-      !  L:        An indexing variable.
       !  NOTZERO:  The variable designating whether a given component of the weight array WE
-      !            contains a nonzero element (FALSE) or not (TRUE).
+      !            contains a nonzero element (TRUE) or not (FALSE).
 
       ! Check EPSILON weights, and store factorization in WE1
 
       info = 0
-      exited = .false.
 
       if (we(1, 1, 1) < zero) then
          ! WE contains a scalar
          we1(1, 1, 1) = -sqrt(abs(we(1, 1, 1)))
          nnzw = n
       else
+         ! WE contains one matrix for all observations, or one for each
          nnzw = 0
-         if (ldwe == 1) then
+         do i = 1, merge(1, n, ldwe == 1)
+            notzero = .false.
             if (ld2we == 1) then
-               ! WE contains a diagonal matrix
+               ! Diagonal matrix
                do j = 1, q
-                  if (we(1, 1, j) > zero) then
-                     nnzw = n
-                     we1(1, 1, j) = sqrt(we(1, 1, j))
-                  elseif (we(1, 1, j) < zero) then
+                  if (we(i, 1, j) > zero) then
+                     notzero = .true.
+                     we1(i, 1, j) = sqrt(we(i, 1, j))
+                  elseif (we(i, 1, j) < zero) then
                      info = 30010
-                     exited = .true.
                      exit
+                  else
+                     we1(i, 1, j) = zero
                   end if
                end do
             else
-               ! WE contains a full Q by Q semidefinite matrix
+               ! Full Q by Q semidefinite matrix
                do j = 1, q
-                  wrk0(1:j, j) = we(1, 1:j, j)
+                  wrk0(1:j, j) = we(i, 1:j, j)
                end do
                call fctr(.true., wrk0, q, q, finfo)
                if (finfo /= 0) then
                   info = 30010
-                  exited = .true.
                else
                   do j = 1, q
-                     we1(1, :, j) = wrk0(:, j)
-                     if (we1(1, j, j) /= zero) then
-                        nnzw = n
-                     end if
+                     we1(i, :, j) = wrk0(:, j)
+                     if (wrk0(j, j) /= zero) notzero = .true.
                   end do
                end if
             end if
-         else
-            if (ld2we == 1) then
-               ! WE contains an array of  diagonal matrix
-               do i = 1, n
-                  notzero = .false.
-                  do j = 1, q
-                     if (we(i, 1, j) > zero) then
-                        notzero = .true.
-                        we1(i, 1, j) = sqrt(we(i, 1, j))
-                     elseif (we(i, 1, j) < zero) then
-                        info = 30010
-                        exited = .true.
-                        exit
-                     end if
-                  end do
-                  if (exited) exit
-                  if (notzero) then
-                     nnzw = nnzw + 1
-                  end if
-               end do
-            else
-               ! WE contains an array of full Q by Q semidefinite matrices
-               do i = 1, n
-                  do j = 1, q
-                     wrk0(1:j, j) = we(i, 1:j, j)
-                  end do
-                  call fctr(.true., wrk0, q, q, finfo)
-                  if (finfo /= 0) then
-                     info = 30010
-                     exited = .true.
-                     exit
-                  else
-                     notzero = .false.
-                     do j = 1, q
-                        we1(i, :, j) = wrk0(:, j)
-                        if (we1(i, j, j) /= zero) then
-                           notzero = .true.
-                        end if
-                     end do
-                  end if
-                  if (notzero) then
-                     nnzw = nnzw + 1
-                  end if
-               end do
+            if (ldwe == 1) then
+               if (notzero) nnzw = n
+            elseif (notzero .and. info == 0) then
+               nnzw = nnzw + 1
             end if
-         end if
+            if (info /= 0) exit
+         end do
       end if
 
       ! Check for a sufficient number of nonzero EPSILON weights
-      if (.not. exited) then
-         if (nnzw < npp) info = 30020
-      end if
+      if (info == 0 .and. nnzw < npp) info = 30020
 
-      ! Check DELTA weights
-      if (.not. isodr .or. wd(1, 1, 1) < zero) then
-         ! Problem is not ODR, or WD contains a scalar
-         return
+      ! Check DELTA weights, unless the problem is not ODR, or WD contains a scalar
+      if (.not. isodr .or. wd(1, 1, 1) < zero) return
+
+      if (ld2wd == 1) then
+         ! WD contains one or more diagonal matrices
+         if (any(wd(:, 1, :) <= zero)) info = max(30001, info + 1)
       else
-         if (ldwd == 1) then
-            if (ld2wd == 1) then
-               ! WD contains a diagonal matrix
-               if (any(wd(1, 1, :) <= zero)) then
-                  info = max(30001, info + 1)
-                  return
-               end if
-            else
-               ! WD contains a full M by M positive definite matrix
-               do j = 1, m
-                  wrk4(1:j, j) = wd(1, 1:j, j)
-               end do
-               call fctr(.false., wrk4, m, m, finfo)
-               if (finfo /= 0) then
-                  info = max(30001, info + 1)
-                  return
-               end if
+         ! WD contains one or more full M by M positive definite matrices
+         do i = 1, merge(1, n, ldwd == 1)
+            do j = 1, m
+               wrk4(1:j, j) = wd(i, 1:j, j)
+            end do
+            call fctr(.false., wrk4, m, m, finfo)
+            if (finfo /= 0) then
+               info = max(30001, info + 1)
+               return
             end if
-         else
-            if (ld2wd == 1) then
-               ! WD contains an array of diagonal matrices
-               if (any(wd(:, 1, :) <= zero)) then
-                  info = max(30001, info + 1)
-                  return
-               end if
-            else
-               ! WD contains an array of full M by M positive definite matrices
-               do i = 1, n
-                  do j = 1, m
-                     wrk4(1:j, j) = wd(i, 1:j, j)
-                  end do
-                  call fctr(.false., wrk4, m, m, finfo)
-                  if (finfo /= 0) then
-                     info = max(30001, info + 1)
-                     return
-                  end if
-               end do
-            end if
-         end if
+         end do
       end if
 
    end subroutine fctrw
@@ -3850,18 +3782,22 @@ contains
 
       ! Local scalars
       real(dp) :: temp
-      integer :: i, iunfix, j, junfix, kp
+      integer :: i, j, k, kp, l
       logical :: forvcv
+
+      ! Local arrays
+      integer :: unfixed(npp)
 
       ! Variable definitions (alphabetically)
       !  FORVCV:  The variable designating whether subroutine DODSTP is called to set up for
       !           the covariance matrix computations (TRUE) or not (FALSE).
       !  I:       An indexing variable.
-      !  IUNFIX:  The index of the next unfixed parameter.
       !  J:       An indexing variable.
-      !  JUNFIX:  The index of the next unfixed parameter.
+      !  K:       The index of a parameter.
       !  KP:      The rank of the Jacobian wrt BETA.
+      !  L:       The index of a parameter.
       !  TEMP:    A temporary storage location
+      !  UNFIXED: The indices of the estimated parameters.
 
       forvcv = .true.
       istopc = 0
@@ -3885,13 +3821,8 @@ contains
       do i = 1, n
          if (any(fjacb(i, 1:npp, :) /= zero)) then
             idf = idf + 1
-            cycle
-         end if
-         if (isodr) then
-            if (any(fjacd(i, :, :) /= zero)) then
-               idf = idf + 1
-               cycle
-            end if
+         elseif (isodr) then
+            if (any(fjacd(i, :, :) /= zero)) idf = idf + 1
          end if
       end do
 
@@ -3903,81 +3834,31 @@ contains
          rvar = rss
       end if
 
-      ! Store variances in SD, restoring original order
+      ! Store covariance matrix in VCV, and variances in SD, restoring original order
+      unfixed = pack([(i, i=1, np)], ifixb(1) < 0 .or. ifixb /= 0)
       sd = zero
-      do i = 1, kp
-         sd(jpvt(i)) = wrk6(i, i)
-      end do
-
-      if (np > npp) then
-         junfix = npp
-         do j = np, 1, -1
-            if (ifixb(j) == 0) then
-               sd(j) = zero
-            else
-               sd(j) = sd(junfix)
-               junfix = junfix - 1
-            end if
-         end do
-      end if
-
-      ! Store covariance matrix in VCV, restoring original order
       vcv = zero
-      do i = 1, kp
-         do j = i + 1, kp
-            if (jpvt(i) > jpvt(j)) then
-               vcv(jpvt(i), jpvt(j)) = wrk6(i, j)
-            else
-               vcv(jpvt(j), jpvt(i)) = wrk6(i, j)
-            end if
+      do j = 1, kp
+         l = unfixed(jpvt(j))
+         sd(l) = wrk6(j, j)
+         do i = 1, j
+            k = unfixed(jpvt(i))
+            vcv(k, l) = wrk6(i, j)
+            vcv(l, k) = wrk6(i, j)
          end do
       end do
-
-      if (np > npp) then
-         iunfix = npp
-         do i = np, 1, -1
-            if (ifixb(i) == 0) then
-               do j = i, 1, -1
-                  vcv(i, j) = zero
-               end do
-            else
-               junfix = npp
-               do j = np, 1, -1
-                  if (ifixb(j) == 0) then
-                     vcv(i, j) = zero
-                  else
-                     vcv(i, j) = vcv(iunfix, junfix)
-                     junfix = junfix - 1
-                  end if
-               end do
-               iunfix = iunfix - 1
-            end if
-         end do
-      end if
-
-      do i = 1, np
-         vcv(i, i) = sd(i)
-         sd(i) = sqrt(rvar*sd(i))
-         do j = 1, i
-            vcv(j, i) = vcv(i, j)
-         end do
-      end do
+      sd = sqrt(rvar*sd)
 
       ! Unscale standard errors and covariance matrix
-      do i = 1, np
-         if (ssf(1) > zero) then
-            sd(i) = sd(i)/ssf(i)
-         else
-            sd(i) = sd(i)/abs(ssf(1))
-         end if
+      if (ssf(1) > zero) then
+         sd = sd/ssf
          do j = 1, np
-            if (ssf(1) > zero) then
-               vcv(i, j) = vcv(i, j)/(ssf(i)*ssf(j))
-            else
-               vcv(i, j) = vcv(i, j)/(ssf(1)*ssf(1))
-            end if
+            vcv(:, j) = vcv(:, j)/(ssf*ssf(j))
          end do
-      end do
+      else
+         sd = sd/abs(ssf(1))
+         vcv = vcv/(ssf(1)*ssf(1))
+      end if
 
    end subroutine vcv_beta
 
