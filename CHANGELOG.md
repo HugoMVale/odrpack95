@@ -35,6 +35,8 @@ finding one for which the derivatives agree. It now stops there, which also save
 questionable if they were set to zero. They are no longer checked.
 * **Derivative check**: An array was read out of bounds if `x` has more columns than there are parameters. The results were not
 affected.
+* **Derivative check**: Some variables were declared as output but also read. Depending on the compiler and the optimization level, the
+relative differences in the report and, rarely, the outcome of the check could have been wrong. No such case is known.
 * **Derivative check**: If `beta` starts close to a bound, one function evaluation was counted as a Jacobian evaluation in the report.
 * **Implicit models**: If a very large number of steps in a row were rejected, the size of the trust region became zero, which caused
 a division by zero. The program crashed if floating-point exceptions were trapped.

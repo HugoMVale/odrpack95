@@ -2818,7 +2818,7 @@ contains
          !! Forward difference derivative wrt the `j`-th parameter.
       real(dp), intent(in) :: typj
          !! Typical size of the `j`-th unknown `beta` or `delta`.
-      real(dp), intent(out) :: pvpstp
+      real(dp), intent(inout) :: pvpstp
          !! Predicted value for row `nrow` of the model based on the current parameter estimates
          !! for all but the `j`-th parameter value, which is `beta(j) + stp0`.
       real(dp), intent(in) :: stp0
@@ -2827,7 +2827,7 @@ contains
          !! Predicted value of the model for row `nrow`.
       real(dp), intent(in) :: d
          !! Derivative with respect to the `j`-th unknown parameter.
-      real(dp), intent(out) :: diffj
+      real(dp), intent(inout) :: diffj
          !! Relative differences between the user supplied and finite difference derivatives
          !! for the derivative being checked.
       integer, intent(inout) :: msg(q, j)
@@ -3022,7 +3022,7 @@ contains
          !! Forward difference derivative wrt the `j`-th parameter.
       real(dp), intent(in) :: typj
          !! Typical size of the `j`-th unknown `beta` or `delta`.
-      real(dp), intent(out) :: pvpstp
+      real(dp), intent(inout) :: pvpstp
          !! Predicted value for row `nrow` of the model based on the current parameter
          !! estimates for all but the `j`-th parameter value, which is `beta(j) + stp0`.
       real(dp), intent(in) :: stp0
@@ -3033,7 +3033,7 @@ contains
          !! Predicted value for row `nrow`.
       real(dp), intent(in) :: d
          !! Derivative with respect to the `j`-th unknown parameter.
-      real(dp), intent(out) :: diffj
+      real(dp), intent(inout) :: diffj
          !! Relative differences between the user supplied and finite difference derivatives
          !! for the derivative being checked.
       integer, intent(inout) :: msg(q, j)
@@ -3753,7 +3753,7 @@ contains
          !! Approximate null vector for `tfjacb`.
       real(dp), intent(out) :: qraux(np)
          !! Array required to recover the orthogonal part of the Q-R decomposition.
-      integer, intent(out) :: kpvt(np)
+      integer, intent(inout) :: kpvt(np)
          !! Pivot vector.
       real(dp), intent(out) :: s(np)
          !! Step for `beta`.
@@ -3761,9 +3761,9 @@ contains
          !! Step for `delta`.
       real(dp), intent(out) :: phi
          !! Difference between the norm of the scaled step and the trust region diameter.
-      integer, intent(out) :: irank
+      integer, intent(inout) :: irank
          !! Rank deficiency of the Jacobian wrt `beta`.
-      real(dp), intent(out) :: rcond
+      real(dp), intent(inout) :: rcond
          !! Approximate reciprocal condition number of `tfjacb`.
       logical, intent(in) :: forvcv
          !! Variable designating whether this subroutine was called to set up for the
@@ -4316,7 +4316,7 @@ contains
          !! Number of items in `v2`.
       real(dp), intent(in) :: v1(n2)
          !! Vector of the unfixed items.
-      real(dp), intent(out) :: v2(n2)
+      real(dp), intent(inout) :: v2(n2)
          !! Vector of the fixed and unfixed items into which the elements of `v1` are to
          !! be inserted.
       integer, intent(in) :: ifix(n2)
