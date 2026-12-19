@@ -351,7 +351,7 @@ contains
          fn = -x
          fjacb = 0.0_dp
          nfev = 0
-         istop = 0
+         istop = -1
          info = 0
          if (i == 1) then
             call jac_cdiff(model, n, m, np, q, beta, x, delta, xplusd, [1], reshape([1], [1, 1]), 1, &
@@ -364,7 +364,7 @@ contains
                             wrk1, wrk2, wrk3, wrk6, fjacb, .false., fjacd, nfev, istop, info, &
                             [-1.0_dp], [-0.3_dp])
          end if
-         call check(info == 60001 .and. nfev == 0, 'narrow bounds')
+         call check(info == 60001 .and. istop == 0 .and. nfev == 0, 'narrow bounds')
       end do
 
    end subroutine test_narrow_bounds

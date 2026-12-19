@@ -23,6 +23,8 @@ with `stop_message_c`.
 correct derivatives could have been rejected. No such case is known.
 * **Bounds**: If `ndigit` was given, but not `stpb`, the check that the bounds are wide enough for the finite difference steps used
 an undefined number of digits. Valid bounds could be rejected (`info = 90020`), or too narrow ones accepted.
+* **Bounds**: If the finite difference steps did not fit between the bounds during the fit (`info = 60001`), the computations went on
+with an incomplete Jacobian, and `beta` could be returned out of bounds. They now stop at once, and return the best point found.
 
 ## 3.4.0 (2026-12-17)
 

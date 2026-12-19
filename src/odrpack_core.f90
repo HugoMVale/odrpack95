@@ -2650,6 +2650,8 @@ contains
       !            set to zero (TRUE) or not (FALSE).
       !  TYPJ:     The typical size of the J-th unknown BETA or DELTA.
 
+      istop = 0
+
       ! Compute the Jacobian wrt the estimated BETAS
       do k = 1, np
          if (ifixb(1) >= 0) then
@@ -2909,6 +2911,8 @@ contains
       !  SETZRO:  The variable designating whether the derivative wrt some DELTA needs to be set
       !           to zero (TRUE) or not (FALSE).
       !  TYPJ:    The typical size of the J-th unknown BETA or DELTA.
+
+      istop = 0
 
       ! Compute the Jacobian wrt the estimated BETAS
       do k = 1, np

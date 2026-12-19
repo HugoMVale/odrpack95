@@ -771,8 +771,9 @@ contains
                maxit1, tstimp, info, lower, upper)
 
             ! Stop if an error occurred or the user has stopped the computations. In the case of
-            ! numerical errors (INFO=6XXXX), the next penalty parameter value may still succeed.
-            if (done .or. (info >= 10000 .and. info/10000 /= 6)) then
+            ! numerical errors (INFO=6XXXX), the next penalty parameter value may still succeed,
+            ! unless the finite difference steps do not fit between the bounds (INFO=60001).
+            if (done .or. (info >= 10000 .and. info/10000 /= 6) .or. info == 60001) then
                return
             else
                done = maxit1 <= 0 .or. (abs(penalty(1, 1, 1)) >= pcheck .and. tstimp <= cnvtol)
@@ -1803,7 +1804,7 @@ contains
       if (istop /= 0) then
          info = 51000
          goto 190
-      elseif (info == 50300) then
+      elseif (info == 50300 .or. info == 60001) then
          goto 190
       end if
 
@@ -2122,7 +2123,7 @@ contains
             if (istop /= 0) then
                info = 51000
                goto 190
-            elseif (info == 50300) then
+            elseif (info == 50300 .or. info == 60001) then
                goto 190
             end if
          end if
@@ -2253,8 +2254,8 @@ contains
       end if
 
       ! Print final summary
-      ! For implicit models, a stop ends the computations before the last call
-      if (info/10000 == 5) ipr3 = max(ipr3, iprstop)
+      ! For implicit models, these errors end the computations before the last call
+      if (info/10000 == 5 .or. info == 60001) ipr3 = max(ipr3, iprstop)
       if (ipr3 /= 0 .and. lunrpt /= 0) then
          iflag = 3
 

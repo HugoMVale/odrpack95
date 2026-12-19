@@ -113,6 +113,7 @@ program test_options
    call test_start_at_bounds()
    call test_equal_bounds()
    call test_bounds_width()
+   call test_steps_out_of_bounds()
    call test_unrequested_fjacd()
    call test_input_errors()
    call test_print_levels()
@@ -462,6 +463,66 @@ contains
       end do
 
    end subroutine test_bounds_width
+
+   subroutine test_steps_out_of_bounds()
+   !! If the steps do not fit between the bounds, the fit stops at the best point found so far.
+
+      real(dp), parameter :: lower = -1.0_dp, upper(2) = [-0.3_dp, -0.5_dp], step(2) = [0.9_dp, 0.3_dp], &
+                             inside(2) = [-0.4_dp, -0.75_dp], far = 10.0_dp, &
+                             startc(3) = [-1.0_dp, 0.5_dp, 2.0_dp]
+      type(odrpack_model) :: line, circle
+      real(dp) :: beta(1), betac(3), xl(5, 1), yl(5, 1), zero(n, 1)
+      character(len=80) :: text
+      integer :: i, j, k, info, ios, niter, nreports, unit
+
+      line%fcn => fcn_line
+      circle%fcn => fcn_circle
+      xl(:, 1) = [1.0_dp, 2.0_dp, 3.0_dp, 4.0_dp, 5.0_dp]
+      yl = -2*xl
+
+      ! Forward and central differences, for ODR and OLS
+      do i = 1, 2
+         do j = 0, 2, 2
+            do k = 0, 2
+               ! The steps fit at the starting point, unless it is the lower bound (0), but not at the
+               ! solution. This is found when computing the covariance matrix (1), or in an iteration (2)
+               beta = merge(lower, inside(i), k == 0)
+               call odr(line, 5, 1, 1, 1, beta, yl, xl, job=10*(i - 1) + j, stpb=step(i:i), &
+                        maxit=merge(1, 50, k == 1), lower=[lower], upper=upper(i:i), iprint=0, info=info)
+               call check(info == 60001, 'steps out of bounds, info')
+               call check(abs(beta(1) - lower) <= 0.0_dp, 'steps out of bounds, best point')
+            end do
+         end do
+      end do
+
+      ! Implicit model. Increasing the penalty does not help, so the fit stops in the first iteration
+      zero = 0.0_dp
+      do k = 0, 2
+         open (newunit=unit, status='scratch')
+         betac = startc
+         call odr(circle, n, m, 1, 3, betac, zero, x, job=100*k + 11, stpb=[0.3_dp, 0.01_dp, 0.01_dp], &
+                  lower=[lower, -far, -far], upper=[upper(2), far, far], iprint=1, lunrpt=unit, &
+                  lunerr=unit, info=info)
+         call check(info == 60001, 'steps out of bounds, implicit, info')
+         call check(all(abs(betac - startc) <= 0.0_dp), 'steps out of bounds, implicit, start')
+
+         ! The final report is printed once
+         rewind (unit)
+         nreports = 0
+         do
+            read (unit, '(a)', iostat=ios) text
+            if (ios /= 0) exit
+            if (index(text, 'NITER') > 0) then
+               nreports = nreports + 1
+               read (text(index(text, '=') + 1:), *) niter
+            end if
+         end do
+         close (unit)
+         call check(nreports == 1, 'steps out of bounds, implicit, report')
+         call check(niter == 1, 'steps out of bounds, implicit, iterations')
+      end do
+
+   end subroutine test_steps_out_of_bounds
 
    subroutine test_unrequested_fjacd()
    !! For OLS, a model that returns the derivatives with respect to X is rejected.
