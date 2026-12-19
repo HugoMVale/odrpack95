@@ -5,6 +5,10 @@ Notable changes in each release, most recent first. For older releases, see the
 
 ## Unreleased
 
+Fits that ended normally with 3.4.0 give the same parameters, unless a case listed below applies. However, `info`, the standard
+deviations, the number of function evaluations and the texts of the reports can differ. Programs that check for exact values of
+`info` may need to be updated.
+
 ### Changed
 
 * **Stop messages**: The messages returned by `stop_message_c` list all conditions encoded in `info`, instead of only the first
@@ -12,6 +16,9 @@ one, and cover the codes for arrays with incorrect dimensions. Some texts were c
 about 310 characters).
 * **Internal procedures**: `access_workspace` and `init_work` were removed from `odrpack_core`, and are no longer exported by the
 shared library. They were only used internally; use `loc_rwork` and `loc_iwork` to find values in the work arrays.
+`get_digit` was also removed from `odrpack_capi`.
+* **Internal procedures**: `eval_jac`, `jac_cdiff` and `jac_fwdiff` (in `odrpack_core`) now only change `info` if an error occurs, and
+`check_jac_value` only raises `msg1`. Programs that call them directly must set these arguments to zero first.
 * **Private procedures**: The modules `odrpack_core` and `odrpack_reports` are now private by default. Procedures that are not used outside
 their module are no longer accessible, nor exported by the shared library: `check_jac_curv`, `check_jac_fp`, `check_jac_zero`, `fpvb`,
 `fpvd`, `ppf_normal`, `trust_region` and `vevtr`, and `print_error_derivative`, `print_error_fcn`, `print_report_final`,
@@ -34,7 +41,8 @@ attributed to the wrong parameter and response in the report.
 * **Derivative check**: Derivatives that could not be checked because of narrow bounds were reported as correct. They are now reported
 as questionable, so `info` is 1000 higher for such fits (e.g. 1001 instead of 1).
 * **Derivative check**: Correct derivatives could be reported as questionable, because the check went on with other step sizes after
-finding one for which the derivatives agree. It now stops there, which also saves function evaluations.
+finding one for which the derivatives agree. It now stops there, which also saves function evaluations. The relative
+differences in the report can change, because they now belong to that step size.
 * **Derivative check**: If `ifixx` has `n` rows, the derivatives with respect to fixed elements of `x` were also checked, and reported as
 questionable if they were set to zero. They are no longer checked.
 * **Derivative check**: An array was read out of bounds if `x` has more columns than there are parameters. The results were not
@@ -79,8 +87,9 @@ instead of identifying the arrays (e.g. `100008` for `delta`).
 * **Restart**: For explicit models, a restart without further iterations (`job >= 10000` with `maxit = 0`) returned `info = 0`. It now
 returns `info = 4` (iteration limit reached), like a new fit with `maxit = 0`.
 * **Parameter status**: The values in `iwork` that tell which parameters were fixed, estimated or dropped were wrong for implicit models
-if the covariance matrix was not requested (e.g. `job = 201`), and for restarts without iterations or covariance matrix. If the
-computations were stopped before the first iteration, a neighbouring element of `iwork` could be overwritten.
+if the covariance matrix was not requested (e.g. `job = 201`), and for restarts without iterations or covariance matrix. The
+final report could then list estimated parameters as dropped. If the computations were stopped before the first iteration, a
+neighbouring element of `iwork` could be overwritten.
 
 ## 3.4.0 (2026-12-17)
 
