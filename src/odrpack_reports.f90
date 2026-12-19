@@ -1041,8 +1041,13 @@ contains
 
       ! Local scalars
       real(dp) :: tval
-      integer :: d1, d2, d3, d4, d5, i, j, k, l, nplm1
-      character(len=90) :: fmt1
+      integer :: d1, d2, d3, d4, d5, i, j, l, ndelta, neps
+
+      ! Local arrays
+      character(len=*), parameter :: reasons(4) = &
+         [character(len=53) :: "sum of squares convergence.", "parameter convergence.", &
+                               "sum of squares convergence and parameter convergence.", &
+                               "iteration limit reached."]
 
       ! Variable Definitions (alphabetically)
       !  D1:      The first digit of INFO.
@@ -1050,12 +1055,12 @@ contains
       !  D3:      The third digit of INFO.
       !  D4:      The fourth digit of INFO.
       !  D5:      The fifth digit of INFO.
-      !  FMT1:    A CHARACTER*90 variable used for formats.
       !  I:       An indexing variable.
       !  J:       An indexing variable.
-      !  K:       An indexing variable.
       !  L:       An indexing variable.
-      !  NPLM1:   The number of items to be printed per line, minus one.
+      !  NDELTA:  The number of columns of DELTA to be printed.
+      !  NEPS:    The number of columns of EPSILON to be printed.
+      !  REASONS: The reasons for stopping, in the order of the last digit of INFO.
       !  TVAL:    The value of the 97.5 percent point function for the T distribution.
 
       d1 = info/10000
@@ -1067,15 +1072,9 @@ contains
       ! Print stopping conditions
       write (lunrpt, 1000)
       if (info <= 9) then
-         if (info == 1) then
-            write (lunrpt, 1011) info
-         elseif (info == 2) then
-            write (lunrpt, 1012) info
-         elseif (info == 3) then
-            write (lunrpt, 1013) info
-         elseif (info == 4) then
-            write (lunrpt, 1014) info
-         elseif (info <= 9) then
+         if (info >= 1 .and. info <= 4) then
+            write (lunrpt, 1010) info, trim(reasons(info))
+         else
             write (lunrpt, 1015) info
          end if
       elseif (info <= 9999) then
@@ -1086,15 +1085,9 @@ contains
          if (d3 == 1) write (lunrpt, 1022)
          if (d4 == 1) write (lunrpt, 1023)
          if (d4 == 2) write (lunrpt, 1024)
-         if (d5 == 1) then
-            write (lunrpt, 1031)
-         elseif (d5 == 2) then
-            write (lunrpt, 1032)
-         elseif (d5 == 3) then
-            write (lunrpt, 1033)
-         elseif (d5 == 4) then
-            write (lunrpt, 1034)
-         elseif (d5 <= 9) then
+         if (d5 >= 1 .and. d5 <= 4) then
+            write (lunrpt, 1030) d5, trim(reasons(d5))
+         else
             write (lunrpt, 1035) d5
          end if
       else
@@ -1140,8 +1133,6 @@ contains
          write (lunrpt, 2200) sqrt(rvar), idf
       end if
 
-      nplm1 = 3
-
       ! Print estimated BETA's, and, if, full rank, their standard errors
       write (lunrpt, 3000)
       if (didvcv) then
@@ -1154,10 +1145,8 @@ contains
                   sdbeta(j), &
                   beta(j) - tval*sdbeta(j), &
                   beta(j) + tval*sdbeta(j)
-            elseif (ifixb2(j) == 0) then
-               write (lunrpt, 8600) j, beta(j), lower(j), upper(j)
             else
-               write (lunrpt, 8700) j, beta(j), lower(j), upper(j)
+               write (lunrpt, 8500) j, beta(j), lower(j), upper(j), status(ifixb2(j))
             end if
          end do
          if (.not. redoj) write (lunrpt, 7310)
@@ -1171,19 +1160,7 @@ contains
          end if
 
          if ((irank == 0 .and. npp == np) .or. niter == 0) then
-            if (np == 1) then
-               write (lunrpt, 7100)
-            else
-               write (lunrpt, 7200)
-            end if
-            do j = 1, np, nplm1 + 1
-               k = min(j + nplm1, np)
-               if (k == j) then
-                  write (lunrpt, 8100) j, beta(j)
-               else
-                  write (lunrpt, 8200) j, k, (beta(l), l=j, k)
-               end if
-            end do
+            call print_vector(beta)
             if (niter >= 1) then
                write (lunrpt, 8800)
             else
@@ -1192,106 +1169,53 @@ contains
          else
             write (lunrpt, 7500)
             do j = 1, np
-               if (ifixb2(j) >= 1) then
-                  write (lunrpt, 8500) j, beta(j), lower(j), upper(j)
-               elseif (ifixb2(j) == 0) then
-                  write (lunrpt, 8600) j, beta(j), lower(j), upper(j)
-               else
-                  write (lunrpt, 8700) j, beta(j), lower(j), upper(j)
-               end if
+               write (lunrpt, 8500) j, beta(j), lower(j), upper(j), status(ifixb2(j))
             end do
          end if
       end if
 
       if (ipr == 1) return
 
-      ! Print EPSILON's and DELTA's together in a column if the number of
-      ! columns of data in EPSILON and DELTA is less than or equal to three.
-      if (implicit .and. &
-          (m <= 4)) then
-         write (lunrpt, 4100)
-         write (fmt1, 9110) m
-         write (lunrpt, fmt1) (j, j=1, m)
+      neps = merge(0, q, implicit)
+      ndelta = merge(m, 0, isodr)
+
+      if (neps + ndelta <= 4 .and. (isodr .or. q >= 2)) then
+
+         ! Print EPSILON's and DELTA's together in a table, as there are few columns
+         if (implicit) then
+            write (lunrpt, 4100)
+         elseif (isodr) then
+            write (lunrpt, 4110)
+         else
+            write (lunrpt, 4120)
+         end if
+         write (lunrpt, 4125) ('    EPSILON(I,', l, ')', l=1, neps), &
+            ('      DELTA(I,', j, ')', j=1, ndelta)
+         write (lunrpt, '()')
          do i = 1, n
-            write (lunrpt, 4130) i, (delta(i, j), j=1, m)
+            write (lunrpt, 4130) i, f(i, 1:neps), delta(i, 1:ndelta)
          end do
 
-      elseif (isodr .and. &
-              (q + m <= 4)) then
-         write (lunrpt, 4110)
-         write (fmt1, 9120) q, m
-         write (lunrpt, fmt1) (l, l=1, q), (j, j=1, m)
-         do i = 1, n
-            write (lunrpt, 4130) i, (f(i, l), l=1, q), (delta(i, j), j=1, m)
-         end do
-
-      elseif (.not. isodr .and. &
-              ((q >= 2) .and. &
-               (q <= 4))) then
-         write (lunrpt, 4120)
-         write (fmt1, 9130) q
-         write (lunrpt, fmt1) (l, l=1, q)
-         do i = 1, n
-            write (lunrpt, 4130) i, (f(i, l), l=1, q)
-         end do
       else
 
          ! Print EPSILON's and DELTA's separately
-         if (.not. implicit) then
+         do l = 1, neps
+            write (lunrpt, 4200) l
+            call print_vector(f(:, l))
+         end do
+         do j = 1, ndelta
+            write (lunrpt, 4300) j
+            call print_vector(delta(:, j))
+         end do
 
-            ! Print EPSILON'S
-            do j = 1, q
-               write (lunrpt, 4200) j
-               if (n == 1) then
-                  write (lunrpt, 7100)
-               else
-                  write (lunrpt, 7200)
-               end if
-               do i = 1, n, nplm1 + 1
-                  k = min(i + nplm1, n)
-                  if (i == k) then
-                     write (lunrpt, 8100) i, f(i, j)
-                  else
-                     write (lunrpt, 8200) i, k, (f(l, j), l=i, k)
-                  end if
-               end do
-            end do
-         end if
-
-         ! Print DELTA'S
-         if (isodr) then
-            do j = 1, m
-               write (lunrpt, 4300) j
-               if (n == 1) then
-                  write (lunrpt, 7100)
-               else
-                  write (lunrpt, 7200)
-               end if
-               do i = 1, n, nplm1 + 1
-                  k = min(i + nplm1, n)
-                  if (i == k) then
-                     write (lunrpt, 8100) i, delta(i, j)
-                  else
-                     write (lunrpt, 8200) i, k, (delta(l, j), l=i, k)
-                  end if
-               end do
-            end do
-         end if
       end if
 
       ! Format statements
 
 1000  format &
          (/' --- Stopping Conditions:')
-1011  format &
-         ('         INFO = ', I5, ' ==> sum of squares convergence.')
-1012  format &
-         ('         INFO = ', I5, ' ==> parameter convergence.')
-1013  format &
-         ('         INFO = ', I5, ' ==> sum of squares convergence and', &
-          ' parameter convergence.')
-1014  format &
-         ('         INFO = ', I5, ' ==> iteration limit reached.')
+1010  format &
+         ('         INFO = ', I5, ' ==> ', A)
 1015  format &
          ('         INFO = ', I5, ' ==> unexpected value,', &
           ' probably indicating'/ &
@@ -1317,15 +1241,8 @@ contains
 1024  format &
          ('                       C=2 ==> derivatives are zero', &
           ' rank at the solution.')
-1031  format &
-         ('                       D=1 ==> sum of squares convergence.')
-1032  format &
-         ('                       D=2 ==> parameter convergence.')
-1033  format &
-         ('                       D=3 ==> sum of squares convergence', &
-          ' and parameter convergence.')
-1034  format &
-         ('                       D=4 ==> iteration limit reached.')
+1030  format &
+         ('                       D=', I1, ' ==> ', A)
 1035  format &
          ('                       D=', I1, ' ==> unexpected value,', &
           ' probably indicating'/ &
@@ -1415,15 +1332,13 @@ contains
          (/' --- Estimated EPSILON(I) and DELTA(I,*), I = 1, ..., N:')
 4120  format &
          (/' --- Estimated EPSILON(I), I = 1, ..., N:')
+4125  format &
+         (/'         I', *(A, I1, A))
 4130  format(5X, I5, 1P, 5E16.8)
 4200  format &
          (/' --- Estimated EPSILON(I,', I3, '), I = 1, ..., N:')
 4300  format &
          (/' --- Estimated DELTA(I,', I3, '), I = 1, ..., N:')
-7100  format &
-         (/'           Index           Value'/)
-7200  format &
-         (/'           Index           Value -------------->'/)
 7300  format &
          (/'                     BETA      LOWER     UPPER      S.D. ', &
            ' ___ 95% Confidence ___'/ &
@@ -1452,18 +1367,10 @@ contains
            '          (see info above.)')
 7500  format &
          (/'                     BETA         Status')
-8100  format &
-         (11X, I5, 1P, E16.8)
-8200  format &
-         (3X, I5, ' to', I5, 1P, 7E16.8)
 8400  format &
          (3X, I5, 1X, 1P, E16.8, 1X, E10.2, E10.2, E10.2, 1X, E10.2, 1X, 'to', E10.2)
 8500  format &
-         (3X, I5, 1X, 1P, E16.8, 1X, E10.2, E10.2, 4X, 'Estimated')
-8600  format &
-         (3X, I5, 1X, 1P, E16.8, 1X, E10.2, E10.2, 4X, '    Fixed')
-8700  format &
-         (3X, I5, 1X, 1P, E16.8, 1X, E10.2, E10.2, 4X, '  Dropped')
+         (3X, I5, 1X, 1P, E16.8, 1X, E10.2, E10.2, 4X, A)
 8800  format &
          (/'     N.B. no parameters were fixed by the user or', &
            ' dropped at the last'/ &
@@ -1473,16 +1380,57 @@ contains
          (/'     N.B. no change was made to the user supplied parameter', &
            ' values because'/ &
            '          MAXIT=0.')
-9110  format &
-         ('(/''         I'',', &
-          I2, '(''      DELTA(I,'',I1,'')'')/)')
-9120  format &
-         ('(/''         I'',', &
-          I2, '(''    EPSILON(I,'',I1,'')''),', &
-          I2, '(''      DELTA(I,'',I1,'')'')/)')
-9130  format &
-         ('(/''         I'',', &
-          I2, '(''    EPSILON(I,'',I1,'')'')/)')
+
+   contains
+
+      pure character(len=9) function status(ifix) result(res)
+      !! Text for the status of a parameter.
+
+         integer, intent(in) :: ifix
+            !! Element of `ifixb2`.
+
+         if (ifix >= 1) then
+            res = 'Estimated'
+         elseif (ifix == 0) then
+            res = '    Fixed'
+         else
+            res = '  Dropped'
+         end if
+
+      end function status
+
+      impure subroutine print_vector(v)
+      !! Print the elements of a vector, four per line.
+
+         real(dp), intent(in) :: v(:)
+            !! Vector.
+
+         integer :: i, k
+
+         if (size(v) == 1) then
+            write (lunrpt, 7100)
+         else
+            write (lunrpt, 7200)
+         end if
+         do i = 1, size(v), 4
+            k = min(i + 3, size(v))
+            if (i == k) then
+               write (lunrpt, 8100) i, v(i)
+            else
+               write (lunrpt, 8200) i, k, v(i:k)
+            end if
+         end do
+
+7100     format &
+            (/'           Index           Value'/)
+7200     format &
+            (/'           Index           Value -------------->'/)
+8100     format &
+            (11X, I5, 1P, E16.8)
+8200     format &
+            (3X, I5, ' to', I5, 1P, 4E16.8)
+
+      end subroutine print_vector
 
    end subroutine print_report_final
 
