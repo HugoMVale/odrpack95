@@ -900,7 +900,9 @@ contains
    subroutine test_error_messages()
    !! Input errors are written to `lunerr` only, for explicit and implicit models.
 
-      real(dp) :: beta(np)
+      use odrpack_reports, only: print_error_inputs
+
+      real(dp) :: beta(np), stpd(n, m)
       integer :: job, info, unit_err, unit_rpt
 
       do job = 0, 1
@@ -934,6 +936,24 @@ contains
          call check(info == 30100 .and. count_lines(unit_err) == 0, 'messages, disabled')
          close (unit_err)
       end do
+
+      ! Text of some messages
+      open (newunit=unit_err, status='scratch')
+      stpd = 1.0_dp
+      stpd(n, 1) = -1.0_dp
+      beta = start
+      call odr(model, n, m, q, np, beta, y, x, stpd=stpd, iprint=1, lunerr=unit_err, info=info)
+      call check(info == 32000, 'messages, stpd')
+      call check(has_line(unit_err, ' ERROR :  STPD(I,J) <= 0 for some I'), 'messages, stpd, text')
+      close (unit_err)
+
+      ! A failed allocation cannot be provoked with `odr`
+      open (newunit=unit_err, status='scratch')
+      call print_error_inputs(unit_err, 81000, 8, 1, 0, 0, 0, n, m, q, 1, 1, 1, 1, 1, 1, 1, 1)
+      call check(count_lines(unit_err) == 2, 'messages, allocation')
+      call check(has_line(unit_err, ' ERROR :  TEMPRET could not be allocated.'), &
+                 'messages, allocation, text')
+      close (unit_err)
 
    end subroutine test_error_messages
 

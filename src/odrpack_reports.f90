@@ -1947,7 +1947,7 @@ contains
          (/' ERROR :  SCLB(K) <= 0 for some K = 1, ..., NP.'/ &
            '          All NP elements of SCLB must be greater than zero.')
 3210  format &
-         (/' ERROR :  STPD(I,J) < = 0 for some I = 1, ..., N and J = 1, ..., M.'/ &
+         (/' ERROR :  STPD(I,J) <= 0 for some I = 1, ..., N and J = 1, ..., M.'/ &
            '          When STPD(1,1) > 0 and LDSTPD = N then each of'/ &
            '          the N by M elements of STPD must be greater than zero.')
 3220  format &
@@ -2018,7 +2018,7 @@ contains
            '          for numeric derivatives.'/ &
            '          Widen the bounds or supply an analytic jacobian.')
 7200  format &
-         (/' ERROR :  DELTA could not be allocated. ')
+         (/' ERROR :  TEMPRET could not be allocated. ')
 7300  format &
          (/' ERROR :  RWORK could not be allocated. ')
 7400  format &
