@@ -34,6 +34,8 @@ with `stop_message_c`.
 * **Fixed parameters**: If `ifixb` had a negative element after a first element of 0 or more, the parameter was not adjusted correctly, so
 `beta` was wrong (with `ifixb = [1, -1, 1]`, the second parameter kept its starting value). Any nonzero value now means that the
 parameter is not fixed, as documented.
+* **Error codes**: If the model rejected the last step (`istop > 0`), `info` did not tell that the problem is not full rank or that
+the derivatives are questionable (e.g. 102 instead of 112, or instead of 1102).
 * **C API**: `stop_message_c` did not null-terminate the message if the buffer was too small.
 * **Status variables**: Several internal status variables were read before being set. Depending on the compiler, valid inputs or
 correct derivatives could have been rejected, or the reason for convergence lost. No such case is known.

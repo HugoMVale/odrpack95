@@ -6,6 +6,8 @@ module test_options_m
 
    ! Whether the derivatives with respect to X are (wrongly) returned when not requested
    logical :: always_fjacd = .false.
+   ! Only values of BETA accepted by `fcn_rejected`
+   real(dp), parameter :: start_rejected(2) = [1.5_dp, 0.3_dp]
 
 contains
 
@@ -58,6 +60,30 @@ contains
       end if
 
    end subroutine fcn_line
+
+   subroutine fcn_rejected( &
+      n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, ideval, f, fjacb, fjacd, istop, data)
+   !! f = (beta1 + beta2)*x, which is rank deficient. All values of beta but `start_rejected` are
+   !! rejected.
+
+      integer, intent(in) :: n, m, q, np, ldifx, ideval, ifixb(np), ifixx(ldifx, m)
+      real(dp), intent(in) :: beta(np), xplusd(n, m)
+      real(dp), intent(out) :: f(n, q), fjacb(n, np, q), fjacd(n, m, q)
+      integer, intent(out) :: istop
+      type(c_ptr), intent(in), value :: data
+
+      istop = 0
+      if (any(abs(beta - start_rejected) > 0.0_dp)) then
+         istop = 1
+         return
+      end if
+      if (mod(ideval, 10) /= 0) f(:, 1) = (beta(1) + beta(2))*xplusd(:, 1)
+      if (mod(ideval/10, 10) /= 0) then
+         fjacb(:, 1, 1) = xplusd(:, 1)
+         fjacb(:, 2, 1) = xplusd(:, 1)
+      end if
+
+   end subroutine fcn_rejected
 
    subroutine fcn_waves( &
       n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, ideval, f, fjacb, fjacd, istop, data)
@@ -121,7 +147,8 @@ program test_options
 
    use iso_fortran_env, only: dp => real64
    use odrpack, only: odr, odrpack_model, workspace_dimensions
-   use test_options_m, only: fcn, fcn_line, fcn_waves, fcn_circle, fcn_helix, always_fjacd
+   use test_options_m, only: fcn, fcn_line, fcn_rejected, fcn_waves, fcn_circle, fcn_helix, &
+                             always_fjacd, start_rejected
    implicit none
 
    integer, parameter :: n = 10, m = 2, q = 2, np = 2
@@ -148,6 +175,7 @@ program test_options
    call test_degrees_of_freedom()
    call test_zero_weights()
    call test_no_iterations()
+   call test_rejected_steps()
    call test_restart()
    call test_implicit()
    call test_implicit_responses()
@@ -286,6 +314,22 @@ contains
       end do
 
    end subroutine test_no_iterations
+
+   subroutine test_rejected_steps()
+   !! If the model rejected the last step, `info` still tells that the problem is not full rank.
+
+      type(odrpack_model) :: rejected
+      real(dp) :: beta(np)
+      integer :: info
+
+      rejected%fcn => fcn_rejected
+      beta = start_rejected
+      call odr(rejected, n, 1, 1, np, beta, y(:, 1:1), x(:, 1:1), job=32, ndigit=14, iprint=0, &
+               info=info)
+      call check(info == 112, 'rejected steps, info')
+      call check(all(abs(beta - start_rejected) <= 0.0_dp), 'rejected steps')
+
+   end subroutine test_rejected_steps
 
    subroutine test_restart()
    !! A fit continued with the default options reaches the solution of an uninterrupted one.

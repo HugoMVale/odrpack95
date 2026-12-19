@@ -1680,7 +1680,6 @@ contains
 
       if (.not. stopped) then
 
-         if (ws%istop > 0) info = info + 100
          call set_solution()
 
          ! Compute covariance matrix of estimated parameters in upper NP by NP portion
