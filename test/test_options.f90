@@ -208,10 +208,11 @@ contains
    subroutine test_restart()
    !! A fit continued with the default options reaches the solution of an uninterrupted one.
 
+      use odrpack_core, only: loc_iwork
       real(dp), allocatable :: rwork(:)
       integer, allocatable :: iwork(:)
-      real(dp) :: beta(np), ref(np), delta(n, m)
-      integer :: info, lrwork, liwork
+      real(dp) :: beta(np), ref(np), delta(n, m), beta1(np), delta1(n, m)
+      integer :: k, info, lrwork, liwork, idx(23)
 
       ref = start
       call odr(model, n, m, q, np, ref, y, x, iprint=0, info=info)
@@ -241,11 +242,34 @@ contains
       call check(info >= 1 .and. info <= 3, 'restart, six digits')
       call check(all(abs(beta - ref) <= 1.0e-6_dp), 'restart, six digits, solution')
 
+      ! Without further iterations, the result is the same as for a new fit, and nothing changes
+      beta = start
+      delta = 0.0_dp
+      call odr(model, n, m, q, np, beta, y, x, delta=delta, job=0, maxit=1, iprint=0, info=info, &
+               rwork=rwork, iwork=iwork)
+      call check(info == 4, 'restart without iterations, first call')
+      beta1 = beta
+      delta1 = delta
+      call loc_iwork(m, q, np, &
+                     idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), idx(9), &
+                     idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), idx(17), &
+                     idx(18), idx(19), idx(20), idx(21), idx(22), idx(23))
+      do k = 0, 2
+         ! With the covariance matrix from a new Jacobian, from the last one, and without it
+         call odr(model, n, m, q, np, beta, y, x, delta=delta, job=10000 + 100*k, maxit=0, iprint=0, &
+                  info=info, rwork=rwork, iwork=iwork)
+         call check(info == 4, 'restart without iterations, info')
+         call check(all(abs(beta - beta1) <= 0.0_dp) .and. all(abs(delta - delta1) <= 0.0_dp), &
+                    'restart without iterations, solution')
+         call check(all(iwork(idx(3):idx(3) + np - 1) == 1), 'restart without iterations, estimated')
+      end do
+
    end subroutine test_restart
 
    subroutine test_implicit()
    !! The initial penalty does not affect the solution; few iterations are reported as such.
 
+      use odrpack_core, only: loc_iwork
       integer, parameter :: nc = 20, npc = 3
       type(odrpack_model) :: circle
       real(dp) :: xc(nc, m), yc(nc, 1), beta(npc), ref(npc), we(1, 1, 1), t
@@ -253,7 +277,7 @@ contains
       real(dp), allocatable :: rwork(:)
       integer, allocatable :: iwork(:)
       real(dp) :: restarted(npc, 2)
-      integer :: k, info, lrwork, liwork
+      integer :: k, info, lrwork, liwork, idx(23)
 
       circle%fcn => fcn_circle
       do k = 1, nc
@@ -301,6 +325,19 @@ contains
       end do
       call check(all(abs(restarted(:, 1) - ref) <= 1.0e-4_dp), 'implicit, restart, solution')
       call check(all(abs(restarted(:, 2) - restarted(:, 1)) <= 0.0_dp), 'implicit, restart, six digits')
+
+      ! All parameters are marked as estimated, with and without covariance matrix
+      call loc_iwork(m, 1, npc, &
+                     idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), idx(9), &
+                     idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), idx(17), &
+                     idx(18), idx(19), idx(20), idx(21), idx(22), idx(23))
+      do k = 0, 2
+         beta = startc
+         call odr(circle, nc, m, 1, npc, beta, yc, xc, job=100*k + 1, iprint=0, info=info, &
+                  rwork=rwork, iwork=iwork)
+         call check(info == 2, 'implicit, covariance')
+         call check(all(iwork(idx(3):idx(3) + npc - 1) == 1), 'implicit, estimated')
+      end do
 
    end subroutine test_implicit
 

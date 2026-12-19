@@ -54,6 +54,11 @@ only the final summary was requested (e.g. `iprint = 1`).
 * **Error messages**: For invalid dimensions, the heading was written to `lunrpt` instead of `lunerr`, even with `lunrpt = 0`.
 * **Error codes**: For arrays with incorrect dimensions, `info` was always `100000` if error messages were printed (the default),
 instead of identifying the arrays (e.g. `100008` for `delta`).
+* **Restart**: For explicit models, a restart without further iterations (`job >= 10000` with `maxit = 0`) returned `info = 0`. It now
+returns `info = 4` (iteration limit reached), like a new fit with `maxit = 0`.
+* **Parameter status**: The values in `iwork` that tell which parameters were fixed, estimated or dropped were wrong for implicit models
+if the covariance matrix was not requested (e.g. `job = 201`), and for restarts without iterations or covariance matrix. If the
+computations were stopped before the first iteration, a neighbouring element of `iwork` could be overwritten.
 
 ## 3.4.0 (2026-12-17)
 

@@ -1348,7 +1348,7 @@ contains
 
       integer, parameter :: ludflt = output_unit
       integer :: i, istopc, iwrk, l, looped, nlms, npu
-      logical :: cnvpar, cnvss, didvcv, intdbl, lstep, shifted, stopped
+      logical :: cnvpar, cnvss, didvcv, intdbl, lstep, pivoted, shifted, stopped
 
       ! Local arrays
       real(dp) :: loweru(np), upperu(np)
@@ -1382,6 +1382,8 @@ contains
       !  NLMS:     The number of Levenberg-Marquardt steps taken.
       !  NPU:      The number of unfixed parameters.
       !  OPT:      The options encoded in JOB and IPRINT.
+      !  PIVOTED:  The variable designating whether JPVT holds the pivot vector (TRUE), or the
+      !            values set at the end of the previous call, if any (FALSE).
       !  PRERED:   The predicted relative reduction in the sum-of-squares.
       !  RATIO:    The ratio of the actual relative reduction to the predicted relative reduction
       !            in the sum-of-squares.
@@ -1407,6 +1409,7 @@ contains
       didvcv = .false.
       intdbl = .false.
       lstep = .true.
+      pivoted = .false.
 
       call pack_vec(np, npu, loweru, ws%lower, ifixb)
       call pack_vec(np, npu, upperu, ws%upper, ifixb)
@@ -1424,14 +1427,16 @@ contains
          ws%istop = 0
 
       elseif (ws%niter >= ws%maxit) then
-         ! Number of iterations already equals maximum permitted
-         if (.not. opt%restart) info = 4
+         ! Number of iterations already equals maximum permitted. For implicit models, this is the
+         ! last call for a fit that has ended already, so INFO must be kept.
+         if (.not. opt%implicit) info = 4
          ws%istop = 0
 
       else
 
          ! Initialize the pivoting in case the computations are stopped before the first step
          ws%jpvt = [(i, i=1, np)]
+         pivoted = .true.
 
          ! Iterate until convergence, or until the computations are stopped
          iterations: do
@@ -1708,6 +1713,7 @@ contains
                              ws%s, ws%t, ws%irank, ws%rcond, rss, ws%idf, ws%rvar, ifixb, &
                              ws%wrk1, ws%wrk2, ws%wrk3, ws%wrk4, &
                              ws%wrk5, ws%wrk, size(ws%wrk), istopc)
+               pivoted = .true.
                if (istopc /= 0) then
                   info = istopc
                else
@@ -1781,10 +1787,11 @@ contains
          ! model)
          ws%fn = ws%fs
 
-         ! Set JPVT to indicate dropped, fixed and estimated parameters
-         ws%wrk3 = ws%jpvt
-         ws%jpvt = -2
-         if (opt%redoj .or. ws%niter >= 1) then
+         ! Set JPVT to indicate dropped, fixed and estimated parameters. Without new pivot vector,
+         ! the values of the previous call are still valid, if there was one.
+         if (pivoted) then
+            ws%wrk3 = ws%jpvt
+            ws%jpvt = -2
             do i = 1, ws%npp
                j = int(ws%wrk3(i))
                if (i <= ws%npp - ws%irank) then
@@ -1804,6 +1811,8 @@ contains
                   end if
                end do
             end if
+         elseif (.not. opt%restart) then
+            ws%jpvt = -2
          end if
 
          ! Compute average number of Levenberg-Marquardt steps for return to user
