@@ -680,93 +680,41 @@ contains
          !! Value of the array `e = wd + alpha*tt**2`.
 
       ! Local scalars
-      integer :: j
+      real(dp) :: d, t
+      integer :: iwd, j
 
       ! Variable Definitions (alphabetically)
+      !  D:      The J-th diagonal element of the weights.
+      !  IWD:    The row of WD to be used.
       !  J:      An indexing variable.
+      !  T:      The scale of the J-th column.
 
       ! N.B. the locations of WD and TT accessed depend on the value of the first element of
       ! each array and the leading dimensions of the multiply subscripted arrays.
 
       if (n == 0 .or. m == 0) return
 
-      if (wd(1, 1, 1) >= zero) then
-         if (ldwd >= n) then
-            ! The elements of WD have been individually specified
-            if (ld2wd == 1) then
-               ! The arrays stored in WD are diagonal
-               e = zero
-               do j = 1, m
-                  e(j, j) = wd(i, 1, j)
-               end do
-            else
-               ! The arrays stored in WD are full positive semidefinite matrices
-               e = wd(i, :, :)
-            end if
-
-            if (tt(1, 1) > zero) then
-               if (ldtt >= n) then
-                  do j = 1, m
-                     e(j, j) = e(j, j) + alpha*tt(i, j)**2
-                  end do
-               else
-                  do j = 1, m
-                     e(j, j) = e(j, j) + alpha*tt(1, j)**2
-                  end do
-               end if
-            else
-               do j = 1, m
-                  e(j, j) = e(j, j) + alpha*tt(1, 1)**2
-               end do
-            end if
-         else
-            ! WD is an M by M matrix
-            if (ld2wd == 1) then
-               ! The array stored in WD is diagonal
-               e = zero
-               do j = 1, m
-                  e(j, j) = wd(1, 1, j)
-               end do
-            else
-               ! The array stored in WD is a full positive semidefinite matrix
-               e = wd(1, :, :)
-            end if
-
-            if (tt(1, 1) > zero) then
-               if (ldtt >= n) then
-                  do j = 1, m
-                     e(j, j) = e(j, j) + alpha*tt(i, j)**2
-                  end do
-               else
-                  do j = 1, m
-                     e(j, j) = e(j, j) + alpha*tt(1, j)**2
-                  end do
-               end if
-            else
-               do j = 1, m
-                  e(j, j) = e(j, j) + alpha*tt(1, 1)**2
-               end do
-            end if
-         end if
-      else
-         ! WD is a diagonal matrix with elements ABS(WD(1,1,1))
+      iwd = min(i, ldwd)
+      if (wd(1, 1, 1) < zero .or. ld2wd == 1) then
          e = zero
-         if (tt(1, 1) > zero) then
-            if (ldtt >= n) then
-               do j = 1, m
-                  e(j, j) = abs(wd(1, 1, 1)) + alpha*tt(i, j)**2
-               end do
-            else
-               do j = 1, m
-                  e(j, j) = abs(wd(1, 1, 1)) + alpha*tt(1, j)**2
-               end do
-            end if
-         else
-            do j = 1, m
-               e(j, j) = abs(wd(1, 1, 1)) + alpha*tt(1, 1)**2
-            end do
-         end if
+      else
+         ! The arrays stored in WD are full positive semidefinite matrices
+         e = wd(iwd, :, :)
       end if
+
+      do j = 1, m
+         if (wd(1, 1, 1) < zero) then
+            d = abs(wd(1, 1, 1))
+         else
+            d = wd(iwd, min(j, ld2wd), j)
+         end if
+         if (tt(1, 1) > zero) then
+            t = tt(min(i, ldtt), j)
+         else
+            t = tt(1, 1)
+         end if
+         e(j, j) = d + alpha*t**2
+      end do
 
    end subroutine esubi
 
@@ -3202,15 +3150,13 @@ contains
       ! Local scalars
       real(dp) :: co, si, temp
       integer :: i, imax, inf, ipvt, j, k, k1, k2, kp, l
-      logical :: elim
 
       ! Local arrays
-      real(dp) :: dum(2)
+      real(dp) :: dum(2), scl(np)
 
       ! Variable definitions (alphabetically)
       !  CO:      The cosine from the plane rotation.
       !  DUM:     A dummy array.
-      !  ELIM:    The variable designating whether columns of the Jacobian
       !  I:       An indexing variable.
       !  IMAX:    The index of the element of U having the largest absolute value.
       !  INF:     The return code from LINPACK routines.
@@ -3221,6 +3167,7 @@ contains
       !  K2:      An indexing variable.
       !  KP:      The rank of the Jacobian wrt BETA.
       !  L:       An indexing variable.
+      !  SCL:     The scale of each unfixed BETA.
       !  SI:      The sine from the plane rotation.
       !  TEMP:    A temporary storage LOCATION.
 
@@ -3238,11 +3185,13 @@ contains
             kpvt(k) = k
          end do
       else
-         if (npp >= 1) then
-            kp = npp - irank
-         else
-            kp = npp
-         end if
+         kp = npp - irank
+      end if
+
+      if (ss(1) > zero) then
+         scl = ss
+      else
+         scl = abs(ss(1))
       end if
 
       if (isodr) then
@@ -3287,11 +3236,7 @@ contains
             do k = 1, kp
                tfjacb(i, :, k) = fjacb(i, kpvt(k), :)
                call solve_trl(q, omega, q, tfjacb(i, 1:q, k), 4)
-               if (ss(1) > zero) then
-                  tfjacb(i, :, k) = tfjacb(i, :, k)/ss(kpvt(k))
-               else
-                  tfjacb(i, :, k) = tfjacb(i, :, k)/abs(ss(1))
-               end if
+               tfjacb(i, :, k) = tfjacb(i, :, k)/scl(kpvt(k))
             end do
 
             ! Compute WRK2 = (V*inv(E)*D**2*G2 - G1)
@@ -3305,19 +3250,10 @@ contains
          end do
 
       else
-         do l = 1, q
-            do i = 1, n
-               do k = 1, kp
-                  tfjacb(i, l, k) = fjacb(i, kpvt(k), l)
-                  if (ss(1) > zero) then
-                     tfjacb(i, l, k) = tfjacb(i, l, k)/ss(kpvt(k))
-                  else
-                     tfjacb(i, l, k) = tfjacb(i, l, k)/abs(ss(1))
-                  end if
-               end do
-               wrk2(i, l) = -f(i, l)
-            end do
+         do k = 1, kp
+            tfjacb(:, :, k) = fjacb(:, kpvt(k), :)/scl(kpvt(k))
          end do
+         wrk2 = -f
       end if
 
       ! Compute S
@@ -3355,41 +3291,27 @@ contains
       end if
 
       ! Compute solution - eliminate variables if necessary
-      if (npp >= 1) then
-         if (alpha == zero) then
-            kp = npp
-            elim = .true.
-            do while (elim .and. kp >= 1)
-               ! Estimate RCOND - U will contain approx null vector
-               call dtrco(tfjacb, n*q, kp, rcond, u, 1)
-               if (rcond <= epsfcn) then
-                  elim = .true.
-                  imax = maxloc(abs(u(1:kp)), dim=1)
-                  ! IMAX is the column to remove - use DCHEX and fix KPVT
-                  if (imax /= kp) then
-                     call dchex(tfjacb, n*q, kp, imax, kp, wrk2, n*q, 1, qraux, wrk3, 2)
-                     k = kpvt(imax)
-                     do i = imax, kp - 1
-                        kpvt(i) = kpvt(i + 1)
-                     end do
-                     kpvt(kp) = k
-                  end if
-                  kp = kp - 1
-               else
-                  elim = .false.
-               end if
-            end do
-            irank = npp - kp
-         end if
+      if (npp >= 1 .and. alpha == zero) then
+         do while (kp >= 1)
+            ! Estimate RCOND - U will contain approx null vector
+            call dtrco(tfjacb, n*q, kp, rcond, u, 1)
+            if (.not. rcond <= epsfcn) exit
+            ! IMAX is the column to remove - use DCHEX and fix KPVT
+            imax = maxloc(abs(u(1:kp)), dim=1)
+            if (imax /= kp) then
+               call dchex(tfjacb, n*q, kp, imax, kp, wrk2, n*q, 1, qraux, wrk3, 2)
+               kpvt(imax:kp) = cshift(kpvt(imax:kp), 1)
+            end if
+            kp = kp - 1
+         end do
+         irank = npp - kp
       end if
 
       if (forvcv) return
 
       ! Backsolve and unscramble
       if (npp >= 1) then
-         do i = kp + 1, npp
-            wrk2(i, 1) = zero
-         end do
+         wrk2(kp + 1:npp, 1) = zero
          if (kp >= 1) then
             call dtrsl(tfjacb, n*q, kp, wrk2, 01, inf)
             if (inf /= 0) then
@@ -3398,11 +3320,7 @@ contains
             end if
          end if
          do i = 1, npp
-            if (ss(1) > zero) then
-               s(kpvt(i)) = wrk2(i, 1)/ss(kpvt(i))
-            else
-               s(kpvt(i)) = wrk2(i, 1)/abs(ss(1))
-            end if
+            s(kpvt(i)) = wrk2(i, 1)/scl(kpvt(i))
          end do
       end if
 
