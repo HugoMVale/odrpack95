@@ -150,403 +150,153 @@ contains
          !! Upper bound on `beta`. `Shape: (np)`.
 
       ! Local variables
-      integer :: ldwe, ld2we, ldwd, ld2wd, ldifx, ldscld, ldstpd, job_, ndigit_, maxit_, &
-                 iprint_, lunerr_, lunrpt_, info_, lrwork, liwork, info1_, info2_, info3_, &
-                 info4_, info5_
-      integer, allocatable, target :: ifixb_local(:), ifixx_local(:, :), iwork_local(:)
+      integer :: job_, ndigit_, maxit_, iprint_, lunerr_, lunrpt_, info_, lrwork, liwork, stat(3)
+      integer, allocatable, target :: ifix_unset(:), iwork_local(:)
       integer, pointer :: ifixb_(:), ifixx_(:, :), iwork_(:)
 
       real(dp) :: taufac_, sstol_, partol_
       real(dp), allocatable :: tempret(:, :)
-      real(dp), allocatable, target :: rwork_local(:), lower_local(:), upper_local(:), &
-                                       sclb_local(:), scld_local(:, :), stpb_local(:), &
-                                       stpd_local(:, :), we_local(:, :, :), wd_local(:, :, :)
+      real(dp), allocatable, target :: unset(:), lower_unset(:), upper_unset(:), rwork_local(:)
       real(dp), pointer :: rwork_(:), lower_(:), upper_(:), sclb_(:), scld_(:, :), stpb_(:), &
                            stpd_(:, :), we_(:, :, :), wd_(:, :, :)
 
-      logical :: head, isodr, restart
+      logical :: isodr, restart
 
-      ! Nullify pointers
-      nullify (iwork_, rwork_, lower_, upper_, ifixb_, ifixx_, sclb_, scld_, stpb_, stpd_, &
-               we_, wd_)
-
-      ! Set INFO_ to zero indicating no errors have been found thus far
-      info_ = 0
-      info1_ = 0
-      info2_ = 0
-      info3_ = 0
-      info4_ = 0
-      info5_ = 0
-      head = .true.
-
-      !  Check for the option arguments for printing (so error messages can be
-      !  printed appropriately from here on out
+      ! Set default values for optional scalar arguments. Except for JOB and the logical units,
+      ! negative values stand for the defaults set later on.
+      job_ = 0
+      ndigit_ = -1
+      taufac_ = negone
+      sstol_ = negone
+      partol_ = negone
+      maxit_ = -1
       iprint_ = -1
-      if (present(iprint)) then
-         iprint_ = iprint
-      end if
-
-      lunrpt_ = 6
-      if (present(lunrpt)) then
-         lunrpt_ = lunrpt
-      end if
-      if (lunrpt_ == 6) then
-         lunrpt_ = output_unit
-      end if
-
       lunerr_ = 6
-      if (present(lunerr)) then
-         lunerr_ = lunerr
-      end if
-      if (lunerr_ == 6) then
-         lunerr_ = output_unit
-      end if
+      lunrpt_ = 6
+      if (present(job)) job_ = max(job, 0)
+      if (present(ndigit)) ndigit_ = ndigit
+      if (present(taufac)) taufac_ = taufac
+      if (present(sstol)) sstol_ = sstol
+      if (present(partol)) partol_ = partol
+      if (present(maxit)) maxit_ = maxit
+      if (present(iprint)) iprint_ = iprint
+      if (present(lunerr)) lunerr_ = lunerr
+      if (present(lunrpt)) lunrpt_ = lunrpt
+      if (lunerr_ == 6) lunerr_ = output_unit
+      if (lunrpt_ == 6) lunrpt_ = output_unit
+
+      isodr = mod(job_, 10) <= 1
+      restart = job_ >= 10000
+      lrwork = 0
+      liwork = 0
 
       ! Ensure the problem size is valid
-      if (n < 1) then
-         info5_ = 1
-         info4_ = 1
-      end if
-
-      if (m < 1) then
-         info5_ = 1
-         info3_ = 1
-      end if
-
-      if (np < 1 .or. np > n) then
-         info5_ = 1
-         info2_ = 1
-      end if
-
-      if (q < 1) then
-         info5_ = 1
-         info1_ = 1
-      end if
-
-      if (info5_ /= 0) then
-         info_ = 10000*info5_ + 1000*info4_ + 100*info3_ + 10*info2_ + info1_
-         if (lunerr_ /= 0 .and. iprint_ /= 0) then
-            call print_header(head, lunerr_)
-            call print_error_inputs( &
-               lunerr_, info_, info5_, info4_, info3_, info2_, info1_, &
-               n, m, q, &
-               ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, &
-               lrwork, liwork)
-         end if
-         if (present(info)) then
-            info = info_
-         end if
+      info_ = 0
+      if (n < 1) info_ = info_ + 1000
+      if (m < 1) info_ = info_ + 100
+      if (np < 1 .or. np > n) info_ = info_ + 10
+      if (q < 1) info_ = info_ + 1
+      if (info_ /= 0) then
+         info_ = info_ + 10000
+         call finish_with_input_error()
          return
       end if
 
-      ! Define LJOB and check that necessary arguments are passed for JOB
-      if (present(job)) then
-         job_ = job
-         if (mod(job, 10000)/1000 >= 1) then
-            if (.not. present(delta)) then
-               info5_ = 7
-               info4_ = 1
-            end if
-         end if
-         if (job >= 10000) then
-            if (.not. present(iwork)) then
-               info5_ = 7
-               info2_ = 1
-            end if
-            if (.not. present(rwork)) then
-               info5_ = 7
-               info3_ = 1
-            end if
-         end if
-      else
-         job_ = -1
-      end if
-
-      if (info5_ /= 0) then
-         info_ = 10000*info5_ + 1000*info4_ + 100*info3_ + 10*info2_ + info1_
-         if (lunerr_ /= 0 .and. iprint_ /= 0) then
-            call print_header(head, lunerr_)
-            call print_error_inputs( &
-               lunerr_, info_, info5_, info4_, info3_, info2_, info1_, &
-               n, m, q, &
-               ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, &
-               lrwork, liwork)
-         end if
-         if (present(info)) then
-            info = info_
-         end if
+      ! Check that necessary arguments are passed for JOB
+      if (mod(job_, 10000) >= 1000 .and. .not. present(delta)) info_ = info_ + 1000
+      if (restart .and. .not. present(rwork)) info_ = info_ + 100
+      if (restart .and. .not. present(iwork)) info_ = info_ + 10
+      if (info_ /= 0) then
+         info_ = info_ + 70000
+         call finish_with_input_error()
          return
       end if
 
-      ! Determine the size of the work arrays
-      isodr = (job_ < 0 .or. mod(job_, 10) <= 1)
+      ! Determine the size of the work arrays, and allocate those not provided by the user
       call workspace_dimensions(n, m, q, np, isodr, lrwork, liwork)
-
-      ! Allocate the local work arrays, if not provided by user
-      ! The complementary case is treated below, because of the way the info flags are designed
-      if (.not. present(iwork)) then
-         allocate (iwork_local(liwork), stat=info2_)
-         iwork_ => iwork_local
+      stat = 0
+      allocate (tempret(max(n, np), max(q, m)), stat=stat(1))
+      if (.not. present(rwork)) allocate (rwork_local(lrwork), stat=stat(2))
+      if (.not. present(iwork)) allocate (iwork_local(liwork), stat=stat(3))
+      if (any(stat /= 0)) then
+         info_ = 80000 + 1000*mod(stat(1), 10) + 100*mod(stat(2), 10) + 10*mod(stat(3), 10)
+         call finish_with_input_error()
+         return
       end if
 
-      if (.not. present(rwork)) then
-         allocate (rwork_local(lrwork), stat=info3_)
+      ! Check the shape of the array arguments
+      call check_shape(size(beta) == np, 1)
+      call check_shape(all(shape(y) == [n, q]), 2)
+      call check_shape(all(shape(x) == [n, m]), 4)
+      if (present(delta)) call check_shape(all(shape(delta) == [n, m]), 8)
+      if (present(we)) call check_shape(any(size(we, 1) == [1, n]) .and. &
+                                        any(size(we, 2) == [1, q]) .and. size(we, 3) == q, 16)
+      if (present(wd)) call check_shape(any(size(wd, 1) == [1, n]) .and. &
+                                        any(size(wd, 2) == [1, m]) .and. size(wd, 3) == m, 32)
+      if (present(ifixb)) call check_shape(size(ifixb) == np, 64)
+      if (present(ifixx)) call check_shape(any(size(ifixx, 1) == [1, n]) .and. &
+                                           size(ifixx, 2) == m, 128)
+      if (present(stpb)) call check_shape(size(stpb) == np, 256)
+      if (present(stpd)) call check_shape(any(size(stpd, 1) == [1, n]) .and. &
+                                          size(stpd, 2) == m, 512)
+      if (present(sclb)) call check_shape(size(sclb) == np, 1024)
+      if (present(scld)) call check_shape(any(size(scld, 1) == [1, n]) .and. &
+                                          size(scld, 2) == m, 2048)
+      if (present(rwork)) call check_shape(size(rwork) == lrwork, 4096)
+      if (present(iwork)) call check_shape(size(iwork) == liwork, 8192)
+      if (present(upper)) call check_shape(size(upper) == np, 16384)
+      if (present(lower)) call check_shape(size(lower) == np, 32768)
+      if (info_ /= 0) then
+         info_ = info_ + 100000
+         call finish_with_input_error()
+         return
+      end if
+
+      ! Set default values for optional array arguments. A negative first element means that the
+      ! argument was not given.
+      allocate (unset(max(np, m, q)), ifix_unset(max(np, m)), lower_unset(np), upper_unset(np))
+      unset = negone
+      ifix_unset = 1
+      ifix_unset(1) = -1
+      lower_unset = -huge(zero)
+      upper_unset = huge(zero)
+
+      we_(1:1, 1:1, 1:q) => unset(1:q)
+      wd_(1:1, 1:1, 1:m) => unset(1:m)
+      ifixb_ => ifix_unset(1:np)
+      ifixx_(1:1, 1:m) => ifix_unset(1:m)
+      stpb_ => unset(1:np)
+      stpd_(1:1, 1:m) => unset(1:m)
+      sclb_ => unset(1:np)
+      scld_(1:1, 1:m) => unset(1:m)
+      lower_ => lower_unset
+      upper_ => upper_unset
+      if (present(we)) we_ => we
+      if (present(wd)) wd_ => wd
+      if (present(ifixb)) ifixb_ => ifixb
+      if (present(ifixx)) ifixx_ => ifixx
+      if (present(stpb)) stpb_ => stpb
+      if (present(stpd)) stpd_ => stpd
+      if (present(sclb)) sclb_ => sclb
+      if (present(scld)) scld_ => scld
+      if (present(lower)) lower_ => lower
+      if (present(upper)) upper_ => upper
+
+      ! Set up the work arrays
+      if (present(rwork)) then
+         rwork_ => rwork
+      else
          rwork_ => rwork_local
       end if
-
-      allocate (tempret(max(n, np), max(q, m)), stat=info4_)
-
-      if (info4_ /= 0 .or. info3_ /= 0 .or. info2_ /= 0) then
-         info5_ = 8
-      end if
-
-      if (info5_ /= 0) then
-         info_ = 10000*mod(info5_, 10) + 1000*mod(info4_, 10) + &
-                 100*mod(info3_, 10) + 10*mod(info2_, 10) + mod(info1_, 10)
-         if (lunerr_ /= 0 .and. iprint_ /= 0) then
-            call print_header(head, lunerr_)
-            call print_error_inputs( &
-               lunerr_, info_, info5_, info4_, info3_, info2_, info1_, &
-               n, m, q, &
-               ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, &
-               lrwork, liwork)
-         end if
-         if (present(info)) then
-            info = info_
-         end if
-         return
-      end if
-
       if (present(iwork)) then
-         if (size(iwork) == liwork) then
-            iwork_ => iwork
-         else
-            info1_ = info1_ + 8192
-         end if
-      end if
-
-      if (present(rwork)) then
-         if (size(rwork) == lrwork) then
-            rwork_ => rwork
-         else
-            info1_ = info1_ + 4096
-         end if
-      end if
-
-      ! Check the size of required arguments and return errors if they are too small
-      if (any(shape(x) /= [n, m])) then
-         info1_ = info1_ + 4
-      end if
-
-      if (any(shape(y) /= [n, q])) then
-         info1_ = info1_ + 2
-      end if
-
-      if (size(beta) /= np) then
-         info1_ = info1_ + 1
-      end if
-
-      ! Check the presence of optional array arguments
-      ! Arrays are pointed to or allocated if necessary
-
-      if (present(delta)) then
-         if (any(shape(delta) /= [n, m])) then
-            info1_ = info1_ + 8
-         end if
-      end if
-
-      if (present(we)) then
-         ldwe = size(we, 1)
-         ld2we = size(we, 2)
-         if ((ldwe == 1 .or. ldwe == n) .and. &
-             (ld2we == 1 .or. ld2we == q) .and. &
-             (size(we, 3) == q)) then
-            we_ => we
-         else
-            info1_ = info1_ + 16
-         end if
+         iwork_ => iwork
       else
-         ldwe = 1
-         ld2we = 1
-         allocate (we_local(ldwe, ld2we, q))
-         we_local = negone
-         we_ => we_local
+         iwork_ => iwork_local
       end if
-
-      if (present(wd)) then
-         ldwd = size(wd, 1)
-         ld2wd = size(wd, 2)
-         if ((ldwd == 1 .or. ldwd == n) .and. &
-             (ld2wd == 1 .or. ld2wd == m) .and. &
-             (size(wd, 3) == m)) then
-            wd_ => wd
-         else
-            info1_ = info1_ + 32
-         end if
-      else
-         ldwd = 1
-         ld2wd = 1
-         allocate (wd_local(ldwd, ld2wd, m))
-         wd_local = negone
-         wd_ => wd_local
-      end if
-
-      if (present(ifixb)) then
-         if (size(ifixb) == np) then
-            ifixb_ => ifixb
-         else
-            info1_ = info1_ + 64
-         end if
-      else
-         allocate (ifixb_local(np))
-         ifixb_local = 1
-         ifixb_local(1) = -1
-         ifixb_ => ifixb_local
-      end if
-
-      if (present(ifixx)) then
-         ldifx = size(ifixx, 1)
-         if ((ldifx == 1 .or. ldifx == n) .and. (size(ifixx, 2) == m)) then
-            ifixx_ => ifixx
-         else
-            info1_ = info1_ + 128
-         end if
-      else
-         ldifx = 1
-         allocate (ifixx_local(ldifx, m))
-         ifixx_local = 1
-         ifixx_local(1, 1) = -1
-         ifixx_ => ifixx_local
-      end if
-
-      if (present(stpb)) then
-         if (size(stpb) == np) then
-            stpb_ => stpb
-         else
-            info1_ = info1_ + 256
-         end if
-      else
-         allocate (stpb_local(np))
-         stpb_local = negone
-         stpb_ => stpb_local
-      end if
-
-      if (present(stpd)) then
-         ldstpd = size(stpd, 1)
-         if ((ldstpd == 1 .or. ldstpd == n) .and. (size(stpd, 2) == m)) then
-            stpd_ => stpd
-         else
-            info1_ = info1_ + 512
-         end if
-      else
-         ldstpd = 1
-         allocate (stpd_local(ldstpd, m))
-         stpd_local = negone
-         stpd_ => stpd_local
-      end if
-
-      if (present(sclb)) then
-         if (size(sclb) == np) then
-            sclb_ => sclb
-         else
-            info1_ = info1_ + 1024
-         end if
-      else
-         allocate (sclb_local(np))
-         sclb_local = negone
-         sclb_ => sclb_local
-      end if
-
-      if (present(scld)) then
-         ldscld = size(scld, 1)
-         if ((ldscld == 1 .or. ldscld == n) .and. (size(scld, 2) == m)) then
-            scld_ => scld
-         else
-            info1_ = info1_ + 2048
-         end if
-      else
-         ldscld = 1
-         allocate (scld_local(ldscld, m))
-         scld_local = negone
-         scld_ => scld_local
-      end if
-
-      if (present(upper)) then
-         if (size(upper) == np) then
-            upper_ => upper
-         else
-            info1_ = info1_ + 16384
-         end if
-      else
-         allocate (upper_local(np))
-         upper_local = huge(zero)
-         upper_ => upper_local
-      end if
-
-      if (present(lower)) then
-         if (size(lower) == np) then
-            lower_ => lower
-         else
-            info1_ = info1_ + 32768
-         end if
-      else
-         allocate (lower_local(np))
-         lower_local = -huge(zero)
-         lower_ => lower_local
-      end if
-
-      ! Report an error if any of the array sizes didn't match.
-      if (info1_ /= 0) then
-         info_ = 100000 + info1_
-         info1_ = 0
-         if (lunerr_ /= 0 .and. iprint_ /= 0) then
-            call print_header(head, lunerr_)
-            call print_error_inputs( &
-               lunerr_, info_, info5_, info4_, info3_, info2_, info1_, &
-               n, m, q, &
-               ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, lrwork, liwork)
-         end if
-         if (present(info)) then
-            info = info_
-         end if
-         return
-      end if
-
-      ! Now it is safe to use the array pointers
-      restart = job_ >= 10000
       if (.not. restart) then
          rwork_ = zero
          iwork_ = 0
-      end if
-
-      if (present(delta) .and. (.not. restart)) then
-         rwork_(1:n*m) = reshape(delta, [n*m])
-      end if
-
-      ! Set default values for optional scalar arguments
-      maxit_ = -1
-      if (present(maxit)) then
-         maxit_ = maxit
-      end if
-
-      ndigit_ = -1
-      if (present(ndigit)) then
-         ndigit_ = ndigit
-      end if
-
-      partol_ = negone
-      if (present(partol)) then
-         partol_ = partol
-      end if
-
-      sstol_ = negone
-      if (present(sstol)) then
-         sstol_ = sstol
-      end if
-
-      taufac_ = negone
-      if (present(taufac)) then
-         taufac_ = taufac
+         if (present(delta)) rwork_(1:n*m) = reshape(delta, [n*m])
       end if
 
       ! Call the driver routine
@@ -554,25 +304,57 @@ contains
          model, &
          n, m, np, q, &
          beta, y, x, &
-         we_, ldwe, ld2we, &
-         wd_, ldwd, ld2wd, &
-         ifixb_, ifixx_, ldifx, &
+         we_, size(we_, 1), size(we_, 2), &
+         wd_, size(wd_, 1), size(wd_, 2), &
+         ifixb_, ifixx_, size(ifixx_, 1), &
          job_, ndigit_, taufac_, &
          sstol_, partol_, maxit_, &
          iprint_, lunerr_, lunrpt_, &
-         stpb_, stpd_, ldstpd, &
-         sclb_, scld_, ldscld, &
+         stpb_, stpd_, size(stpd_, 1), &
+         sclb_, scld_, size(scld_, 1), &
          rwork_, lrwork, tempret, iwork_, liwork, &
          info_, &
          lower_, upper_)
 
-      if (present(delta)) then
-         delta = reshape(rwork_(1:n*m), [n, m])
-      end if
+      if (present(delta)) delta = reshape(rwork_(1:n*m), [n, m])
+      if (present(info)) info = info_
 
-      if (present(info)) then
-         info = info_
-      end if
+   contains
+
+      subroutine check_shape(valid, code)
+      !! Add `code` to `info_` if the shape of an argument is not valid.
+
+         logical, intent(in) :: valid
+            !! Variable designating whether the shape is valid (`.true.`) or not (`.false.`).
+         integer, intent(in) :: code
+            !! Power of two identifying the argument.
+
+         if (.not. valid) info_ = info_ + code
+
+      end subroutine check_shape
+
+      impure subroutine finish_with_input_error()
+      !! Print the error messages for `info_`, if desired, and return its value to the user.
+
+         integer :: d(5), k
+         logical :: head
+
+         if (lunerr_ /= 0 .and. iprint_ /= 0) then
+            ! Codes for invalid shapes are not made of digits
+            d = 0
+            if (info_ < 100000) d = [(mod(info_/10**(5 - k), 10), k=1, 5)]
+            head = .true.
+            call print_header(head, lunerr_)
+            ! The leading dimensions are not used for the errors found here
+            call print_error_inputs( &
+               lunerr_, info_, d(1), d(2), d(3), d(4), d(5), &
+               n, m, q, &
+               1, 1, 1, 1, 1, 1, &
+               lrwork, liwork)
+         end if
+         if (present(info)) info = info_
+
+      end subroutine finish_with_input_error
 
    end subroutine odr
 
