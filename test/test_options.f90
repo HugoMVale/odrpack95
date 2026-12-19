@@ -1,0 +1,581 @@
+module test_options_m
+
+   use iso_c_binding, only: c_ptr
+   use iso_fortran_env, only: dp => real64
+   implicit none
+
+   ! Whether the derivatives with respect to X are (wrongly) returned when not requested
+   logical :: always_fjacd = .false.
+
+contains
+
+   subroutine fcn( &
+      n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, ideval, f, fjacb, fjacd, istop, data)
+   !! f1 = beta1*exp(beta2*x1), f2 = beta1*x1 + beta2*x2
+
+      integer, intent(in) :: n, m, q, np, ldifx, ideval, ifixb(np), ifixx(ldifx, m)
+      real(dp), intent(in) :: beta(np), xplusd(n, m)
+      real(dp), intent(out) :: f(n, q), fjacb(n, np, q), fjacd(n, m, q)
+      integer, intent(out) :: istop
+      type(c_ptr), intent(in), value :: data
+
+      istop = 0
+      if (mod(ideval, 10) /= 0) then
+         f(:, 1) = beta(1)*exp(beta(2)*xplusd(:, 1))
+         f(:, 2) = beta(1)*xplusd(:, 1) + beta(2)*xplusd(:, 2)
+      end if
+      if (mod(ideval/10, 10) /= 0) then
+         fjacb(:, 1, 1) = exp(beta(2)*xplusd(:, 1))
+         fjacb(:, 2, 1) = beta(1)*xplusd(:, 1)*exp(beta(2)*xplusd(:, 1))
+         fjacb(:, 1, 2) = xplusd(:, 1)
+         fjacb(:, 2, 2) = xplusd(:, 2)
+      end if
+      if (mod(ideval/100, 10) /= 0 .or. (always_fjacd .and. ideval == 10)) then
+         fjacd(:, 1, 1) = beta(1)*beta(2)*exp(beta(2)*xplusd(:, 1))
+         fjacd(:, 2, 1) = 0.0_dp
+         fjacd(:, 1, 2) = beta(1)
+         fjacd(:, 2, 2) = beta(2)
+      end if
+
+   end subroutine fcn
+
+   subroutine fcn_line( &
+      n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, ideval, f, fjacb, fjacd, istop, data)
+   !! f = beta*x
+
+      integer, intent(in) :: n, m, q, np, ldifx, ideval, ifixb(np), ifixx(ldifx, m)
+      real(dp), intent(in) :: beta(np), xplusd(n, m)
+      real(dp), intent(out) :: f(n, q), fjacb(n, np, q), fjacd(n, m, q)
+      integer, intent(out) :: istop
+      type(c_ptr), intent(in), value :: data
+
+      istop = 0
+      if (mod(ideval, 10) /= 0) f(:, 1) = beta(1)*xplusd(:, 1)
+      if (mod(ideval/10, 10) /= 0) fjacb(:, 1, 1) = xplusd(:, 1)
+      if (mod(ideval/100, 10) /= 0) fjacd(:, 1, 1) = beta(1)
+
+   end subroutine fcn_line
+
+   subroutine fcn_circle( &
+      n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, ideval, f, fjacb, fjacd, istop, data)
+   !! Implicit model: circle with centre (beta(1), beta(2)) and radius beta(3).
+
+      integer, intent(in) :: n, m, q, np, ldifx, ideval, ifixb(np), ifixx(ldifx, m)
+      real(dp), intent(in) :: beta(np), xplusd(n, m)
+      real(dp), intent(out) :: f(n, q), fjacb(n, np, q), fjacd(n, m, q)
+      integer, intent(out) :: istop
+      type(c_ptr), intent(in), value :: data
+
+      istop = 0
+      if (mod(ideval, 10) /= 0) then
+         f(:, 1) = (xplusd(:, 1) - beta(1))**2 + (xplusd(:, 2) - beta(2))**2 - beta(3)**2
+      end if
+
+   end subroutine fcn_circle
+
+end module test_options_m
+
+program test_options
+   !! Check the options of `odr` that are not exercised by the reference problems.
+
+   use iso_fortran_env, only: dp => real64
+   use odrpack, only: odr, odrpack_model, workspace_dimensions
+   use test_options_m, only: fcn, fcn_line, fcn_circle, always_fjacd
+   implicit none
+
+   integer, parameter :: n = 10, m = 2, q = 2, np = 2
+   real(dp), parameter :: truth(np) = [2.0_dp, 0.6_dp], start(np) = [1.5_dp, 0.3_dp]
+   type(odrpack_model) :: model
+   real(dp) :: x(n, m), y(n, q), yexact(n, q), fjacb(n, np, q), fjacd(n, m, q)
+   integer :: i, istop, lun
+
+   model%fcn => fcn
+   do i = 1, n
+      x(i, 1) = 0.2_dp*i
+      x(i, 2) = 1.0_dp + cos(2.0_dp*i)
+   end do
+   ! Use the model itself, so that the residuals are exactly zero
+   call model%fcn(n, m, q, np, 1, truth, x, [1, 1], reshape([1, 1], [1, m]), 1, &
+                  yexact, fjacb, fjacd, istop, model%data)
+   do i = 1, n
+      y(i, 1) = yexact(i, 1) + 0.05_dp*sin(7.0_dp*i)
+      y(i, 2) = yexact(i, 2) + 0.05_dp*cos(5.0_dp*i)
+   end do
+   open (newunit=lun, status='scratch')
+
+   call test_covariance()
+   call test_degrees_of_freedom()
+   call test_no_iterations()
+   call test_restart()
+   call test_implicit()
+   call test_weights()
+   call test_fixed_x()
+   call test_start_at_bounds()
+   call test_equal_bounds()
+   call test_unrequested_fjacd()
+   call test_input_errors()
+   call test_print_levels()
+
+   close (lun)
+
+contains
+
+   subroutine test_covariance()
+   !! Reusing the last Jacobian gives nearly the same standard deviations; they can also be skipped.
+
+      use odrpack_core, only: loc_rwork
+      real(dp), allocatable :: rwork(:)
+      integer, allocatable :: iwork(:)
+      real(dp) :: beta(np), sd(np, 3)
+      integer :: k, info, lrwork, liwork, idx(52)
+
+      call workspace_dimensions(n, m, q, np, .true., lrwork, liwork)
+      allocate (rwork(lrwork), iwork(liwork))
+      call loc_rwork(n, m, q, np, 1, 1, .true., &
+                     idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), idx(9), &
+                     idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), idx(17), &
+                     idx(18), idx(19), idx(20), idx(21), idx(22), idx(23), idx(24), idx(25), &
+                     idx(26), idx(27), idx(28), idx(29), idx(30), idx(31), idx(32), idx(33), &
+                     idx(34), idx(35), idx(36), idx(37), idx(38), idx(39), idx(40), idx(41), &
+                     idx(42), idx(43), idx(44), idx(45), idx(46), idx(47), idx(48), idx(49), &
+                     idx(50), idx(51), idx(52))
+      do k = 1, 3
+         beta = start
+         call odr(model, n, m, q, np, beta, y, x, job=100*(k - 1), iprint=0, info=info, &
+                  rwork=rwork, iwork=iwork)
+         call check(info >= 1 .and. info <= 3, 'covariance, info')
+         sd(:, k) = rwork(idx(5):idx(5) + np - 1)
+      end do
+      call check(all(sd(:, 1) > 0.0_dp), 'covariance, recomputed')
+      call check(all(abs(sd(:, 2) - sd(:, 1)) <= 1.0e-3_dp*sd(:, 1)), 'covariance, last Jacobian')
+      call check(all(abs(sd(:, 3)) <= 0.0_dp), 'covariance, skipped')
+
+   end subroutine test_covariance
+
+   subroutine test_degrees_of_freedom()
+   !! An observation that only depends on DELTA counts as a degree of freedom.
+
+      use odrpack_core, only: loc_iwork
+      type(odrpack_model) :: line
+      real(dp), allocatable :: rwork(:)
+      integer, allocatable :: iwork(:)
+      real(dp) :: beta(1), xl(5, 1), yl(5, 1)
+      integer :: info, lrwork, liwork, idx(23)
+
+      line%fcn => fcn_line
+      xl(:, 1) = [0.0_dp, 1.0_dp, 2.0_dp, 3.0_dp, 4.0_dp]
+      yl(:, 1) = 2*xl(:, 1) + [0.0_dp, 0.1_dp, -0.1_dp, 0.05_dp, -0.02_dp]
+      call workspace_dimensions(5, 1, 1, 1, .true., lrwork, liwork)
+      allocate (rwork(lrwork), iwork(liwork))
+      beta = 1.0_dp
+      call odr(line, 5, 1, 1, 1, beta, yl, xl, job=30, iprint=0, info=info, rwork=rwork, iwork=iwork)
+      call loc_iwork(1, 1, 1, &
+                     idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), idx(9), &
+                     idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), idx(17), &
+                     idx(18), idx(19), idx(20), idx(21), idx(22), idx(23))
+      call check(info >= 1 .and. info <= 3, 'degrees of freedom, info')
+      call check(iwork(idx(7)) == 4, 'degrees of freedom')
+
+   end subroutine test_degrees_of_freedom
+
+   subroutine test_no_iterations()
+   !! The starting point is returned if it is exact or if no iterations are allowed.
+
+      real(dp) :: beta(np), delta(n, m)
+      integer :: k, info
+
+      do k = 0, 2
+         ! With the covariance matrix from a new Jacobian, from the last one, and without it
+         beta = start
+         delta = 0.0_dp
+         call odr(model, n, m, q, np, beta, y, x, delta=delta, job=100*k, maxit=0, iprint=0, info=info)
+         call check(info == 4, 'no iterations, info')
+         call check(all(abs(beta - start) <= 0.0_dp) .and. all(abs(delta) <= 0.0_dp), 'no iterations')
+
+         beta = truth
+         call odr(model, n, m, q, np, beta, yexact, x, delta=delta, job=100*k, iprint=0, info=info)
+         call check(info == 1, 'exact start, info')
+         call check(all(abs(beta - truth) <= 0.0_dp) .and. all(abs(delta) <= 0.0_dp), 'exact start')
+      end do
+
+   end subroutine test_no_iterations
+
+   subroutine test_restart()
+   !! A fit continued with the default options reaches the solution of an uninterrupted one.
+
+      real(dp), allocatable :: rwork(:)
+      integer, allocatable :: iwork(:)
+      real(dp) :: beta(np), ref(np), delta(n, m)
+      integer :: info, lrwork, liwork
+
+      ref = start
+      call odr(model, n, m, q, np, ref, y, x, iprint=0, info=info)
+      call check(info >= 1 .and. info <= 3, 'restart, reference')
+
+      call workspace_dimensions(n, m, q, np, .true., lrwork, liwork)
+      allocate (rwork(lrwork), iwork(liwork))
+      beta = start
+      delta = 0.0_dp
+      call odr(model, n, m, q, np, beta, y, x, delta=delta, job=0, maxit=1, iprint=0, info=info, &
+               rwork=rwork, iwork=iwork)
+      call check(info == 4, 'restart, first call')
+      call odr(model, n, m, q, np, beta, y, x, delta=delta, job=10000, lunrpt=lun, lunerr=lun, &
+               info=info, rwork=rwork, iwork=iwork)
+      call check(info >= 1 .and. info <= 3, 'restart, second call')
+      call check(all(abs(beta - ref) <= 1.0e-6_dp), 'restart, solution')
+
+      ! New tolerances are taken into account. The fit has converged, so this takes few iterations
+      call odr(model, n, m, q, np, beta, y, x, delta=delta, job=10000, partol=1.0e-4_dp, &
+               sstol=1.0e-4_dp, iprint=0, info=info, rwork=rwork, iwork=iwork)
+      call check(info >= 1 .and. info <= 3, 'restart, tolerances')
+      call check(all(abs(beta - ref) <= 1.0e-6_dp), 'restart, tolerances, solution')
+
+   end subroutine test_restart
+
+   subroutine test_implicit()
+   !! The initial penalty does not affect the solution; few iterations are reported as such.
+
+      integer, parameter :: nc = 20, npc = 3
+      type(odrpack_model) :: circle
+      real(dp) :: xc(nc, m), yc(nc, 1), beta(npc), ref(npc), we(1, 1, 1), t
+      real(dp), parameter :: startc(npc) = [0.4_dp, -0.4_dp, 1.6_dp]
+      integer :: k, info
+
+      circle%fcn => fcn_circle
+      do k = 1, nc
+         t = 0.3_dp*k
+         xc(k, 1) = 0.5_dp + 2*cos(t) + 0.02_dp*sin(5.0_dp*k)
+         xc(k, 2) = -0.3_dp + 2*sin(t) + 0.02_dp*cos(3.0_dp*k)
+      end do
+      yc = 0.0_dp
+
+      ! Default print options
+      ref = startc
+      call odr(circle, nc, m, 1, npc, ref, yc, xc, job=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 2, 'implicit, info')
+      call check(all(abs(ref - [0.5_dp, -0.3_dp, 2.0_dp]) <= 0.05_dp), 'implicit, solution')
+
+      we = 100.0_dp
+      beta = startc
+      call odr(circle, nc, m, 1, npc, beta, yc, xc, we=we, job=1, partol=1.0e-5_dp, &
+               iprint=0, info=info)
+      call check(info == 2, 'implicit, penalty, info')
+      call check(all(abs(beta - ref) <= 1.0e-4_dp), 'implicit, penalty, solution')
+      call check(abs(we(1, 1, 1) - 100.0_dp) <= 0.0_dp, 'implicit, penalty unchanged')
+
+      beta = startc
+      call odr(circle, nc, m, 1, npc, beta, yc, xc, job=1, maxit=1, iprint=0, info=info)
+      call check(info == 4, 'implicit, iteration limit')
+
+   end subroutine test_implicit
+
+   subroutine test_weights()
+   !! All ways of storing the same weights and scales give the same solution.
+
+      real(dp), parameter :: we1(q, q) = reshape([2.0_dp, 0.5_dp, 0.5_dp, 1.0_dp], [q, q]), &
+                             wd1(m, m) = reshape([30.0_dp, 5.0_dp, 5.0_dp, 20.0_dp], [m, m])
+      real(dp) :: beta(np), ref(np), delta(n, m), dref(n, m), wen(n, q, q), wdn(n, m, m), &
+                  wed(1, q, q), wdd(1, m, m)
+      integer :: i, k, info
+
+      do k = 1, n
+         wen(k, :, :) = we1
+         wdn(k, :, :) = wd1
+      end do
+
+      do i = 0, 10, 10
+         ref = start
+         dref = 0.0_dp
+         call odr(model, n, m, q, np, ref, y, x, delta=dref, we=wen, wd=wdn, job=i, iprint=0, info=info)
+         call check(info >= 1 .and. info <= 3, 'full weights, info')
+
+         beta = start
+         delta = 0.0_dp
+         call odr(model, n, m, q, np, beta, y, x, delta=delta, we=wen(1:1, :, :), wd=wdn(1:1, :, :), &
+                  job=i, iprint=0, info=info)
+         call compare('full weights', info, beta, ref, delta, dref)
+
+         ! The scales do not change the solution
+         beta = start
+         delta = 0.0_dp
+         call odr(model, n, m, q, np, beta, y, x, delta=delta, we=wen(1:1, :, :), wd=wdn(1:1, :, :), &
+                  scld=reshape([2.0_dp, 3.0_dp], [1, m]), sclb=[1.0_dp, 2.0_dp], &
+                  job=i, iprint=0, info=info)
+         call compare('full weights, scales', info, beta, ref, delta, dref)
+         beta = start
+         delta = 0.0_dp
+         call odr(model, n, m, q, np, beta, y, x, delta=delta, we=wen, wd=wdn, &
+                  scld=reshape([2.0_dp, 3.0_dp], [1, m]), job=i, iprint=0, info=info)
+         call compare('full weights per observation, scales', info, beta, ref, delta, dref)
+      end do
+
+      ! Diagonal matrices
+      wed = 0.0_dp
+      wdd = 0.0_dp
+      do k = 1, q
+         wed(1, k, k) = we1(k, k)
+      end do
+      do k = 1, m
+         wdd(1, k, k) = wd1(k, k)
+      end do
+      ref = start
+      dref = 0.0_dp
+      call odr(model, n, m, q, np, ref, y, x, delta=dref, we=wed, wd=wdd, job=0, iprint=0, info=info)
+      beta = start
+      delta = 0.0_dp
+      call odr(model, n, m, q, np, beta, y, x, delta=delta, &
+               we=reshape([we1(1, 1), we1(2, 2)], [1, 1, q]), &
+               wd=reshape([wd1(1, 1), wd1(2, 2)], [1, 1, m]), job=0, iprint=0, info=info)
+      call compare('diagonal weights', info, beta, ref, delta, dref)
+
+   end subroutine test_weights
+
+   subroutine compare(label, info, beta, ref, delta, dref)
+   !! Compare a solution with the reference.
+
+      character(len=*), intent(in) :: label
+      integer, intent(in) :: info
+      real(dp), intent(in) :: beta(np), ref(np), delta(n, m), dref(n, m)
+
+      call check(info >= 1 .and. info <= 3, label//', info')
+      call check(all(abs(beta - ref) <= 1.0e-6_dp), label//', beta')
+      call check(all(abs(delta - dref) <= 1.0e-5_dp), label//', delta')
+
+   end subroutine compare
+
+   subroutine test_fixed_x()
+   !! Fixed elements of X keep DELTA at zero, even if DELTA is initialized by the user.
+
+      integer, parameter :: jobs(4) = [1000, 1010, 1020, 1030]
+      real(dp) :: beta(np), ref(np), delta(n, m), dref(n, m), xz(n, m)
+      integer :: ifixx(n, m), k, info
+
+      ! A zero in X, for which the step depends on the scale
+      xz = x
+      xz(3, :) = 0.0_dp
+
+      do k = 1, size(jobs)
+         ! Second column fixed
+         ref = start
+         dref = 0.01_dp
+         call odr(model, n, m, q, np, ref, y, xz, delta=dref, ifixx=reshape([1, 0], [1, m]), &
+                  scld=reshape([1.0_dp, 1.0_dp], [1, m]), job=jobs(k), iprint=0, info=info)
+         call check(info >= 1 .and. info <= 3, 'fixed column, info')
+         call check(all(abs(dref(:, 2)) <= 0.0_dp) .and. any(abs(dref(:, 1)) > 0.0_dp), 'fixed column')
+
+         ifixx(:, 1) = 1
+         ifixx(:, 2) = 0
+         beta = start
+         delta = 0.01_dp
+         call odr(model, n, m, q, np, beta, y, xz, delta=delta, ifixx=ifixx, &
+                  scld=reshape([1.0_dp, 1.0_dp], [1, m]), job=jobs(k), iprint=0, info=info)
+         call check(all(abs(beta - ref) <= 1.0e-10_dp) .and. all(abs(delta - dref) <= 1.0e-10_dp), &
+                    'fixed column, full array')
+
+         ! Some elements of each column fixed
+         ifixx = 1
+         ifixx(2, 1) = 0
+         ifixx(5:7, 2) = 0
+         beta = start
+         delta = 0.01_dp
+         call odr(model, n, m, q, np, beta, y, xz, delta=delta, ifixx=ifixx, job=jobs(k), &
+                  iprint=0, info=info)
+         ! The zero derivative of the model is reported as questionable (+1000) if it is checked
+         call check(mod(info, 1000) >= 1 .and. mod(info, 1000) <= 3, 'fixed elements, info')
+         call check(all(abs(delta) <= 0.0_dp .eqv. ifixx == 0), 'fixed elements')
+      end do
+
+   end subroutine test_fixed_x
+
+   subroutine test_start_at_bounds()
+   !! Near the bounds, the finite difference steps are moved inwards.
+
+      type(odrpack_model) :: line
+      real(dp) :: beta(1), xl(5, 1), yl(5, 1), lower(1), upper(1)
+      integer :: j, k, side, info
+
+      line%fcn => fcn_line
+      xl(:, 1) = [1.0_dp, 2.0_dp, 3.0_dp, 4.0_dp, 5.0_dp]
+      do k = -1, 1, 2
+         yl = 2*k*xl
+         lower = 2*k - 1.0_dp
+         upper = 2*k + 1.0_dp
+         do side = 1, 2
+            do j = 2, 12, 10
+               beta = merge(lower, upper, side == 1)
+               call odr(line, 5, 1, 1, 1, beta, yl, xl, job=j, lower=lower, upper=upper, &
+                        iprint=0, info=info)
+               call check(info >= 1 .and. info <= 3, 'start at bound, info')
+               call check(abs(beta(1) - 2*k) <= 1.0e-6_dp, 'start at bound, solution')
+            end do
+         end do
+      end do
+
+   end subroutine test_start_at_bounds
+
+   subroutine test_equal_bounds()
+   !! Equal bounds are equivalent to a fixed parameter. This requires `ndigit`, as the number of
+   !! digits cannot be estimated without changing the parameter.
+
+      real(dp) :: beta(np), ref(np)
+      integer :: info
+
+      ref = start
+      call odr(model, n, m, q, np, ref, y, x, ifixb=[1, 0], job=30, iprint=0, info=info)
+      call check(info >= 1 .and. info <= 3, 'fixed parameter, info')
+      beta = start
+      call odr(model, n, m, q, np, beta, y, x, job=30, ndigit=12, lower=[-10.0_dp, start(2)], &
+               upper=[10.0_dp, start(2)], iprint=0, info=info)
+      call check(info >= 1 .and. info <= 3, 'equal bounds, info')
+      call check(abs(beta(2) - start(2)) <= 0.0_dp .and. abs(beta(1) - ref(1)) <= 1.0e-6_dp, 'equal bounds')
+
+   end subroutine test_equal_bounds
+
+   subroutine test_unrequested_fjacd()
+   !! For OLS, a model that returns the derivatives with respect to X is rejected.
+
+      real(dp) :: beta(np)
+      integer :: k, info
+
+      always_fjacd = .true.
+      do k = 0, 1
+         ! Detected in the first iteration, or when computing the covariance matrix
+         beta = start
+         call odr(model, n, m, q, np, beta, y, x, job=32, maxit=1 - k, iprint=1, lunrpt=lun, &
+                  lunerr=lun, info=info)
+         call check(info == 50300, 'unrequested derivatives')
+      end do
+      always_fjacd = .false.
+
+   end subroutine test_unrequested_fjacd
+
+   subroutine test_input_errors()
+   !! Codes returned for invalid values of the arguments.
+
+      real(dp) :: beta(np), we(1, q, q), wen(n, q, q), wd(1, m, m), wdn(n, m, m), bad(np), far(np)
+      real(dp) :: bad_d(1, m)
+      integer :: info, k
+
+      bad = [1.0_dp, -1.0_dp]
+      bad_d = reshape(bad, [1, m])
+      far = 100.0_dp
+
+      ! Scales
+      beta = start
+      call odr(model, n, m, q, np, beta, y, x, sclb=bad, iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 30100, 'sclb')
+      call odr(model, n, m, q, np, beta, y, x, scld=bad_d, iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 30200, 'scld')
+      call odr(model, n, m, q, np, beta, y, x, scld=spread(bad, 1, n), sclb=bad, iprint=1, &
+               lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 30300, 'sclb and scld')
+
+      ! Steps
+      call odr(model, n, m, q, np, beta, y, x, stpb=bad, iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 31000, 'stpb')
+      call odr(model, n, m, q, np, beta, y, x, stpd=bad_d, iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 32000, 'stpd')
+      call odr(model, n, m, q, np, beta, y, x, stpb=bad, stpd=spread(bad, 1, n), sclb=bad, &
+               iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 33100, 'stpb, stpd and sclb')
+
+      ! No parameters to estimate
+      call odr(model, n, m, q, np, beta, y, x, ifixb=[0, 0], iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 10010, 'ifixb')
+
+      ! Bounds
+      call odr(model, n, m, q, np, beta, y, x, lower=far, upper=-far, iprint=1, lunrpt=lun, &
+               lunerr=lun, info=info)
+      call check(info == 91000, 'lower > upper')
+      call odr(model, n, m, q, np, beta, y, x, lower=far, iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 90100, 'beta < lower')
+      call odr(model, n, m, q, np, beta, y, x, lower=[1.0_dp, 5.0_dp]*far, upper=[0.5_dp, 9.0_dp]*far, &
+               iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 91100, 'lower > upper and beta < lower')
+      do k = 0, 10, 10
+         call odr(model, n, m, q, np, beta, y, x, job=k, stpb=[0.1_dp, 0.1_dp], &
+                  lower=start - 0.01_dp, upper=start + 0.01_dp, iprint=1, lunrpt=lun, lunerr=lun, &
+                  info=info)
+         call check(info == 90020, 'bounds too narrow for the derivatives')
+      end do
+      call odr(model, n, m, q, np, beta, y, x, lower=start, upper=start*(1.0_dp + 1.0e-14_dp), &
+               iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 90010, 'bounds too narrow for the precision of the model')
+
+      ! Weights of EPSILON: indefinite matrices, negative values, too few nonzero values
+      we(1, :, :) = reshape([1.0_dp, 2.0_dp, 2.0_dp, 1.0_dp], [q, q])
+      wen = spread(we(1, :, :), 1, n)
+      call odr(model, n, m, q, np, beta, y, x, we=we, iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 30010, 'we, matrix')
+      call odr(model, n, m, q, np, beta, y, x, we=wen, iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 30010, 'we, matrix per observation')
+      call odr(model, n, m, q, np, beta, y, x, we=reshape(bad, [1, 1, q]), iprint=1, lunrpt=lun, &
+               lunerr=lun, info=info)
+      call check(info == 30010, 'we, diagonal')
+      wen = 0.0_dp
+      wen(1, 1, :) = 1.0_dp
+      call odr(model, n, m, q, np, beta, y, x, we=wen(:, 1:1, :), iprint=1, lunrpt=lun, lunerr=lun, &
+               info=info)
+      call check(info == 30020, 'we, too few observations')
+
+      ! Weights of DELTA: singular matrices and zero values
+      wd = 1.0_dp
+      wdn = 1.0_dp
+      call odr(model, n, m, q, np, beta, y, x, wd=wd, iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 30001, 'wd, matrix')
+      call odr(model, n, m, q, np, beta, y, x, wd=wdn, iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 30001, 'wd, matrix per observation')
+      call odr(model, n, m, q, np, beta, y, x, wd=reshape([1.0_dp, 0.0_dp], [1, 1, m]), iprint=1, &
+               lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 30001, 'wd, diagonal')
+      call odr(model, n, m, q, np, beta, y, x, we=we, wd=wd, iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 30011, 'we and wd')
+
+      call check(all(abs(beta - start) <= 1.0e-12_dp), 'start unchanged')
+
+   end subroutine test_input_errors
+
+   subroutine test_print_levels()
+   !! The reports do not affect the results. From level 3, they are also written to standard output.
+
+      integer, parameter :: levels(7) = [0, 1111, 2212, 3313, 4414, 5515, 6616]
+      real(dp) :: beta(np), ref(np)
+      character(len=200) :: line
+      integer :: k, info, ios, unit, nlines(size(levels))
+
+      do k = 1, size(levels)
+         open (newunit=unit, status='scratch')
+         beta = start
+         call odr(model, n, m, q, np, beta, y, x, iprint=levels(k), lunrpt=unit, lunerr=unit, info=info)
+         if (k == 1) ref = beta
+         call check(info >= 1 .and. info <= 3 .and. all(abs(beta - ref) <= 0.0_dp), 'print levels')
+
+         rewind (unit)
+         nlines(k) = 0
+         do
+            read (unit, '(a)', iostat=ios) line
+            if (ios /= 0) exit
+            nlines(k) = nlines(k) + 1
+         end do
+         close (unit)
+      end do
+      call check(nlines(1) == 0, 'no report')
+      ! Even levels give long reports
+      call check(nlines(2) > 0 .and. nlines(3) > nlines(2), 'short and long reports')
+
+   end subroutine test_print_levels
+
+   subroutine check(passed, label)
+   !! Report a failed check and stop.
+
+      logical, intent(in) :: passed
+      character(len=*), intent(in) :: label
+
+      if (.not. passed) then
+         write (*, *) 'failed: ', label
+         error stop 'Options test failed'
+      end if
+
+   end subroutine check
+
+end program test_options
