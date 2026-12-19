@@ -2713,7 +2713,7 @@ contains
                      isfixd = .false.
                   end if
                else
-                  isfixd = .false.
+                  isfixd = ifixx(nrow, j) == 0
                end if
 
                if (isfixd) then

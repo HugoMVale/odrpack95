@@ -132,6 +132,7 @@ program test_derivative_check
    call test_bounds()
    call test_narrow_bounds()
    call test_more_columns()
+   call test_fixed_x()
    call test_counts()
    call test_odr_interrupted()
 
@@ -420,6 +421,44 @@ contains
       error_x = 0.0_dp
 
    end subroutine test_more_columns
+
+   subroutine test_fixed_x()
+   !! The derivative with respect to an element of X is not checked if that element is fixed, so it may
+   !! be zero. Fixed elements in other rows than the one checked (the first one) do not matter.
+
+      use odrpack_core, only: loc_iwork
+      integer, parameter :: mp = 3
+      type(odrpack_model) :: plane
+      real(dp) :: beta(1), xp(n, mp), yp(n, 1)
+      real(dp), allocatable :: rwork(:)
+      integer, allocatable :: iwork(:)
+      integer :: i, info, lrwork, liwork, idx(23), ifixx(n, mp)
+
+      plane%fcn => fcn_plane
+      do i = 1, n
+         xp(i, :) = [1.0_dp*i, 2.0_dp + cos(1.0_dp*i), 2.0_dp + sin(2.0_dp*i)]
+      end do
+      yp(:, 1) = xp(:, 1) + 2*xp(:, 2) + 3*xp(:, 3) + 0.1_dp
+      call workspace_dimensions(n, mp, 1, 1, .true., lrwork, liwork)
+      allocate (rwork(lrwork), iwork(liwork))
+      call loc_iwork(mp, 1, 1, &
+                     idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), idx(9), &
+                     idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), idx(17), &
+                     idx(18), idx(19), idx(20), idx(21), idx(22), idx(23))
+      error_x = -3.0_dp
+      do i = 1, 2
+         ifixx = 1
+         ifixx(i, mp) = 0
+         beta = 1.0_dp
+         call odr(plane, n, mp, 1, 1, beta, yp, xp, ifixx=ifixx, job=20, maxit=0, iprint=0, info=info, &
+                  rwork=rwork, iwork=iwork)
+         call check(info == merge(4, 1004, i == 1), 'fixed x, info')
+         call check(all(iwork(idx(2) + 1:idx(2) + mp) == [0, 0, merge(-1, 3, i == 1)]), &
+                    'fixed x, results')
+      end do
+      error_x = 0.0_dp
+
+   end subroutine test_fixed_x
 
    subroutine test_counts()
    !! The reported numbers of function and Jacobian evaluations are correct. If the starting point is

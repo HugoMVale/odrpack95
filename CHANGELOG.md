@@ -31,6 +31,8 @@ attributed to the wrong parameter and response in the report.
 as questionable, so `info` is 1000 higher for such fits (e.g. 1001 instead of 1).
 * **Derivative check**: Correct derivatives could be reported as questionable, because the check went on with other step sizes after
 finding one for which the derivatives agree. It now stops there, which also saves function evaluations.
+* **Derivative check**: If `ifixx` has `n` rows, the derivatives with respect to fixed elements of `x` were also checked, and reported as
+questionable if they were set to zero. They are no longer checked.
 * **Derivative check**: An array was read out of bounds if `x` has more columns than there are parameters. The results were not
 affected.
 * **Derivative check**: If `beta` starts close to a bound, one function evaluation was counted as a Jacobian evaluation in the report.
