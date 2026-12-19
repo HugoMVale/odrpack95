@@ -226,7 +226,7 @@ contains
       if (info5_ /= 0) then
          info_ = 10000*info5_ + 1000*info4_ + 100*info3_ + 10*info2_ + info1_
          if (lunerr_ /= 0 .and. iprint_ /= 0) then
-            call print_header(head, lunrpt_)
+            call print_header(head, lunerr_)
             call print_error_inputs( &
                lunerr_, info_, info5_, info4_, info3_, info2_, info1_, &
                n, m, q, &
@@ -265,7 +265,7 @@ contains
       if (info5_ /= 0) then
          info_ = 10000*info5_ + 1000*info4_ + 100*info3_ + 10*info2_ + info1_
          if (lunerr_ /= 0 .and. iprint_ /= 0) then
-            call print_header(head, lunrpt_)
+            call print_header(head, lunerr_)
             call print_error_inputs( &
                lunerr_, info_, info5_, info4_, info3_, info2_, info1_, &
                n, m, q, &
@@ -304,7 +304,7 @@ contains
          info_ = 10000*mod(info5_, 10) + 1000*mod(info4_, 10) + &
                  100*mod(info3_, 10) + 10*mod(info2_, 10) + mod(info1_, 10)
          if (lunerr_ /= 0 .and. iprint_ /= 0) then
-            call print_header(head, lunrpt_)
+            call print_header(head, lunerr_)
             call print_error_inputs( &
                lunerr_, info_, info5_, info4_, info3_, info2_, info1_, &
                n, m, q, &
@@ -500,7 +500,7 @@ contains
          info_ = 100000 + info1_
          info1_ = 0
          if (lunerr_ /= 0 .and. iprint_ /= 0) then
-            call print_header(head, lunrpt_)
+            call print_header(head, lunerr_)
             call print_error_inputs( &
                lunerr_, info_, info5_, info4_, info3_, info2_, info1_, &
                n, m, q, &
@@ -513,7 +513,7 @@ contains
       end if
 
       ! Now it is safe to use the array pointers
-      restart = (mod(job_/10000, 10) >= 1)
+      restart = job_ >= 10000
       if (.not. restart) then
          rwork_ = zero
          iwork_ = 0
@@ -674,7 +674,7 @@ contains
       ! Local scalars
       real(dp), parameter :: pcheck = 1.0E3_dp, pstart = 1.0E1_dp, pfac = 1.0E1_dp
       real(dp) :: cnvtol, tstimp
-      integer :: iprnti, ipr1, ipr2, ipr2f, ipr3, jobi, job1, job2, job3, job4, job5, &
+      integer :: iprnti, ipr1, ipr2, ipr2f, ipr3, jobi, job1, job2, job3, &
                  maxiti, maxit1
       logical :: done, firstitr, head, implicit, printpen
 
@@ -700,8 +700,6 @@ contains
       !  JOB1:      The 1st digit of the variable JOB.
       !  JOB2:      The 2nd digit of the variable JOB.
       !  JOB3:      The 3rd digit of the variable JOB.
-      !  JOB4:      The 4th digit of the variable JOB.
-      !  JOB5:      The 5th digit of the variable JOB.
       !  MAXITI:    For implicit models, the number of iterations allowed for the current penalty
       !             parameter value.
       !  MAXIT1:    For implicit models, the number of iterations allowed for the next penalty
@@ -731,12 +729,10 @@ contains
          end if
          iprnti = ipr1*1000 + ipr2*100 + ipr2f*10
 
-         job5 = mod(job, 100000)/10000
-         job4 = mod(job, 10000)/1000
          job3 = mod(job, 1000)/100
          job2 = mod(job, 100)/10
          job1 = mod(job, 10)
-         jobi = job5*10000 + job4*1000 + job3*100 + job2*10 + job1
+         jobi = job
 
          if (we(1, 1, 1) <= zero) then
             penalty(1, 1, 1) = -pstart
@@ -897,7 +893,8 @@ contains
          !! Print control variable.
       integer, intent(in) :: iprstop
          !! Print control variable for the final summary when the computations are stopped in
-         !! function evaluation, used if the final summary is not requested by `iprint`.
+         !! function evaluation, used if the final summary is not requested by `iprint`. Error
+         !! messages are printed if this or `iprint` is nonzero.
       integer, intent(in) :: lunerr
          !! Logical unit number used for error messages.
       integer, intent(in) :: lunrpt
@@ -1355,7 +1352,8 @@ contains
          ! Print appropriate error messages
 50       continue
          if ((info /= 0) .or. (iwork(msgb) /= -1)) then
-            if (lunerr /= 0 .and. iprint /= 0) then
+            ! (for implicit models, IPRINT does not include the digit of the final summary)
+            if (lunerr /= 0 .and. (iprint /= 0 .or. iprstop /= 0)) then
                call print_errors &
                   (info, lunerr, &
                    n, m, np, q, &

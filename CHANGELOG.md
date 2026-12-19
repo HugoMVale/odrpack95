@@ -47,6 +47,11 @@ now reported first.
 an undefined number of digits. Valid bounds could be rejected (`info = 90020`), or too narrow ones accepted.
 * **Bounds**: If the finite difference steps did not fit between the bounds during the fit (`info = 60001`), the computations went on
 with an incomplete Jacobian, and `beta` could be returned out of bounds. They now stop at once, and return the best point found.
+* **Restart**: Values of `job` with more than five digits (e.g. `100000`) cleared the work arrays before the restart, so `beta` was
+returned as zeros.
+* **Error messages**: For implicit models, messages about invalid inputs and the results of the derivative check were not printed if
+only the final summary was requested (e.g. `iprint = 1`).
+* **Error messages**: For invalid dimensions, the heading was written to `lunrpt` instead of `lunerr`, even with `lunrpt = 0`.
 
 ## 3.4.0 (2026-12-17)
 

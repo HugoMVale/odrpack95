@@ -117,6 +117,7 @@ program test_options
    call test_steps_out_of_bounds()
    call test_unrequested_fjacd()
    call test_input_errors()
+   call test_error_messages()
    call test_print_levels()
 
    close (lun)
@@ -233,6 +234,12 @@ contains
       call check(info >= 1 .and. info <= 3, 'restart, tolerances')
       call check(all(abs(beta - ref) <= 1.0e-6_dp), 'restart, tolerances, solution')
 
+      ! Values of JOB with more than five digits are a restart as well
+      call odr(model, n, m, q, np, beta, y, x, delta=delta, job=100000, iprint=0, info=info, &
+               rwork=rwork, iwork=iwork)
+      call check(info >= 1 .and. info <= 3, 'restart, six digits')
+      call check(all(abs(beta - ref) <= 1.0e-6_dp), 'restart, six digits, solution')
+
    end subroutine test_restart
 
    subroutine test_implicit()
@@ -242,7 +249,10 @@ contains
       type(odrpack_model) :: circle
       real(dp) :: xc(nc, m), yc(nc, 1), beta(npc), ref(npc), we(1, 1, 1), t
       real(dp), parameter :: startc(npc) = [0.4_dp, -0.4_dp, 1.6_dp]
-      integer :: k, info
+      real(dp), allocatable :: rwork(:)
+      integer, allocatable :: iwork(:)
+      real(dp) :: restarted(npc, 2)
+      integer :: k, info, lrwork, liwork
 
       circle%fcn => fcn_circle
       do k = 1, nc
@@ -274,6 +284,22 @@ contains
       beta = startc
       call odr(circle, nc, m, 1, npc, beta, yc, xc, job=1, maxit=0, iprint=0, info=info)
       call check(info == 2 .and. all(abs(beta - ref) <= 0.0_dp), 'implicit, default iteration limit')
+
+      ! Values of JOB with more than five digits are a restart as well
+      call workspace_dimensions(nc, m, 1, npc, .true., lrwork, liwork)
+      allocate (rwork(lrwork), iwork(liwork))
+      do k = 1, 2
+         beta = startc
+         call odr(circle, nc, m, 1, npc, beta, yc, xc, job=1, maxit=2, iprint=0, info=info, &
+                  rwork=rwork, iwork=iwork)
+         call check(info == 4, 'implicit, before restart')
+         call odr(circle, nc, m, 1, npc, beta, yc, xc, job=10**(3 + k) + 1, iprint=0, info=info, &
+                  rwork=rwork, iwork=iwork)
+         call check(info == 2, 'implicit, restart')
+         restarted(:, k) = beta
+      end do
+      call check(all(abs(restarted(:, 1) - ref) <= 1.0e-4_dp), 'implicit, restart, solution')
+      call check(all(abs(restarted(:, 2) - restarted(:, 1)) <= 0.0_dp), 'implicit, restart, six digits')
 
    end subroutine test_implicit
 
@@ -676,13 +702,69 @@ contains
 
    end subroutine test_input_errors
 
+   subroutine test_error_messages()
+   !! Input errors are written to `lunerr` only, for explicit and implicit models.
+
+      real(dp) :: beta(np)
+      integer :: job, info, unit_err, unit_rpt
+
+      do job = 0, 1
+         ! Found while checking the values of the arguments
+         open (newunit=unit_err, status='scratch')
+         open (newunit=unit_rpt, status='scratch')
+         beta = start
+         call odr(model, n, m, q, np, beta, y, x, job=job, sclb=[1.0_dp, -1.0_dp], iprint=1, &
+                  lunrpt=unit_rpt, lunerr=unit_err, info=info)
+         call check(info == 30100, 'messages, value')
+         call check(count_lines(unit_err) > 0, 'messages, value, lunerr')
+         call check(count_lines(unit_rpt) == 0, 'messages, value, lunrpt')
+         close (unit_err)
+         close (unit_rpt)
+
+         ! Found while checking the dimensions
+         open (newunit=unit_err, status='scratch')
+         open (newunit=unit_rpt, status='scratch')
+         call odr(model, 0, m, q, np, beta, y, x, job=job, iprint=1, lunrpt=unit_rpt, &
+                  lunerr=unit_err, info=info)
+         call check(info == 11010, 'messages, dimension')
+         call check(count_lines(unit_err) > 0, 'messages, dimension, lunerr')
+         call check(count_lines(unit_rpt) == 0, 'messages, dimension, lunrpt')
+         close (unit_err)
+         close (unit_rpt)
+
+         ! No messages if printing is disabled
+         open (newunit=unit_err, status='scratch')
+         call odr(model, n, m, q, np, beta, y, x, job=job, sclb=[1.0_dp, -1.0_dp], iprint=0, &
+                  lunrpt=unit_err, lunerr=unit_err, info=info)
+         call check(info == 30100 .and. count_lines(unit_err) == 0, 'messages, disabled')
+         close (unit_err)
+      end do
+
+   end subroutine test_error_messages
+
+   integer function count_lines(unit) result(res)
+   !! Number of lines written to a file.
+
+      integer, intent(in) :: unit
+      character(len=200) :: line
+      integer :: ios
+
+      rewind (unit)
+      res = 0
+      do
+         read (unit, '(a)', iostat=ios) line
+         if (ios /= 0) exit
+         res = res + 1
+      end do
+
+   end function count_lines
+
    subroutine test_print_levels()
    !! The reports do not affect the results. From level 3, they are also written to standard output.
 
       integer, parameter :: levels(7) = [0, 1111, 2212, 3313, 4414, 5515, 6616]
       real(dp) :: beta(np), ref(np)
-      character(len=200) :: line
-      integer :: k, info, ios, unit, nlines(size(levels))
+      integer :: k, info, unit, nlines(size(levels))
 
       do k = 1, size(levels)
          open (newunit=unit, status='scratch')
@@ -691,13 +773,7 @@ contains
          if (k == 1) ref = beta
          call check(info >= 1 .and. info <= 3 .and. all(abs(beta - ref) <= 0.0_dp), 'print levels')
 
-         rewind (unit)
-         nlines(k) = 0
-         do
-            read (unit, '(a)', iostat=ios) line
-            if (ios /= 0) exit
-            nlines(k) = nlines(k) + 1
-         end do
+         nlines(k) = count_lines(unit)
          close (unit)
       end do
       call check(nlines(1) == 0, 'no report')

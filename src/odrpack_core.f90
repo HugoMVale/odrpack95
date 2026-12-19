@@ -2338,11 +2338,11 @@ contains
          !! Number of columns of data in the independent variable.
       integer, intent(in) :: np
          !! Number of function parameters.
-      real(dp), intent(out) :: rwork(lrwork)
-         !! Real work space.
+      real(dp), intent(inout) :: rwork(lrwork)
+         !! Real work space. The first `n` by `m` elements may contain the initial `delta`.
       integer, intent(in) :: lrwork
          !! Length of vector `rwork`.
-      integer, intent(out) :: iwork(liwork)
+      integer, intent(inout) :: iwork(liwork)
          !! Integer work space.
       integer, intent(in) :: liwork
          !! Length of vector `iwork`.
