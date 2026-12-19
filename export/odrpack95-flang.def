@@ -4,7 +4,6 @@
 ; If a module procedure is added or removed, update both lists.
 EXPORTS
     _QModrpackPodr
-    _QModrpack_corePaccess_workspace
     _QModrpack_corePcheck_inputs
     _QModrpack_corePcheck_jac
     _QModrpack_corePcheck_jac_curv
@@ -20,7 +19,6 @@ EXPORTS
     _QModrpack_corePfpvb
     _QModrpack_corePfpvd
     _QModrpack_corePhstep
-    _QModrpack_corePinit_work
     _QModrpack_corePjac_cdiff
     _QModrpack_corePjac_fwdiff
     _QModrpack_corePlcstep

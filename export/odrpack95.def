@@ -27,7 +27,6 @@ EXPORTS
     __odrpack_core_MOD___def_init_odrpack_core_Odrpack_model DATA
     __odrpack_core_MOD___vtab___iso_c_binding_C_ptr DATA
     __odrpack_core_MOD___vtab_odrpack_core_Odrpack_model DATA
-    __odrpack_core_MOD_access_workspace
     __odrpack_core_MOD_check_inputs
     __odrpack_core_MOD_check_jac
     __odrpack_core_MOD_check_jac_curv
@@ -43,7 +42,6 @@ EXPORTS
     __odrpack_core_MOD_fpvb
     __odrpack_core_MOD_fpvd
     __odrpack_core_MOD_hstep
-    __odrpack_core_MOD_init_work
     __odrpack_core_MOD_jac_cdiff
     __odrpack_core_MOD_jac_fwdiff
     __odrpack_core_MOD_lcstep
