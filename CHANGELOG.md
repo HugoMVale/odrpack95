@@ -44,6 +44,8 @@ was not weighted.
 freedom, so the residual variance, the standard deviations and the confidence intervals could be too small.
 * **Weights**: If `we` holds full matrices and there are more responses than observations (`q > n`), the work arrays were written out of
 bounds. The results could be wrong without any indication (e.g. `beta` returned unchanged), or the program could crash.
+* **Reports**: The long initial report (e.g. `iprint = 2000`) failed if there was only one observation. Depending on the compiler, the
+program crashed, or the observation was printed twice.
 * **Triangular systems**: `solve_trl` (in `odrpack_core`) read out of bounds with `job = 3`, and did not set all unknowns of zero
 diagonal elements to zero with `job = 2`. Fits are not affected.
 * **Bounds**: If `beta` was out of bounds, errors in the scales or step sizes (`info = 3xxxx`) were hidden by `info = 90100`. They are

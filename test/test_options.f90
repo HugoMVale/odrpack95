@@ -161,6 +161,7 @@ program test_options
    call test_error_messages()
    call test_shape_errors()
    call test_print_levels()
+   call test_report_one_observation()
 
    close (lun)
 
@@ -1040,6 +1041,33 @@ contains
       call check(nlines(2) > 0 .and. nlines(3) > nlines(2), 'short and long reports')
 
    end subroutine test_print_levels
+
+   subroutine test_report_one_observation()
+   !! The long initial report lists the first and the last observation, or the only one.
+
+      type(odrpack_model) :: line
+      real(dp) :: beta(1), xl(2, 1), yl(2, 1)
+      integer :: k, nobs, info, unit, nlines(2)
+
+      line%fcn => fcn_line
+      xl(:, 1) = [1.0_dp, 2.0_dp]
+      yl(:, 1) = [2.1_dp, 3.9_dp]
+      do k = 0, 2, 2
+         ! ODR and OLS
+         do nobs = 1, 2
+            open (newunit=unit, status='scratch')
+            beta = 1.0_dp
+            call odr(line, nobs, 1, 1, 1, beta, yl(1:nobs, :), xl(1:nobs, :), job=k, iprint=2000, &
+                     lunrpt=unit, lunerr=unit, info=info)
+            call check(info >= 1 .and. info <= 3, 'one observation, info')
+            nlines(nobs) = count_lines(unit)
+            close (unit)
+         end do
+         ! One line less for X, and one for Y
+         call check(nlines(1) == nlines(2) - 2, 'one observation, report')
+      end do
+
+   end subroutine test_report_one_observation
 
    subroutine check(passed, label)
    !! Report a failed check and stop.

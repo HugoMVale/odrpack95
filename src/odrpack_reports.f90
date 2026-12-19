@@ -578,7 +578,7 @@ contains
          if (isodr) then
             do j = 1, m
                tempc0 = '1,'
-               do i = 1, n, n - 1
+               do i = 1, n, max(n - 1, 1)
 
                   if (ifixx(1, 1) < 0) then
                      tempc1 = '   NO'
@@ -681,7 +681,7 @@ contains
 
             do j = 1, m
                tempc0 = '1,'
-               do i = 1, n, n - 1
+               do i = 1, n, max(n - 1, 1)
                   if (m <= 9) then
                      write (lunrpt, 5110) &
                         tempc0, j, x(i, j)
@@ -701,7 +701,7 @@ contains
             write (lunrpt, 3100)
             do l = 1, q
                tempc0 = '1,'
-               do i = 1, n, n - 1
+               do i = 1, n, max(n - 1, 1)
                   if (we(1, 1, 1) < zero) then
                      temp1 = abs(we(1, 1, 1))
                   elseif (ldwe == 1) then
