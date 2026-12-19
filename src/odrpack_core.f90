@@ -1426,7 +1426,8 @@ contains
                          fjacb, isodr, fjacd, nfev, istop, info, &
                          lower, upper)
       end if
-      if (istop < 0 .or. info >= 10000) then
+      ! INFO may contain a previous error, which does not affect this Jacobian
+      if (istop < 0 .or. info == 60001) then
          return
       elseif (.not. isodr) then
          ! Try to detect whether the user has computed JFACD within FCN in the OLS case

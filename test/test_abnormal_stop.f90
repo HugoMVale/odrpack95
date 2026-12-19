@@ -172,7 +172,9 @@ contains
       real(dp) :: x(n, m), y(n, q), delta(n, m), eps(n), beta(np), lower(np), t
       real(dp), allocatable :: rwork(:)
       integer, allocatable :: iwork(:)
+      real(dp) :: sd(np, 2)
       logical :: overflow
+      integer :: l(52)
       integer :: i, j, info, lrwork, liwork, lunrpt, nstops
 
       model%fcn => fcn_implicit
@@ -252,6 +254,25 @@ contains
          call check_implicit(.not. overflow, 'overflow', 31, info)
       end do
       deficient = .false.
+
+      ! The standard deviations after such an error are nearly the same with a new Jacobian (1) and with
+      ! the last one (2)
+      do i = 1, 2
+         ncalls = 0
+         beta = start
+         call odr(model, n, m, q, np, beta, y, x, job=31 + 100*(i - 1), iprint=0, info=info, &
+                  rwork=rwork, iwork=iwork)
+         call check_implicit(info == 60100, 'standard deviations, info', 31 + 100*(i - 1), info)
+         call loc_rwork(n, m, q, np, 1, 1, .true., &
+                        l(1), l(2), l(3), l(4), l(5), l(6), l(7), l(8), l(9), l(10), &
+                        l(11), l(12), l(13), l(14), l(15), l(16), l(17), l(18), l(19), l(20), &
+                        l(21), l(22), l(23), l(24), l(25), l(26), l(27), l(28), l(29), l(30), &
+                        l(31), l(32), l(33), l(34), l(35), l(36), l(37), l(38), l(39), l(40), &
+                        l(41), l(42), l(43), l(44), l(45), l(46), l(47), l(48), l(49), l(50), &
+                        l(51), l(52))
+         sd(:, i) = rwork(l(5):l(5) + np - 1)
+      end do
+      call check_implicit(all(abs(sd(:, 1) - sd(:, 2)) <= 5.0e-3_dp*sd(:, 2)), 'standard deviations', 31, info)
 
       ! The computations may recover from a numerical error with the next penalty value
       reject_to = reject_from + 110

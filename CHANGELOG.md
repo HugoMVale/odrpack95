@@ -32,6 +32,8 @@ affected.
 * **Derivative check**: If `beta` starts close to a bound, one function evaluation was counted as a Jacobian evaluation in the report.
 * **Implicit models**: If a very large number of steps in a row were rejected, the size of the trust region became zero, which caused
 a division by zero. The program crashed if floating-point exceptions were trapped.
+* **Implicit models**: The standard deviations were wrong if the fit ended with a numerical error (`info = 6xxxx`), because the Jacobian
+was not weighted.
 * **Confidence intervals**: The 95% confidence intervals in the printed reports were slightly too wide for 7 or more degrees of freedom
 (0.25% for 7, less than 0.01% from 20 on).
 * **Triangular systems**: `solve_trl` (in `odrpack_core`) read out of bounds with `job = 3`, and did not set all unknowns of zero
