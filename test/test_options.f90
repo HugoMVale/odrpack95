@@ -162,6 +162,7 @@ program test_options
    call test_shape_errors()
    call test_print_levels()
    call test_report_one_observation()
+   call test_report_large_numbers()
 
    close (lun)
 
@@ -762,7 +763,9 @@ contains
          call check(info == 60001, 'steps out of bounds, implicit, info')
          call check(all(abs(betac - startc) <= 0.0_dp), 'steps out of bounds, implicit, start')
 
-         ! The final report is printed once
+         ! The final report is printed once, without repeated words
+         call check(has_line(unit, 'derivatives or a poor choice of problem'), &
+                    'steps out of bounds, implicit, reason')
          rewind (unit)
          nreports = 0
          do
@@ -1019,6 +1022,24 @@ contains
 
    end function count_lines
 
+   logical function has_line(unit, text) result(res)
+   !! Whether a file has a line with the given text.
+
+      integer, intent(in) :: unit
+      character(len=*), intent(in) :: text
+      character(len=200) :: line
+      integer :: ios
+
+      rewind (unit)
+      res = .false.
+      do
+         read (unit, '(a)', iostat=ios) line
+         if (ios /= 0) exit
+         res = res .or. index(line, text) > 0
+      end do
+
+   end function has_line
+
    subroutine test_print_levels()
    !! The reports do not affect the results. From level 3, they are also written to standard output.
 
@@ -1068,6 +1089,53 @@ contains
       end do
 
    end subroutine test_report_one_observation
+
+   subroutine test_report_large_numbers()
+   !! Row numbers with more than two digits, and JOB with more than five, are printed in full.
+
+      integer, parameter :: nl = 101
+      type(odrpack_model) :: line
+      real(dp), allocatable :: rwork(:)
+      integer, allocatable :: iwork(:)
+      real(dp) :: beta(1), xl(nl, 1), yl(nl, 1)
+      integer :: k, info, unit, lrwork, liwork
+
+      line%fcn => fcn_line
+      call workspace_dimensions(nl, 1, 1, 1, .true., lrwork, liwork)
+      allocate (rwork(lrwork), iwork(liwork))
+      do k = 99, 101
+         ! The first row without zeros is checked
+         xl = 0.0_dp
+         xl(k:, 1) = 2.0_dp
+         yl = 2*xl + 0.1_dp
+         open (newunit=unit, status='scratch')
+         beta = 1.0_dp
+         call odr(line, nl, 1, 1, 1, beta, yl, xl, job=20, iprint=1000, lunrpt=unit, lunerr=unit, &
+                  info=info, rwork=rwork, iwork=iwork)
+         call check(info >= 1 .and. info <= 3, 'large numbers, info')
+         if (k == 99) then
+            call check(has_line(unit, '          DELTA(99, 1)     1.00E+00'), 'two digits, delta')
+            call check(has_line(unit, '          X(99, 1)   2.00000000E+00'), 'two digits, x')
+            call check(has_line(unit, '          JOB = 00020'), 'five digits, job')
+         else
+            call check(has_line(unit, merge('       DELTA(  100, 1)     1.00E+00', &
+                                            '       DELTA(  101, 1)     1.00E+00', k == 100)), &
+                       'three digits, delta')
+            call check(has_line(unit, merge('       X(  100, 1)   2.00000000E+00', &
+                                            '       X(  101, 1)   2.00000000E+00', k == 100)), &
+                       'three digits, x')
+         end if
+         close (unit)
+      end do
+
+      open (newunit=unit, status='scratch')
+      call odr(line, nl, 1, 1, 1, beta, yl, xl, job=100020, maxit=1, iprint=1000, lunrpt=unit, &
+               lunerr=unit, info=info, rwork=rwork, iwork=iwork)
+      call check(has_line(unit, '          JOB = 100020'), 'six digits, job')
+      call check(has_line(unit, ' A=10 ==> fit is a restart.'), 'six digits, restart')
+      close (unit)
+
+   end subroutine test_report_large_numbers
 
    subroutine check(passed, label)
    !! Report a failed check and stop.

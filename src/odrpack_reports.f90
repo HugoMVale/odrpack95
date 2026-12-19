@@ -396,6 +396,7 @@ contains
       character(len=2) :: tempc0
       character(len=5) :: tempc1
       character(len=13) :: tempc2
+      character(len=10) :: tempc3
 
       ! Variable Definitions (alphabetically)
       !  I:       An indexing variable.
@@ -410,6 +411,7 @@ contains
       !  TEMPC0:  A temporary CHARACTER*2 value.
       !  TEMPC1:  A temporary CHARACTER*5 value.
       !  TEMPC2:  A temporary CHARACTER*13 value.
+      !  TEMPC3:  A temporary CHARACTER*10 value.
       !  TEMP1:   A temporary REAL (wp) value.
       !  TEMP2:   A temporary REAL (wp) value.
       !  TEMP3:   A temporary REAL (wp) value.
@@ -423,7 +425,13 @@ contains
       job3 = mod(job, 1000)/100
       job4 = mod(job, 100)/10
       job5 = mod(job, 10)
-      write (lunrpt, 1100) job
+      ! (a restart can be requested with more than five digits)
+      if (job <= 99999) then
+         write (tempc3, '(I5.5)') job
+      else
+         write (tempc3, '(I0)') job
+      end if
+      write (lunrpt, 1100) trim(tempc3)
       if (restart) then
          write (lunrpt, 1110) job1
       else
@@ -743,10 +751,10 @@ contains
            '          (number unfixed = ', I5, ')')
 1100  format &
          (/' --- Control Values:'/ &
-           '          JOB = ', I5.5/ &
+           '          JOB = ', A/ &
            '              = ABCDE, where')
 1110  format &
-         ('                       A=', I1, ' ==> fit is a restart.')
+         ('                       A=', I0, ' ==> fit is a restart.')
 1111  format &
          ('                       A=', I1, ' ==> fit is not a restart.')
 1120  format &
@@ -1465,7 +1473,7 @@ contains
           '                               possibly indicating', &
           ' a discontinuity in the'/ &
           '                               derivatives or a poor', &
-          ' poor choice of problem'/ &
+          ' choice of problem'/ &
           '                               scale or weights.')
 1060  format &
          ('                       A=', I1, ' ==> unexpected value,', &
@@ -2196,17 +2204,21 @@ contains
       integer :: i, j, k, l
       character(len=1) :: flag
       character(len=3) :: typ
+      character(len=25) :: fmt1
+      character(len=22) :: label
 
       ! Local arrays
       logical :: ftnote(0:9)
 
       ! Variable Definitions (alphabetically)
       !  FLAG:    The character string indicating highly questionable results.
+      !  FMT1:    The format for the names of the elements of DELTA and X.
       !  FTNOTE:  The array controling footnotes.
       !  I:       An index variable.
       !  J:       An index variable.
       !  K:       An index variable.
       !  L:       An index variable.
+      !  LABEL:   The name of an element of DELTA or X.
       !  TYP:     The character string indicating solution type, ODR or OLS.
 
       ! Set up for footnotes
@@ -2242,6 +2254,13 @@ contains
       end if
       write (lunerr, 1000) typ
 
+      ! Row numbers with more than two digits take the place of leading blanks
+      if (nrow <= 99) then
+         fmt1 = "(3X, A, I2, ',', I2, ')')"
+      else
+         fmt1 = "(A, I5, ',', I2, ')')"
+      end if
+
       do l = 1, q
 
          write (lunerr, 2100) l, nrow
@@ -2269,6 +2288,7 @@ contains
          end do
          if (isodr) then
             do i = 1, m
+               write (label, fmt1) '       DELTA(', nrow, i
                k = msgd(l, i)
                if (k == 7) then
                   flag = '*'
@@ -2276,11 +2296,11 @@ contains
                   flag = ' '
                end if
                if (k <= -1) then
-                  write (lunerr, 4100) nrow, i
+                  write (lunerr, 4100) label
                elseif (k == 0) then
-                  write (lunerr, 4200) nrow, i, fjacd(nrow, i, l), diff(l, np + i), flag
+                  write (lunerr, 4200) label, fjacd(nrow, i, l), diff(l, np + i), flag
                elseif (k >= 1) then
-                  write (lunerr, 4300) nrow, i, fjacd(nrow, i, l), diff(l, np + i), flag, k
+                  write (lunerr, 4300) label, fjacd(nrow, i, l), diff(l, np + i), flag, k
                end if
             end do
          end if
@@ -2314,7 +2334,8 @@ contains
       write (lunerr, 8100) nrow
 
       do j = 1, m
-         write (lunerr, 8110) nrow, j, xplusd(nrow, j)
+         write (label, fmt1) '       X(', nrow, j
+         write (lunerr, 8110) trim(label), xplusd(nrow, j)
       end do
 
       ! Format statements
@@ -2339,11 +2360,11 @@ contains
              'Questionable (see note ', I1, ')')
 3500  format('             BETA(', I3, ')', 1P, 13X, 13X, 3X, A1, &
              'Small bounds (see note ', I1, ')')
-4100  format('          DELTA(', I2, ',', I2, ')', '       ---   ', &
+4100  format(A, '       ---   ', &
              '       ---   ', '    Unchecked')
-4200  format('          DELTA(', I2, ',', I2, ')', 1P, 2E13.2, 3X, A1, &
+4200  format(A, 1P, 2E13.2, 3X, A1, &
              'Verified')
-4300  format('          DELTA(', I2, ',', I2, ')', 1P, 2E13.2, 3X, A1, &
+4300  format(A, 1P, 2E13.2, 3X, A1, &
              'Questionable (see note ', I1, ')')
 5000  format &
          (/'     NOTES:')
@@ -2414,7 +2435,7 @@ contains
            I5// &
            '       -values of the explanatory variables at this row'/)
 8110  format &
-         (10X, 'X(', I2, ',', I2, ')', 1X, 1P, 3E16.8)
+         (A, 1X, 1P, 3E16.8)
 
    end subroutine print_error_derivative
 
