@@ -48,13 +48,13 @@ jobs:
         run: |
           meson setup --wipe build_debug --buildtype=debug --backend=ninja -Dbuild_tests=true -Dbuild_examples=true
           meson compile -C build_debug
-          meson test -C build_debug
+          meson test -C build_debug --print-errorlogs
 
       - name: Test Release
         run: |
           meson setup --wipe build_release --buildtype=release --backend=ninja -Dbuild_tests=true -Dbuild_examples=true
           meson compile -C build_release
-          meson test -C build_release
+          meson test -C build_release --print-errorlogs
 
       - name: Test Shared Library
         run: |
