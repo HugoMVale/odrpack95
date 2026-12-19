@@ -131,6 +131,22 @@ To run the tests, do:
 ctest --test-dir builddir
 ```
 
+### Installation
+
+`meson install -C builddir` or `cmake --install builddir` installs the library, the C header, the Fortran modules and the
+licences. The header and the modules are placed in `include/odrpack`. To compile a program with the installed library, for example
+in `/usr/local`, do:
+
+```sh
+gfortran -I/usr/local/include/odrpack program.f90 -L/usr/local/lib -lodrpack95
+gcc -c -I/usr/local/include program.c && gfortran program.o -L/usr/local/lib -lodrpack95
+```
+
+* The directory of the library can have another name, such as `lib64` or `lib/x86_64-linux-gnu`.
+* If the library is static and was not built with the reference BLAS, also link with the BLAS library (e.g. `-lopenblas`).
+* The modules can only be used with the compiler that built the library.
+* If `odrpack95` is a Meson subproject, the header, the modules and the static library are not installed.
+
 ## Licence
 
 * The original ODERPACK95 code is [public domain](https://github.com/scipy/scipy/issues/7107#issuecomment-307378785).

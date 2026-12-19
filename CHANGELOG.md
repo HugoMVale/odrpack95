@@ -28,6 +28,8 @@ their module are no longer accessible, nor exported by the shared library: `chec
 
 * **Fortran API**: `stop_message` returns the message corresponding to an `info` code. Previously, this was only possible from C,
 with `stop_message_c`.
+* **Installation**: Meson and CMake now also install the C header and the Fortran modules, and Meson the static library. Previously,
+the installed library could not be used without the source code.
 
 ### Fixed
 

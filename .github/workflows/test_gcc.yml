@@ -116,3 +116,57 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./coverage.xml
           verbose: false
+
+  # Use the installed library, without the source code
+  install:
+    runs-on: ubuntu-latest
+    needs: test_quick
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [meson, cmake]
+        shared: ["true", "false"]
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran meson ninja-build cmake
+
+      - name: Install with Meson
+        if: matrix.build == 'meson'
+        run: |
+          meson setup build_install -Dbuild_shared=${{ matrix.shared }} -Dblas_option=refblas \
+            --prefix="$PWD/stage" --libdir=lib
+          meson install -C build_install
+
+      - name: Install with CMake
+        if: matrix.build == 'cmake'
+        run: |
+          cmake -B build_install -DBUILD_SHARED=${{ matrix.shared }} -DBLAS_OPTION=refblas \
+            -DCMAKE_INSTALL_PREFIX="$PWD/stage" -DCMAKE_INSTALL_LIBDIR=lib
+          cmake --build build_install
+          cmake --install build_install
+
+      - name: Use the Installed Library
+        run: |
+          mkdir consumer
+          cat > consumer/consumer.c <<'EOF'
+          #include <odrpack/odrpack.h>
+          int main(void) {
+              int n = 10, m = 1, q = 1, np = 2, lrwork = 0, liwork = 0;
+              bool isodr = true;
+              workspace_dimensions_c(&n, &m, &q, &np, &isodr, &lrwork, &liwork);
+              return (lrwork > 0 && liwork > 0) ? 0 : 1;
+          }
+          EOF
+          gcc -c -Istage/include consumer/consumer.c -o consumer/consumer.o
+          gfortran consumer/consumer.o -Lstage/lib -lodrpack95 -o consumer/consumer_c
+          gfortran -Jconsumer -Istage/include/odrpack example/example5.f90 -Lstage/lib -lodrpack95 \
+            -o consumer/consumer_f
+          export LD_LIBRARY_PATH="$PWD/stage/lib"
+          ./consumer/consumer_c
+          ./consumer/consumer_f

@@ -147,11 +147,30 @@ else
   odrpack_lib = static_library(
     meson.project_name(),
     sources: all_sources,
-    dependencies: alls_deps
+    dependencies: alls_deps,
+    install: not meson.is_subproject()
   )
 endif
 
 incdir = include_directories('c/include')
+
+# Files needed to use the installed library: the C header and, next to it, the Fortran modules.
+# They are not installed with another project, whose packages should only contain its own files.
+if not meson.is_subproject()
+  install_headers('c/include/odrpack/odrpack.h', subdir: 'odrpack')
+  python_install = find_program('python3', 'python', required: false)
+  if python_install.found()
+    meson.add_install_script(
+      python_install,
+      files('scripts/install_modules.py'),
+      odrpack_lib.full_path() + '.p',
+      get_option('includedir') / 'odrpack',
+    )
+  else
+    warning('Python not found: the Fortran module files will not be installed.')
+  endif
+endif
+
 odrpack_dep = declare_dependency(
   include_directories: [incdir],
   link_with: [odrpack_lib]

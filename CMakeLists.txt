@@ -161,7 +161,9 @@ if(BUILD_SHARED)
 endif()
 
 # Expose the module directory to targets that link with odrpack95
-target_include_directories(odrpack95 PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
+set(MODULE_DIR ${CMAKE_CURRENT_BINARY_DIR}/modules)
+set_target_properties(odrpack95 PROPERTIES Fortran_MODULE_DIRECTORY ${MODULE_DIR})
+target_include_directories(odrpack95 PUBLIC ${MODULE_DIR})
 
 # Build examples if requested
 if(BUILD_EXAMPLES)
@@ -201,6 +203,11 @@ install(TARGETS odrpack95
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
+
+# The C header and, next to it, the Fortran modules
+install(FILES c/include/odrpack/odrpack.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/odrpack)
+install(DIRECTORY ${MODULE_DIR}/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/odrpack
+    FILES_MATCHING PATTERN "*.mod")
 
 # The license of the vendored BLAS routines must accompany them
 if(BLAS_SOURCE)
