@@ -21,12 +21,16 @@ endif()
 
 get_filename_component(PROJECT_SOURCE_DIR_ABS "${CMAKE_SOURCE_DIR}" ABSOLUTE)
 
+# Helpers shared by the tests
+add_library(test_utils STATIC test_utils.f90)
+target_link_libraries(test_utils PUBLIC odrpack95)
+
 foreach(t IN LISTS tests)
     set(testname "test-${t}")
     set(sourcefile "test_${t}.f90")
 
     add_executable(${testname} ${sourcefile})
-    target_link_libraries(${testname} PRIVATE odrpack95)
+    target_link_libraries(${testname} PRIVATE test_utils)
 
     add_test(NAME ${t} COMMAND ${testname})
 

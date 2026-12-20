@@ -29,6 +29,7 @@ program test_core
    !! Unit tests of the low-level procedures. The expected values are known in closed form.
 
    use iso_fortran_env, only: dp => real64
+   use test_utils, only: check, iwork_locations, rwork_locations, pos_liwkmin, pos_lrwkmin
    implicit none
 
    real(dp), parameter :: tol = 1.0e-12_dp
@@ -53,23 +54,8 @@ contains
    subroutine test_workspace_locations()
    !! For invalid dimensions, all locations and minimum lengths are 1.
 
-      use odrpack_core, only: loc_iwork, loc_rwork
-      integer :: k(52)
-
-      k = 0
-      call loc_iwork(0, 1, 1, &
-                     k(1), k(2), k(3), k(4), k(5), k(6), k(7), k(8), k(9), k(10), k(11), k(12), &
-                     k(13), k(14), k(15), k(16), k(17), k(18), k(19), k(20), k(21), k(22), k(23))
-      call check(all(k(1:23) == 1), 'loc_iwork, invalid dimensions')
-
-      k = 0
-      call loc_rwork(0, 1, 1, 1, 1, 1, .true., &
-                     k(1), k(2), k(3), k(4), k(5), k(6), k(7), k(8), k(9), k(10), k(11), k(12), &
-                     k(13), k(14), k(15), k(16), k(17), k(18), k(19), k(20), k(21), k(22), k(23), &
-                     k(24), k(25), k(26), k(27), k(28), k(29), k(30), k(31), k(32), k(33), k(34), &
-                     k(35), k(36), k(37), k(38), k(39), k(40), k(41), k(42), k(43), k(44), k(45), &
-                     k(46), k(47), k(48), k(49), k(50), k(51), k(52))
-      call check(all(k == 1), 'loc_rwork, invalid dimensions')
+      call check(all(iwork_locations(0, 1, 1) == 1), 'loc_iwork, invalid dimensions')
+      call check(all(rwork_locations(0, 1, 1, 1, 1, 1, .true.) == 1), 'loc_rwork, invalid dimensions')
 
    end subroutine test_workspace_locations
 
@@ -367,9 +353,9 @@ contains
    subroutine test_workspace_dimensions()
    !! `workspace_dimensions` has its own formulas, which must agree with the layout of the arrays.
 
-      use odrpack_core, only: loc_iwork, loc_rwork, workspace_dimensions
+      use odrpack_core, only: workspace_dimensions
       integer, parameter :: sizes(5) = [1, 2, 3, 4, 17]
-      integer :: i, j, k, l, n, m, q, np, lrwork, liwork, idx(52)
+      integer :: i, j, k, l, n, m, q, np, lrwork, liwork, iloc(pos_liwkmin), rloc(pos_lrwkmin)
       logical :: isodr, equal
 
       equal = .true.
@@ -384,20 +370,9 @@ contains
                   np = sizes(l)
                   call workspace_dimensions(n, m, q, np, isodr, lrwork, liwork)
                   ! The last location is the smallest acceptable length
-                  call loc_iwork(m, q, np, &
-                                 idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), &
-                                 idx(9), idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), &
-                                 idx(17), idx(18), idx(19), idx(20), idx(21), idx(22), idx(23))
-                  equal = equal .and. liwork == idx(23)
-                  call loc_rwork(n, m, q, np, n, q, isodr, &
-                                 idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), &
-                                 idx(9), idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), &
-                                 idx(17), idx(18), idx(19), idx(20), idx(21), idx(22), idx(23), idx(24), &
-                                 idx(25), idx(26), idx(27), idx(28), idx(29), idx(30), idx(31), idx(32), &
-                                 idx(33), idx(34), idx(35), idx(36), idx(37), idx(38), idx(39), idx(40), &
-                                 idx(41), idx(42), idx(43), idx(44), idx(45), idx(46), idx(47), idx(48), &
-                                 idx(49), idx(50), idx(51), idx(52))
-                  equal = equal .and. lrwork == idx(52)
+                  iloc = iwork_locations(m, q, np)
+                  rloc = rwork_locations(n, m, q, np, n, q, isodr)
+                  equal = equal .and. liwork == iloc(pos_liwkmin) .and. lrwork == rloc(pos_lrwkmin)
                end do
             end do
          end do
@@ -570,18 +545,5 @@ contains
       model%fcn => fcn
 
    end subroutine set_model
-
-   subroutine check(passed, label)
-   !! Report a failed check and stop.
-
-      logical, intent(in) :: passed
-      character(len=*), intent(in) :: label
-
-      if (.not. passed) then
-         write (*, *) 'failed: ', label
-         error stop 'Core procedures test failed'
-      end if
-
-   end subroutine check
 
 end program test_core

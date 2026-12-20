@@ -149,6 +149,8 @@ program test_options
    use odrpack, only: odr, odrpack_model, workspace_dimensions
    use test_options_m, only: fcn, fcn_line, fcn_rejected, fcn_waves, fcn_circle, fcn_helix, &
                              always_fjacd, start_rejected
+   use test_utils, only: check, converged, count_lines, has_line, iwork_locations, rwork_locations, &
+                         pos_idf, pos_ifix2, pos_sd
    implicit none
 
    integer, parameter :: n = 10, m = 2, q = 2, np = 2
@@ -208,7 +210,6 @@ contains
    subroutine test_covariance()
    !! Reusing the last Jacobian gives nearly the same standard deviations; they can also be skipped.
 
-      use odrpack_core, only: loc_rwork
       real(dp), allocatable :: rwork(:)
       integer, allocatable :: iwork(:)
       real(dp) :: beta(np), sd(np, 3)
@@ -216,20 +217,13 @@ contains
 
       call workspace_dimensions(n, m, q, np, .true., lrwork, liwork)
       allocate (rwork(lrwork), iwork(liwork))
-      call loc_rwork(n, m, q, np, 1, 1, .true., &
-                     idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), idx(9), &
-                     idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), idx(17), &
-                     idx(18), idx(19), idx(20), idx(21), idx(22), idx(23), idx(24), idx(25), &
-                     idx(26), idx(27), idx(28), idx(29), idx(30), idx(31), idx(32), idx(33), &
-                     idx(34), idx(35), idx(36), idx(37), idx(38), idx(39), idx(40), idx(41), &
-                     idx(42), idx(43), idx(44), idx(45), idx(46), idx(47), idx(48), idx(49), &
-                     idx(50), idx(51), idx(52))
+      idx = rwork_locations(n, m, q, np, 1, 1, .true.)
       do k = 1, 3
          beta = start
          call odr(model, n, m, q, np, beta, y, x, job=100*(k - 1), iprint=0, info=info, &
                   rwork=rwork, iwork=iwork)
-         call check(info >= 1 .and. info <= 3, 'covariance, info')
-         sd(:, k) = rwork(idx(5):idx(5) + np - 1)
+         call check(converged(info), 'covariance, info')
+         sd(:, k) = rwork(idx(pos_sd):idx(pos_sd) + np - 1)
       end do
       call check(all(sd(:, 1) > 0.0_dp), 'covariance, recomputed')
       call check(all(abs(sd(:, 2) - sd(:, 1)) <= 1.0e-3_dp*sd(:, 1)), 'covariance, last Jacobian')
@@ -240,7 +234,6 @@ contains
    subroutine test_degrees_of_freedom()
    !! An observation that only depends on DELTA counts as a degree of freedom.
 
-      use odrpack_core, only: loc_iwork
       type(odrpack_model) :: line
       real(dp), allocatable :: rwork(:)
       integer, allocatable :: iwork(:)
@@ -254,19 +247,15 @@ contains
       allocate (rwork(lrwork), iwork(liwork))
       beta = 1.0_dp
       call odr(line, 5, 1, 1, 1, beta, yl, xl, job=30, iprint=0, info=info, rwork=rwork, iwork=iwork)
-      call loc_iwork(1, 1, 1, &
-                     idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), idx(9), &
-                     idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), idx(17), &
-                     idx(18), idx(19), idx(20), idx(21), idx(22), idx(23))
-      call check(info >= 1 .and. info <= 3, 'degrees of freedom, info')
-      call check(iwork(idx(7)) == 4, 'degrees of freedom')
+      idx = iwork_locations(1, 1, 1)
+      call check(converged(info), 'degrees of freedom, info')
+      call check(iwork(idx(pos_idf)) == 4, 'degrees of freedom')
 
    end subroutine test_degrees_of_freedom
 
    subroutine test_zero_weights()
    !! Observations with zero weight are no degrees of freedom, also if parameters are fixed.
 
-      use odrpack_core, only: loc_iwork
       integer, parameter :: jobs(4) = [0, 2, 30, 32]
       real(dp), allocatable :: rwork(:)
       integer, allocatable :: iwork(:)
@@ -275,10 +264,7 @@ contains
 
       we = 1.0_dp
       we(n - 1:n, :, :) = 0.0_dp
-      call loc_iwork(m, q, np, &
-                     idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), idx(9), &
-                     idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), idx(17), &
-                     idx(18), idx(19), idx(20), idx(21), idx(22), idx(23))
+      idx = iwork_locations(m, q, np)
       do j = 1, size(jobs)
          call workspace_dimensions(n, m, q, np, mod(jobs(j), 10) == 0, lrwork, liwork)
          allocate (rwork(lrwork), iwork(liwork))
@@ -289,8 +275,8 @@ contains
             beta(k) = truth(k)
             call odr(model, n, m, q, np, beta, y, x, we=we, ifixb=ifixb, job=jobs(j), iprint=0, &
                      info=info, rwork=rwork, iwork=iwork)
-            call check(info >= 1 .and. info <= 3, 'zero weights, info')
-            call check(iwork(idx(7)) == n - 3, 'zero weights, degrees of freedom')
+            call check(converged(info), 'zero weights, info')
+            call check(iwork(idx(pos_idf)) == n - 3, 'zero weights, degrees of freedom')
          end do
          deallocate (rwork, iwork)
       end do
@@ -338,7 +324,6 @@ contains
    subroutine test_restart()
    !! A fit continued with the default options reaches the solution of an uninterrupted one.
 
-      use odrpack_core, only: loc_iwork
       real(dp), allocatable :: rwork(:)
       integer, allocatable :: iwork(:)
       real(dp) :: beta(np), ref(np), delta(n, m), beta1(np), delta1(n, m)
@@ -346,7 +331,7 @@ contains
 
       ref = start
       call odr(model, n, m, q, np, ref, y, x, iprint=0, info=info)
-      call check(info >= 1 .and. info <= 3, 'restart, reference')
+      call check(converged(info), 'restart, reference')
 
       call workspace_dimensions(n, m, q, np, .true., lrwork, liwork)
       allocate (rwork(lrwork), iwork(liwork))
@@ -357,19 +342,19 @@ contains
       call check(info == 4, 'restart, first call')
       call odr(model, n, m, q, np, beta, y, x, delta=delta, job=10000, lunrpt=lun, lunerr=lun, &
                info=info, rwork=rwork, iwork=iwork)
-      call check(info >= 1 .and. info <= 3, 'restart, second call')
+      call check(converged(info), 'restart, second call')
       call check(all(abs(beta - ref) <= 1.0e-6_dp), 'restart, solution')
 
       ! New tolerances are taken into account. The fit has converged, so this takes few iterations
       call odr(model, n, m, q, np, beta, y, x, delta=delta, job=10000, partol=1.0e-4_dp, &
                sstol=1.0e-4_dp, iprint=0, info=info, rwork=rwork, iwork=iwork)
-      call check(info >= 1 .and. info <= 3, 'restart, tolerances')
+      call check(converged(info), 'restart, tolerances')
       call check(all(abs(beta - ref) <= 1.0e-6_dp), 'restart, tolerances, solution')
 
       ! Values of JOB with more than five digits are a restart as well
       call odr(model, n, m, q, np, beta, y, x, delta=delta, job=100000, iprint=0, info=info, &
                rwork=rwork, iwork=iwork)
-      call check(info >= 1 .and. info <= 3, 'restart, six digits')
+      call check(converged(info), 'restart, six digits')
       call check(all(abs(beta - ref) <= 1.0e-6_dp), 'restart, six digits, solution')
 
       ! Without further iterations, the result is the same as for a new fit, and nothing changes
@@ -380,10 +365,7 @@ contains
       call check(info == 4, 'restart without iterations, first call')
       beta1 = beta
       delta1 = delta
-      call loc_iwork(m, q, np, &
-                     idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), idx(9), &
-                     idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), idx(17), &
-                     idx(18), idx(19), idx(20), idx(21), idx(22), idx(23))
+      idx = iwork_locations(m, q, np)
       do k = 0, 2
          ! With the covariance matrix from a new Jacobian, from the last one, and without it
          call odr(model, n, m, q, np, beta, y, x, delta=delta, job=10000 + 100*k, maxit=0, iprint=0, &
@@ -391,7 +373,7 @@ contains
          call check(info == 4, 'restart without iterations, info')
          call check(all(abs(beta - beta1) <= 0.0_dp) .and. all(abs(delta - delta1) <= 0.0_dp), &
                     'restart without iterations, solution')
-         call check(all(iwork(idx(3):idx(3) + np - 1) == 1), 'restart without iterations, estimated')
+         call check(all(iwork(idx(pos_ifix2):idx(pos_ifix2) + np - 1) == 1), 'restart without iterations, estimated')
       end do
 
    end subroutine test_restart
@@ -399,7 +381,6 @@ contains
    subroutine test_implicit()
    !! The initial penalty does not affect the solution; few iterations are reported as such.
 
-      use odrpack_core, only: loc_iwork
       integer, parameter :: nc = 20, npc = 3
       type(odrpack_model) :: circle
       real(dp) :: xc(nc, m), yc(nc, 1), beta(npc), ref(npc), we(1, 1, 1), t
@@ -457,16 +438,13 @@ contains
       call check(all(abs(restarted(:, 2) - restarted(:, 1)) <= 0.0_dp), 'implicit, restart, six digits')
 
       ! All parameters are marked as estimated, with and without covariance matrix
-      call loc_iwork(m, 1, npc, &
-                     idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), idx(9), &
-                     idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), idx(17), &
-                     idx(18), idx(19), idx(20), idx(21), idx(22), idx(23))
+      idx = iwork_locations(m, 1, npc)
       do k = 0, 2
          beta = startc
          call odr(circle, nc, m, 1, npc, beta, yc, xc, job=100*k + 1, iprint=0, info=info, &
                   rwork=rwork, iwork=iwork)
          call check(info == 2, 'implicit, covariance')
-         call check(all(iwork(idx(3):idx(3) + npc - 1) == 1), 'implicit, estimated')
+         call check(all(iwork(idx(pos_ifix2):idx(pos_ifix2) + npc - 1) == 1), 'implicit, estimated')
       end do
 
    end subroutine test_implicit
@@ -534,7 +512,7 @@ contains
          ref = start
          dref = 0.0_dp
          call odr(model, n, m, q, np, ref, y, x, delta=dref, we=wen, wd=wdn, job=i, iprint=0, info=info)
-         call check(info >= 1 .and. info <= 3, 'full weights, info')
+         call check(converged(info), 'full weights, info')
 
          beta = start
          delta = 0.0_dp
@@ -584,7 +562,7 @@ contains
       integer, intent(in) :: info
       real(dp), intent(in) :: beta(np), ref(np), delta(n, m), dref(n, m)
 
-      call check(info >= 1 .and. info <= 3, label//', info')
+      call check(converged(info), label//', info')
       call check(all(abs(beta - ref) <= 1.0e-6_dp), label//', beta')
       call check(all(abs(delta - dref) <= 1.0e-5_dp), label//', delta')
 
@@ -612,11 +590,11 @@ contains
          ref = 1.0_dp
          call odr(waves, nw, 1, qw, 1, ref, yw, xw, we=wediag, job=k, iprint=0, info=info, &
                   lower=[-5.0_dp], upper=[5.0_dp])
-         call check(info >= 1 .and. info <= 3, 'many responses, diagonal weights')
+         call check(converged(info), 'many responses, diagonal weights')
          beta = 1.0_dp
          call odr(waves, nw, 1, qw, 1, beta, yw, xw, we=wefull, job=k, iprint=0, info=info, &
                   lower=[-5.0_dp], upper=[5.0_dp])
-         call check(info >= 1 .and. info <= 3, 'many responses, full weights')
+         call check(converged(info), 'many responses, full weights')
          call check(all(abs(beta - ref) <= 1.0e-8_dp) .and. abs(beta(1) - 1.5_dp) < 0.1_dp, &
                     'many responses, beta')
       end do
@@ -660,7 +638,7 @@ contains
          dref = 0.01_dp
          call odr(model, n, m, q, np, ref, y, xz, delta=dref, ifixx=reshape([1, 0], [1, m]), &
                   scld=reshape([1.0_dp, 1.0_dp], [1, m]), job=jobs(k), iprint=0, info=info)
-         call check(info >= 1 .and. info <= 3, 'fixed column, info')
+         call check(converged(info), 'fixed column, info')
          call check(all(abs(dref(:, 2)) <= 0.0_dp) .and. any(abs(dref(:, 1)) > 0.0_dp), 'fixed column')
 
          ifixx(:, 1) = 1
@@ -681,7 +659,7 @@ contains
          call odr(model, n, m, q, np, beta, y, xz, delta=delta, ifixx=ifixx, job=jobs(k), &
                   iprint=0, info=info)
          ! The zero derivative of the model is reported as questionable (+1000) if it is checked
-         call check(mod(info, 1000) >= 1 .and. mod(info, 1000) <= 3, 'fixed elements, info')
+         call check(converged(mod(info, 1000)), 'fixed elements, info')
          call check(all(abs(delta) <= 0.0_dp .eqv. ifixx == 0), 'fixed elements')
       end do
 
@@ -705,7 +683,7 @@ contains
                beta = merge(lower, upper, side == 1)
                call odr(line, 5, 1, 1, 1, beta, yl, xl, job=j, lower=lower, upper=upper, &
                         iprint=0, info=info)
-               call check(info >= 1 .and. info <= 3, 'start at bound, info')
+               call check(converged(info), 'start at bound, info')
                call check(abs(beta(1) - 2*k) <= 1.0e-6_dp, 'start at bound, solution')
             end do
          end do
@@ -722,11 +700,11 @@ contains
 
       ref = start
       call odr(model, n, m, q, np, ref, y, x, ifixb=[1, 0], job=30, iprint=0, info=info)
-      call check(info >= 1 .and. info <= 3, 'fixed parameter, info')
+      call check(converged(info), 'fixed parameter, info')
       beta = start
       call odr(model, n, m, q, np, beta, y, x, job=30, ndigit=12, lower=[-10.0_dp, start(2)], &
                upper=[10.0_dp, start(2)], iprint=0, info=info)
-      call check(info >= 1 .and. info <= 3, 'equal bounds, info')
+      call check(converged(info), 'equal bounds, info')
       call check(abs(beta(2) - start(2)) <= 0.0_dp .and. abs(beta(1) - ref(1)) <= 1.0e-6_dp, 'equal bounds')
 
    end subroutine test_equal_bounds
@@ -1138,41 +1116,6 @@ contains
 
    end subroutine test_shape_errors
 
-   integer function count_lines(unit) result(res)
-   !! Number of lines written to a file.
-
-      integer, intent(in) :: unit
-      character(len=200) :: line
-      integer :: ios
-
-      rewind (unit)
-      res = 0
-      do
-         read (unit, '(a)', iostat=ios) line
-         if (ios /= 0) exit
-         res = res + 1
-      end do
-
-   end function count_lines
-
-   logical function has_line(unit, text) result(res)
-   !! Whether a file has a line with the given text.
-
-      integer, intent(in) :: unit
-      character(len=*), intent(in) :: text
-      character(len=200) :: line
-      integer :: ios
-
-      rewind (unit)
-      res = .false.
-      do
-         read (unit, '(a)', iostat=ios) line
-         if (ios /= 0) exit
-         res = res .or. index(line, text) > 0
-      end do
-
-   end function has_line
-
    subroutine test_report_no_freedom()
    !! Confidence intervals are only printed if there are degrees of freedom.
 
@@ -1187,7 +1130,7 @@ contains
          open (newunit=unit, status='scratch')
          beta = 1.0_dp
          call odr(line, k, 1, 1, 1, beta, y(:k, 1:1), x(:k, 1:1), job=2, iprint=1, lunrpt=unit, info=info)
-         call check(info >= 1 .and. info <= 3, 'no degrees of freedom, info')
+         call check(converged(info), 'no degrees of freedom, info')
          call check(has_line(unit, '95% Confidence') .eqv. freedom, 'no degrees of freedom, heading')
          call check(has_line(unit, ' to ') .eqv. freedom, 'no degrees of freedom, interval')
          call check(has_line(unit, 'confidence intervals were not computed') .neqv. freedom, &
@@ -1209,7 +1152,7 @@ contains
          beta = start
          call odr(model, n, m, q, np, beta, y, x, iprint=levels(k), lunrpt=unit, lunerr=unit, info=info)
          if (k == 1) ref = beta
-         call check(info >= 1 .and. info <= 3 .and. all(abs(beta - ref) <= 0.0_dp), 'print levels')
+         call check(converged(info) .and. all(abs(beta - ref) <= 0.0_dp), 'print levels')
 
          nlines(k) = count_lines(unit)
          close (unit)
@@ -1237,7 +1180,7 @@ contains
             beta = 1.0_dp
             call odr(line, nobs, 1, 1, 1, beta, yl(1:nobs, :), xl(1:nobs, :), job=k, iprint=2000, &
                      lunrpt=unit, lunerr=unit, info=info)
-            call check(info >= 1 .and. info <= 3, 'one observation, info')
+            call check(converged(info), 'one observation, info')
             nlines(nobs) = count_lines(unit)
             close (unit)
          end do
@@ -1269,7 +1212,7 @@ contains
          beta = 1.0_dp
          call odr(line, nl, 1, 1, 1, beta, yl, xl, job=20, iprint=1000, lunrpt=unit, lunerr=unit, &
                   info=info, rwork=rwork, iwork=iwork)
-         call check(info >= 1 .and. info <= 3, 'large numbers, info')
+         call check(converged(info), 'large numbers, info')
          if (k == 99) then
             call check(has_line(unit, '          DELTA(99, 1)     1.00E+00'), 'two digits, delta')
             call check(has_line(unit, '          X(99, 1)   2.00000000E+00'), 'two digits, x')
@@ -1315,7 +1258,7 @@ contains
       beta = 1.0_dp
       call odr(line, nl, 1, 1, 1, beta, yl, xl, job=22, iprint=1002, lunrpt=unit, lunerr=unit, &
                info=info)
-      call check(info >= 1 .and. info <= 3, 'many rows, info')
+      call check(converged(info), 'many rows, info')
       call check(has_line(unit, '            N = 100001          (number with nonzero weight = 100001)'), &
                  'many rows, n')
       call check(has_line(unit, 'of observation 100001'), 'many rows, derivative check')
@@ -1372,7 +1315,7 @@ contains
          beta = 1.0_dp
          call odr(line, 2, mc, 1, 1, beta, yc, xc, job=k, iprint=2000, lunrpt=unit, lunerr=unit, &
                   info=info)
-         call check(info >= 1 .and. info <= 3, 'many columns, info')
+         call check(converged(info), 'many columns, info')
          call check(has_line(unit, '        1, 9   1.000E+00'), 'many columns, one digit')
          call check(has_line(unit, '        1,99   1.000E+00'), 'many columns, two digits')
          call check(has_line(unit, '       1,100   1.000E+00'), 'many columns, three digits')
@@ -1402,18 +1345,5 @@ contains
       close (unit)
 
    end subroutine test_report_many_columns
-
-   subroutine check(passed, label)
-   !! Report a failed check and stop.
-
-      logical, intent(in) :: passed
-      character(len=*), intent(in) :: label
-
-      if (.not. passed) then
-         write (*, *) 'failed: ', label
-         error stop 'Options test failed'
-      end if
-
-   end subroutine check
 
 end program test_options

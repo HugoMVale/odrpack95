@@ -14,6 +14,7 @@ contains
    !! Test solutions delivered with [[odr]].
 
       use odrpack, only: odr, odrpack_model, workspace_dimensions
+      use test_utils, only: rwork_locations, pos_lrwkmin, pos_wss
 
       type(odrpack_model) :: model
       integer, intent(in) :: ntest
@@ -29,9 +30,9 @@ contains
 
       ! Local scalars
       integer :: i, info, iprint, itest, job, l, ldstpd, lun, m, maxit, msg, n, ndigit, &
-                 np, q, ldwd, ld2wd, ldwe, ld2we, lrwork, liwork, wssi, wssdei, wssepi
+                 np, q, ldwd, ld2wd, ldwe, ld2we, lrwork, liwork, idx(pos_lrwkmin)
       real(dp) :: bnrm, epsmac, ewrt, ewrt2, hundrd, one, p01, p2, partol, sstol, &
-                  taufac, three, tsttol, two, wss, wssdel, wsseps, zero
+                  taufac, three, tsttol, two, wss, zero
       logical :: failed, fails, isodr, short, wflat
       character(len=80) :: title
 
@@ -222,8 +223,6 @@ contains
       !  RWORK:   The REAL work space.
       !  WRK:     The REAL work space for computing test results.
       !  WSS:     The sum of the squared weighted errors.
-      !  WSSDEL:  The sum of the squared weighted errors in X.
-      !  WSSEPS:  The sum of the squared weighted errors in Y.
       !  X:       The explanatory variable.
       !  Y:       The response variable.
 
@@ -848,11 +847,9 @@ contains
          ! Compare results with those obtained on the CRAY YMP or the Intel Xeon running
          ! Linux using REAL(8) version of ODRPACK95
 
-         call loc_wsse(n, m, np, q, ldwe, ld2we, isodr, wssi, wssdei, wssepi)
+         idx = rwork_locations(n, m, q, np, ldwe, ld2we, isodr)
 
-         wssdel = rwork(wssdei)
-         wsseps = rwork(wssepi)
-         wss = rwork(wssi)
+         wss = rwork(idx(pos_wss))
 
          bnrm = norm2(beta)
 
@@ -2330,36 +2327,6 @@ contains
       end if
 
    end subroutine fcn
-
-   subroutine loc_wsse(n, m, np, q, ldwe, ld2we, isodr, wssi, wssdeli, wssepsi)
-   !! Locations of the weighted sum of squares results in the `rwork` array.
-
-      use odrpack_core, only: loc_rwork
-
-      integer, intent(in) :: n, m, np, q, ldwe, ld2we
-      logical, intent(in) :: isodr
-      integer, intent(out) :: wssi, wssdeli, wssepsi
-
-      integer :: deltai, epsi, xplusdi, fni, sdi, vcvi, rvari, &
-                 rcondi, etai, olmavgi, taui, alphai, actrsi, pnormi, rnormsi, prersi, partoli, &
-                 sstoli, taufaci, epsmaci, beta0i, betaci, betasi, betani, si, ssi, ssfi, &
-                 qrauxi, ui, fsi, fjacbi, we1i, diffi, deltasi, deltani, ti, tti, omegai, &
-                 fjacdi, wrk1i, wrk2i, wrk3i, wrk4i, wrk5i, wrk6i, wrk7i, loweri, upperi, &
-                 lwkmin
-
-      call loc_rwork(n, m, q, np, ldwe, ld2we, isodr, &
-                     deltai, epsi, xplusdi, fni, sdi, vcvi, &
-                     rvari, wssi, wssdeli, wssepsi, rcondi, etai, &
-                     olmavgi, taui, alphai, actrsi, pnormi, rnormsi, prersi, &
-                     partoli, sstoli, taufaci, epsmaci, &
-                     beta0i, betaci, betasi, betani, si, ssi, ssfi, qrauxi, ui, &
-                     fsi, fjacbi, we1i, diffi, &
-                     deltasi, deltani, ti, tti, omegai, fjacdi, &
-                     wrk1i, wrk2i, wrk3i, wrk4i, wrk5i, wrk6i, wrk7i, &
-                     loweri, upperi, &
-                     lwkmin)
-
-   end subroutine loc_wsse
 
 end module test_solution_m
 

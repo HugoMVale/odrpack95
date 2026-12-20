@@ -119,6 +119,7 @@ program test_derivative_check
    use odrpack, only: odr, odrpack_model, workspace_dimensions
    use test_derivative_check_m, only: fcn, fcn_plane, fcn_scalar, g, ncalls, stop_at, shape_id, nfcn, njac, &
                                       error_b, error_x
+   use test_utils, only: check, converged, iwork_locations, pos_msgb, pos_msgd, pos_nfev, pos_njev
    implicit none
 
    integer, parameter :: n = 8, m = 2, q = 2, np = 2
@@ -291,7 +292,7 @@ contains
                call odr(model, n, m, q, np, beta, y, x, job=20, scld=scld, iprint=0, info=info)
             end if
             if (i == 0) then
-               call check(converged(info), 'correct derivatives')
+               call check(converged_checked(info), 'correct derivatives')
                call check(all(abs(beta - truth) <= 1.0e-6_dp), 'solution')
             else
                call check(info == expected, 'wrong derivatives')
@@ -304,14 +305,14 @@ contains
       beta = [start(1), truth(2)]
       call odr(model, n, m, q, np, beta, y, x, job=20, ifixb=[1, 0], &
                ifixx=reshape([1, 0], [1, m]), iprint=0, info=info)
-      call check(converged(info), 'wrong derivatives, fixed')
+      call check(converged_checked(info), 'wrong derivatives, fixed')
       call check(all(abs(beta - truth) <= 1.0e-6_dp), 'solution, fixed')
 
       ! For OLS, the derivatives with respect to X are not checked
       error_b = 0.0_dp
       beta = start
       call odr(model, n, m, q, np, beta, y, x, job=22, iprint=0, info=info)
-      call check(converged(info) .and. all(abs(beta - truth) <= 1.0e-6_dp), 'OLS')
+      call check(converged_checked(info) .and. all(abs(beta - truth) <= 1.0e-6_dp), 'OLS')
 
    end subroutine test_odr
 
@@ -346,7 +347,6 @@ contains
    !! any response, which is reported as questionable. The results for the other parameter are
    !! not affected.
 
-      use odrpack_core, only: loc_iwork
       real(dp), parameter :: width = 1.0e-6_dp
       real(dp) :: beta(np), lower(np), upper(np)
       real(dp), allocatable :: rwork(:)
@@ -356,10 +356,7 @@ contains
       call set_data()
       call workspace_dimensions(n, m, q, np, .true., lrwork, liwork)
       allocate (rwork(lrwork), iwork(liwork))
-      call loc_iwork(m, q, np, &
-                     idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), idx(9), &
-                     idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), idx(17), &
-                     idx(18), idx(19), idx(20), idx(21), idx(22), idx(23))
+      idx = iwork_locations(m, q, np)
       do k = 1, np
          lower = start - 1.0_dp
          upper = start + 1.0_dp
@@ -368,13 +365,13 @@ contains
          beta = start
          call odr(model, n, m, q, np, beta, y, x, job=20, ndigit=12, maxit=0, lower=lower, upper=upper, &
                   iprint=0, info=info, rwork=rwork, iwork=iwork)
-         call check(info == 1004 .and. iwork(idx(1)) == 1, 'narrow bounds, info')
+         call check(info == 1004 .and. iwork(idx(pos_msgb)) == 1, 'narrow bounds, info')
 
          ! As X(:, 2) is zero, the derivative of the first response with respect to BETA(2) is zero
          expected = reshape([0, 0, 1, 0], [q, np])
          expected(:, k) = 9
          do j = 1, np
-            call check(all(iwork(idx(1) + 1 + (j - 1)*q:idx(1) + j*q) == expected(:, j)), &
+            call check(all(iwork(idx(pos_msgb) + 1 + (j - 1)*q:idx(pos_msgb) + j*q) == expected(:, j)), &
                        'narrow bounds, results')
          end do
 
@@ -426,7 +423,6 @@ contains
    !! The derivative with respect to an element of X is not checked if that element is fixed, so it may
    !! be zero. Fixed elements in other rows than the one checked (the first one) do not matter.
 
-      use odrpack_core, only: loc_iwork
       integer, parameter :: mp = 3
       type(odrpack_model) :: plane
       real(dp) :: beta(1), xp(n, mp), yp(n, 1)
@@ -441,10 +437,7 @@ contains
       yp(:, 1) = xp(:, 1) + 2*xp(:, 2) + 3*xp(:, 3) + 0.1_dp
       call workspace_dimensions(n, mp, 1, 1, .true., lrwork, liwork)
       allocate (rwork(lrwork), iwork(liwork))
-      call loc_iwork(mp, 1, 1, &
-                     idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), idx(9), &
-                     idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), idx(17), &
-                     idx(18), idx(19), idx(20), idx(21), idx(22), idx(23))
+      idx = iwork_locations(mp, 1, 1)
       error_x = -3.0_dp
       do i = 1, 2
          ifixx = 1
@@ -453,7 +446,7 @@ contains
          call odr(plane, n, mp, 1, 1, beta, yp, xp, ifixx=ifixx, job=20, maxit=0, iprint=0, info=info, &
                   rwork=rwork, iwork=iwork)
          call check(info == merge(4, 1004, i == 1), 'fixed x, info')
-         call check(all(iwork(idx(2) + 1:idx(2) + mp) == [0, 0, merge(-1, 3, i == 1)]), &
+         call check(all(iwork(idx(pos_msgd) + 1:idx(pos_msgd) + mp) == [0, 0, merge(-1, 3, i == 1)]), &
                     'fixed x, results')
       end do
       error_x = 0.0_dp
@@ -464,7 +457,6 @@ contains
    !! The reported numbers of function and Jacobian evaluations are correct. If the starting point is
    !! close to a bound, the check needs an additional function evaluation.
 
-      use odrpack_core, only: loc_iwork
       real(dp) :: beta(np), lower(np)
       real(dp), allocatable :: rwork(:)
       integer, allocatable :: iwork(:)
@@ -473,10 +465,7 @@ contains
       call set_data()
       call workspace_dimensions(n, m, q, np, .true., lrwork, liwork)
       allocate (rwork(lrwork), iwork(liwork))
-      call loc_iwork(m, q, np, &
-                     idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), idx(9), &
-                     idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), idx(17), &
-                     idx(18), idx(19), idx(20), idx(21), idx(22), idx(23))
+      idx = iwork_locations(m, q, np)
       do i = 1, 2
          lower = start
          if (i == 1) lower = start - 10.0_dp
@@ -486,8 +475,8 @@ contains
          call odr(model, n, m, q, np, beta, y, x, job=20, lower=lower, iprint=0, info=info, &
                   rwork=rwork, iwork=iwork)
          call check(info < 10000, 'counts, info')
-         call check(iwork(idx(17)) == nfcn, 'counts, function')
-         call check(iwork(idx(18)) == njac, 'counts, Jacobian')
+         call check(iwork(idx(pos_nfev)) == nfcn, 'counts, function')
+         call check(iwork(idx(pos_njev)) == njac, 'counts, Jacobian')
       end do
 
    end subroutine test_counts
@@ -540,27 +529,14 @@ contains
 
    end subroutine test_odr_interrupted
 
-   pure logical function converged(info)
+   pure logical function converged_checked(info)
    !! Whether the fit converged. As X(:, 2) is zero, one derivative is zero too, which is reported
    !! as questionable (+1000) if it is checked.
 
       integer, intent(in) :: info
 
-      converged = mod(info, 1000) >= 1 .and. mod(info, 1000) <= 3 .and. info/1000 <= 1
+      converged_checked = converged(mod(info, 1000)) .and. info/1000 <= 1
 
-   end function converged
-
-   subroutine check(passed, label)
-   !! Report a failed check and stop.
-
-      logical, intent(in) :: passed
-      character(len=*), intent(in) :: label
-
-      if (.not. passed) then
-         write (*, *) 'failed: ', label
-         error stop 'Derivative check test failed'
-      end if
-
-   end subroutine check
+   end function converged_checked
 
 end program test_derivative_check
