@@ -5,7 +5,8 @@ module odrpack_reports
    implicit none
    private
 
-   public :: print_error_inputs, print_errors, print_header, print_reports, stop_message, stop_message_sub
+   public :: print_error_inputs, print_errors, print_header, print_reports, stop_message, &
+             stop_message_sub
 
 contains
 
@@ -1012,9 +1013,9 @@ contains
 
       ! Local arrays
       character(len=*), parameter :: reasons(4) = &
-         [character(len=53) :: "sum of squares convergence.", "parameter convergence.", &
-                               "sum of squares convergence and parameter convergence.", &
-                               "iteration limit reached."]
+                                     [character(len=53) :: "sum of squares convergence.", "parameter convergence.", &
+                                                            "sum of squares convergence and parameter convergence.", &
+                                                            "iteration limit reached."]
 
       ! Variable Definitions (alphabetically)
       !  D1:      The first digit of INFO.
@@ -1598,14 +1599,14 @@ contains
 
       ! Messages in the order of the bits of `info - 100000`
       character(len=*), parameter :: array_errors(0:15) = &
-         [character(len=25) :: "BETA has incorrect size", "Y has incorrect shape", &
-                               "X has incorrect shape", "DELTA has incorrect shape", &
-                               "WE has incorrect shape", "WD has incorrect shape", &
-                               "IFIXB has incorrect size", "IFIXX has incorrect shape", &
-                               "STPB has incorrect size", "STPD has incorrect shape", &
-                               "SCLB has incorrect size", "SCLD has incorrect shape", &
-                               "RWORK has incorrect size", "IWORK has incorrect size", &
-                               "UPPER has incorrect size", "LOWER has incorrect size"]
+                                     [character(len=25) :: "BETA has incorrect size", "Y has incorrect shape", &
+                                                            "X has incorrect shape", "DELTA has incorrect shape", &
+                                                            "WE has incorrect shape", "WD has incorrect shape", &
+                                                            "IFIXB has incorrect size", "IFIXX has incorrect shape", &
+                                                            "STPB has incorrect size", "STPD has incorrect shape", &
+                                                            "SCLB has incorrect size", "SCLD has incorrect shape", &
+                                                            "RWORK has incorrect size", "IWORK has incorrect size", &
+                                                            "UPPER has incorrect size", "LOWER has incorrect size"]
 
       select case (d1)
 
@@ -2187,8 +2188,8 @@ contains
 
       ! Arrays in the order of the bits of `info - 100000`
       character(len=*), parameter :: arrays(0:15) = &
-         [character(len=5) :: "beta", "y", "x", "delta", "we", "wd", "ifixb", "ifixx", &
-                              "stpb", "stpd", "sclb", "scld", "rwork", "iwork", "upper", "lower"]
+                                     [character(len=5) :: "beta", "y", "x", "delta", "we", "wd", "ifixb", "ifixx", &
+                                                           "stpb", "stpd", "sclb", "scld", "rwork", "iwork", "upper", "lower"]
 
       character(len=:), allocatable :: causes, names, stopcond
       integer :: i
