@@ -196,8 +196,8 @@ contains
    !! Factorize a definite, a semidefinite and an indefinite matrix.
 
       use odrpack_core, only: fctr
-      real(dp) :: a(2, 2)
-      integer :: info
+      real(dp) :: a(2, 2), b(4, 4), c(3, 3), v(4)
+      integer :: info, j
 
       a = reshape([4.0_dp, 2.0_dp, 2.0_dp, 10.0_dp], [2, 2])
       call fctr(.false., a, 2, 2, info)
@@ -221,6 +221,33 @@ contains
       a = reshape([1.0_dp, 3.0_dp, 3.0_dp, 1.0_dp], [2, 2])
       call fctr(.true., a, 2, 2, info)
       call check(info == 2, 'fctr, indefinite')
+
+      ! Off-diagonal elements in the row of a zero pivot
+      a = reshape([0.0_dp, 1.0_dp, 1.0_dp, 1.0_dp], [2, 2])
+      call fctr(.true., a, 2, 2, info)
+      call check(info == 2, 'fctr, indefinite with zero pivot')
+
+      ! Rank one, with zero pivots and a zero row. All operations are exact
+      v = [2.0_dp, 1.0_dp, 0.0_dp, 4.0_dp]
+      do j = 1, 4
+         b(:, j) = v*v(j)
+      end do
+      call fctr(.true., b, 4, 4, info)
+      call check(info == 0 .and. all(abs(b(1, :) - v) <= 0.0_dp) .and. all(abs(b(2:, :)) <= 0.0_dp), &
+                 'fctr, rank one')
+
+      ! The remainder in the row of the zero pivot is as small as a rounding error
+      c = 1.0_dp
+      c(2, 3) = 1.0_dp + epsilon(1.0_dp)
+      c(3, 3) = 1.0_dp + 4*epsilon(1.0_dp)
+      call fctr(.true., c, 3, 3, info)
+      call check(info == 0, 'fctr, rounding errors')
+
+      ! It is small, but not as small as a rounding error
+      c = 1.0_dp
+      c(2, 3) = 1.001_dp
+      call fctr(.true., c, 3, 3, info)
+      call check(info == 3, 'fctr, remainder')
 
    end subroutine test_fctr
 

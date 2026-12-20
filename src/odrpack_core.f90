@@ -1121,11 +1121,14 @@ contains
          info = j
          s = zero
          do k = 1, j - 1
-            if (a(k, k) == zero) then
+            t = a(k, j) - dot_product(a(1:k - 1, k), a(1:k - 1, j))
+            if (a(k, k) /= zero) then
+               t = t/a(k, k)
+            elseif (t**2 <= abs(xi)*dot_product(a(1:k - 1, k), a(1:k - 1, k))*a(j, j)) then
+               ! The remainder of the row of a zero pivot is zero, except for rounding
                t = zero
             else
-               t = a(k, j) - dot_product(a(1:k - 1, k), a(1:k - 1, j))
-               t = t/a(k, k)
+               return
             end if
             a(k, j) = t
             s = s + t**2
