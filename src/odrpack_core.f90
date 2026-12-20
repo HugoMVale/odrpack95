@@ -2025,11 +2025,12 @@ contains
          !! Upper bound on `beta`.
 
       ! Local scalars
-      real(dp) :: betak, typj
+      real(dp) :: betak, betap, typj
       integer :: i, j, k, l
 
       ! Variable Definitions (alphabetically)
       !  BETAK:    The K-th function parameter.
+      !  BETAP:    The K-th function parameter at the first point of the central difference.
       !  TYPJ:     The typical size of the J-th unknown BETA or DELTA.
 
       istop = 0
@@ -2072,10 +2073,12 @@ contains
             end if
             fjacb(:, k, :) = wrk2
 
-            beta(k) = beta(k) - 2*wrk3(k)
+            betap = beta(k)
+            beta(k) = betap - 2*wrk3(k)
             if (beta(k) > upper(k) .or. beta(k) < lower(k)) then
-               info = 60001
-               return
+               ! The steps fit between the bounds - the point is outside only because of rounding
+               beta(k) = min(max(beta(k), lower(k)), upper(k))
+               wrk3(k) = (betap - beta(k))/2
             end if
             istop = 0
             if (beta(k) == betak) then

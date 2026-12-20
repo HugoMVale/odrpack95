@@ -193,6 +193,7 @@ program test_options
    call test_fixed_at_bounds()
    call test_bounds_width()
    call test_steps_out_of_bounds()
+   call test_steps_rounded_at_bounds()
    call test_unrequested_fjacd()
    call test_input_errors()
    call test_large_problem()
@@ -918,6 +919,34 @@ contains
       end do
 
    end subroutine test_steps_out_of_bounds
+
+   subroutine test_steps_rounded_at_bounds()
+   !! Central differences fit between the bounds, even if a step crosses a power of two (here, one)
+   !! and the second point is rounded to the wrong side of the bound.
+
+      integer, parameter :: nbounds = 50
+      real(dp), parameter :: far = 10.0_dp
+      real(dp) :: beta(1), near, xline(4, 1), yline(4, 1)
+      integer :: i, info, k
+
+      xline(:, 1) = [1.0_dp, 2.0_dp, 3.0_dp, 4.0_dp]
+      model%fcn => fcn_line
+      do k = -1, 1, 2
+         yline = 3*k*xline
+         do i = 1, nbounds
+            ! The step is 1e-5
+            near = k*(1.0_dp - 2.0e-5_dp*i/(nbounds + 1))
+            beta = near
+            call odr(model, 4, 1, 1, 1, beta, yline, xline, job=12, ndigit=15, &
+                     lower=[merge(near, -far, k == 1)], upper=[merge(far, near, k == 1)], &
+                     iprint=0, info=info)
+            call check(converged(info), 'steps rounded at bounds, info')
+            call check(abs(beta(1) - 3*k) <= 1.0e-6_dp, 'steps rounded at bounds, solution')
+         end do
+      end do
+      model%fcn => fcn
+
+   end subroutine test_steps_rounded_at_bounds
 
    subroutine test_unrequested_fjacd()
    !! For OLS, a model that returns the derivatives with respect to X is rejected.

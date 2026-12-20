@@ -111,6 +111,8 @@ now reported first.
 an undefined number of digits. Valid bounds could be rejected (`info = 90020`), or too narrow ones accepted.
 * **Bounds**: If the finite difference steps did not fit between the bounds during the fit (`info = 60001`), the computations went on
 with an incomplete Jacobian, and `beta` could be returned out of bounds. They now stop at once, and return the best point found.
+* **Bounds**: Fits with central differences could stop with `info = 60001`, although the steps fit between the bounds, if `beta` was close to
+a bound and a step crossed a power of two (e.g. `lower = 0.99999`). The cause was rounding.
 * **Bounds**: If compiled for x87 (80-bit) arithmetic, a fit that reaches a bound might never end. Other builds are not affected.
 * **Restart**: Values of `job` with more than five digits (e.g. `100000`) cleared the work arrays before the restart, so `beta` was
 returned as zeros.
