@@ -21,7 +21,7 @@ project_github: https://github.com/HugoMVale/odrpack95
 author: H. M. Vale,
         P. T. Boggs,
         J. R. Donaldson,
-        R. h. Byrd,
+        R. H. Byrd,
         R. B. Schnabel,
         J. W. Zwolak,
         L. T. Watson

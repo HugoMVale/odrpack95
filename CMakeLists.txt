@@ -1,12 +1,13 @@
 cmake_minimum_required(VERSION 3.16)
-project(odrpack95 VERSION 3.4.0 LANGUAGES C Fortran)
+project(odrpack95 VERSION 3.5.0 LANGUAGES C Fortran)
 
 # Enable testing
 enable_testing()
 
-# Build type and Fortran standard
-set(CMAKE_BUILD_TYPE Release)
-set(CMAKE_Fortran_STANDARD 90)
+# Default build type
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
 
 # Option flags for examples and tests
 option(BUILD_EXAMPLES "Build examples" OFF)
@@ -32,7 +33,6 @@ set(REF_BLAS_SOURCE
     ${CMAKE_CURRENT_SOURCE_DIR}/external/blas/drotg.f90
     ${CMAKE_CURRENT_SOURCE_DIR}/external/blas/dscal.f
     ${CMAKE_CURRENT_SOURCE_DIR}/external/blas/dswap.f
-    ${CMAKE_CURRENT_SOURCE_DIR}/external/blas/idamax.f
 )
 
 if(BLAS_OPTION STREQUAL "refblas")
@@ -160,7 +160,9 @@ if(BUILD_SHARED)
 endif()
 
 # Expose the module directory to targets that link with odrpack95
-target_include_directories(odrpack95 PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
+set(MODULE_DIR ${CMAKE_CURRENT_BINARY_DIR}/modules)
+set_target_properties(odrpack95 PROPERTIES Fortran_MODULE_DIRECTORY ${MODULE_DIR})
+target_include_directories(odrpack95 PUBLIC ${MODULE_DIR})
 
 # Build examples if requested
 if(BUILD_EXAMPLES)
@@ -200,6 +202,11 @@ install(TARGETS odrpack95
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
+
+# The C header and, next to it, the Fortran modules
+install(FILES c/include/odrpack/odrpack.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/odrpack)
+install(DIRECTORY ${MODULE_DIR}/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/odrpack
+    FILES_MATCHING PATTERN "*.mod")
 
 # The license of the vendored BLAS routines must accompany them
 if(BLAS_SOURCE)

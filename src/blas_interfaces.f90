@@ -69,8 +69,8 @@ module blas_interfaces
       pure subroutine drotg(a, b, c, s)
       !! Construct plane Givens rotation.
          import :: dp
-         real(dp), intent(in) :: a
-         real(dp), intent(in) :: b
+         real(dp), intent(inout) :: a
+         real(dp), intent(inout) :: b
          real(dp), intent(out) :: c
          real(dp), intent(out) :: s
       end subroutine drotg
@@ -88,19 +88,11 @@ module blas_interfaces
       !! Interchange vectors.
          import :: dp
          integer, intent(in) :: n
-         real(dp), intent(in) :: x(*)
+         real(dp), intent(inout) :: x(*)
          integer, intent(in) :: incx
          real(dp), intent(inout) :: y(*)
          integer, intent(in) :: incy
       end subroutine dswap
-
-      pure integer function idamax(n, x, incx)
-      !! Find largest component of vector.
-         import :: dp
-         integer, intent(in) :: n
-         real(dp), intent(in) :: x(*)
-         integer, intent(in) :: incx
-      end function idamax
 
    end interface
 

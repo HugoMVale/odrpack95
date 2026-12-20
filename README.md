@@ -15,6 +15,10 @@ distances between each data point and the curve described by the model equation,
 model can be either explicit or implicit. Additionally, `odrpack` can be used to solve the ordinary least squares problem where all of
 the errors are attributed to the observations of the dependent variable.
 
+<p align="center">
+  <img src="doc/odr_vs_ols.svg" width="800" alt="Ordinary least squares minimizes vertical distances and is biased when x has errors; orthogonal distance regression minimizes weighted orthogonal distances and recovers the true curve.">
+</p>
+
 ## History
 
 The first version of the library, named ODRPACK, was originally released in 1989 [^1], and the
@@ -52,6 +56,55 @@ the bounds into account while computing the step, using an active-set method. Th
 are not affected by the bounds: a parameter at a bound is still treated as free.
 * **Computations stopped during the iterations** (e.g., by the user). The values returned are those of the best point found
 so far, instead of those of the last point tried.
+
+## Usage
+
+This program fits `y = b1*exp(b2*x)` to data with errors in both `x` and `y`:
+
+```fortran
+module model_m
+   use iso_c_binding, only: c_ptr
+   use iso_fortran_env, only: dp => real64
+   implicit none
+contains
+   subroutine fcn(n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, ideval, &
+                  f, fjacb, fjacd, istop, data)
+      integer, intent(in) :: n, m, q, np, ldifx, ideval, ifixb(np), ifixx(ldifx, m)
+      real(dp), intent(in) :: beta(np), xplusd(n, m)
+      real(dp), intent(out) :: f(n, q), fjacb(n, np, q), fjacd(n, m, q)
+      integer, intent(out) :: istop
+      type(c_ptr), intent(in), value :: data
+
+      istop = 0
+      if (mod(ideval, 10) > 0) f(:, 1) = beta(1)*exp(beta(2)*xplusd(:, 1))
+   end subroutine fcn
+end module model_m
+
+program main
+   use iso_fortran_env, only: dp => real64
+   use odrpack, only: odr, odrpack_model, stop_message
+   use model_m, only: fcn
+   implicit none
+   type(odrpack_model) :: model
+   real(dp) :: beta(2), x(4, 1), y(4, 1)
+   integer :: info
+
+   model%fcn => fcn
+   x(:, 1) = [0.982_dp, 1.998_dp, 4.978_dp, 6.01_dp]
+   y(:, 1) = [2.7_dp, 7.4_dp, 148.0_dp, 403.0_dp]
+   beta = [2.0_dp, 0.5_dp]  ! starting values
+
+   call odr(model, n=4, m=1, q=1, np=2, beta=beta, y=y, x=x, iprint=0, info=info)
+
+   print *, beta
+   print *, info, stop_message(info)
+end program main
+```
+
+* [Options and results](/doc/index.md) explains the options `job` and `iprint`, the values of `info`, and how to get further results
+such as the standard deviations.
+* The [examples](/example) show how to give derivatives, weights and bounds, and how to fit implicit and multiresponse models. There are
+also [examples in C](/c/example).
 
 ## Build instructions
 
@@ -131,16 +184,32 @@ To run the tests, do:
 ctest --test-dir builddir
 ```
 
+### Installation
+
+`meson install -C builddir` or `cmake --install builddir` installs the library, the C header, the Fortran modules and the
+licences. The header and the modules are placed in `include/odrpack`. To compile a program with the installed library, for example
+in `/usr/local`, do:
+
+```sh
+gfortran -I/usr/local/include/odrpack program.f90 -L/usr/local/lib -lodrpack95
+gcc -c -I/usr/local/include program.c && gfortran program.o -L/usr/local/lib -lodrpack95
+```
+
+* The directory of the library can have another name, such as `lib64` or `lib/x86_64-linux-gnu`.
+* If the library is static and was not built with the reference BLAS, also link with the BLAS library (e.g. `-lopenblas`).
+* The modules can only be used with the compiler that built the library.
+* If `odrpack95` is a Meson subproject, the header, the modules and the static library are not installed.
+
 ## Licence
 
-* The original ODERPACK95 code is [public domain](https://github.com/scipy/scipy/issues/7107#issuecomment-307378785).
+* The original ODRPACK95 code is [public domain](https://github.com/scipy/scipy/issues/7107#issuecomment-307378785).
 * Modifications introduced in this project are covered under the MIT license.
 * The BLAS routines in [external/blas](/external/blas) are taken from the Reference BLAS, which is covered under a modified BSD
 license; see [external/LICENSE](/external/LICENSE).
 
 ### References
 
-[^1]: Paul T. Boggs, Janet R. Donaldson, Richaard h. Byrd, and Robert B. Schnabel. 1989. Algorithm 676: ODRPACK: software for weighted orthogonal distance regression. ACM Trans. Math. Softw. 15, 4 (Dec. 1989), 348–364. https://doi.org/10.1145/76909.76913
+[^1]: Paul T. Boggs, Janet R. Donaldson, Richard H. Byrd, and Robert B. Schnabel. 1989. Algorithm 676: ODRPACK: software for weighted orthogonal distance regression. ACM Trans. Math. Softw. 15, 4 (Dec. 1989), 348–364. https://doi.org/10.1145/76909.76913
 
 [^2]: Jason W. Zwolak, Paul T. Boggs, and Layne T. Watson. 2007. Algorithm 869: ODRPACK95: A weighted orthogonal distance regression code with bound constraints. ACM Trans. Math. Softw. 33, 4 (August 2007), 27–es. https://doi.org/10.1145/1268776.1268782
 

@@ -60,20 +60,6 @@ contains
 
    end subroutine fcn
 
-   subroutine check(passed, label, info)
-   !! Report a failed check and stop.
-
-      logical, intent(in) :: passed
-      character(len=*), intent(in) :: label
-      integer, intent(in) :: info
-
-      if (.not. passed) then
-         write (*, *) 'failed: ', label, ', info: ', info
-         error stop 'Bounds regression failed'
-      end if
-
-   end subroutine check
-
    logical function is_optimal(x, y, beta, delta, ifixb, lower, upper, isodr)
    !! Check if the solution is feasible and fulfills the first-order optimality conditions of
    !! the bounded explicit problem with unit weights.
@@ -118,7 +104,8 @@ program test_bounds
 
    use iso_fortran_env, only: dp => real64
    use odrpack, only: odr, odrpack_model
-   use test_bounds_m, only: check, fcn, is_optimal, setno
+   use test_bounds_m, only: fcn, is_optimal, setno
+   use test_utils, only: check, converged
    implicit none
 
    type(odrpack_model) :: model
@@ -167,7 +154,7 @@ contains
                call odr(model, n, 1, 1, np, beta, y, x, delta=delta, &
                         job=derivatives(j) + 2*(k - 1), sstol=1.0e-14_dp, &
                         iprint=0, info=info, lower=lower, upper=upper)
-               call check(info >= 1 .and. info <= 3, 'line, convergence', info)
+               call check(converged(info), 'line, convergence', info)
                call check(beta(1) == upper(1), 'line, intercept', info)
                call check(abs(beta(2) - slope(k)) <= 1.0e-6_dp, 'line, slope', info)
                call check(is_optimal(x, y, beta, delta, [1, 1], lower, upper, k == 1), &
@@ -198,7 +185,7 @@ contains
       call odr(model, n, 1, 1, np, beta, y, x, delta=delta, &
                job=0, sstol=1.0e-14_dp, maxit=200, &
                iprint=0, info=info, lower=lower, upper=upper)
-      call check(info >= 1 .and. info <= 3, 'far bound, convergence', info)
+      call check(converged(info), 'far bound, convergence', info)
       call check(is_optimal(x, y, beta, delta, [1, 1], lower, upper, .true.), &
                  'far bound, optimality', info)
 
@@ -246,7 +233,7 @@ contains
                   call odr(model, n, 1, 1, np, beta, y, x, delta=delta, &
                            ifixb=ifixb, job=job + 20, sstol=1.0e-14_dp, maxit=500, &
                            iprint=0, info=info, lower=lower, upper=upper)
-                  call check(info >= 1 .and. info <= 3, 'corners, convergence', info)
+                  call check(converged(info), 'corners, convergence', info)
                   call check(is_optimal(x, y, beta, delta, ifixb, lower, upper, job == 0), &
                              'corners, optimality', info)
                   if (job == 2) then
@@ -309,13 +296,13 @@ contains
 
       ref = [1.0_dp, -1.0_dp, upper(3)]
       call odr(model, n, 2, 1, np, ref, y, x, ifixb=[1, 1, 0], job=1, iprint=0, info=info)
-      call check(info >= 1 .and. info <= 3, 'implicit, reference', info)
+      call check(converged(info), 'implicit, reference', info)
 
       beta = [0.5_dp, -0.5_dp, 1.5_dp]
       delta = 0.0_dp
       call odr(model, n, 2, 1, np, beta, y, x, delta=delta, &
                job=1, maxit=200, iprint=0, info=info, lower=lower, upper=upper)
-      call check(info >= 1 .and. info <= 3, 'implicit, convergence', info)
+      call check(converged(info), 'implicit, convergence', info)
       call check(beta(3) == upper(3), 'implicit, radius', info)
       call check(all(abs(beta - ref) <= 1.0e-4_dp), 'implicit, centre', info)
 

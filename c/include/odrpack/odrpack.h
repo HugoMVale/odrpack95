@@ -39,9 +39,9 @@ ODRPACK_EXTERN void close_file(
  * @param m       `==>` Number of columns of data in the independent variable.
  * @param q       `==>` Number of responses per observation.
  * @param np      `==>` Number of function parameters.
- * @param ldifx   `==>` Leading dimension of array `ifixx`, `ifixx ∈ {1, n}`
+ * @param ldifx   `==>` Leading dimension of array `ifixx`, `ldifx ∈ {1, n}`.
  * @param beta    `==>` Array [np] of current parameter values.
- * @param xplusd  `==>` Array [m][ldn] of current explanatory variable values, i.e., `x + delta`.
+ * @param xplusd  `==>` Array [m][n] of current explanatory variable values, i.e., `x + delta`.
  * @param ifixb   `==>` Array [np] of indicators for fixing parameters `beta`.
  * @param ifixx   `==>` Array [m][ldifx] of indicators for fixing explanatory variable `x`.
  * @param ideval  `==>` Indicator for selecting computation to be performed.
@@ -87,7 +87,7 @@ typedef void (*odrpack_fcn_t)(
  * @param delta  `<=>` Optional array [m][n] with initial error in the `x` data.
  * @param lower  `==>` Optional array [np] with lower bound on `beta`.
  * @param upper  `==>` Optional array [np] with upper bound on `beta`.
- * @param job    `==>` Optional variable controlling initialization and computational method.
+ * @param job    `==>` Optional variable controlling initialization and computational method. See `odr_long_c`.
  */
 ODRPACK_EXTERN void odr_short_c(
     odrpack_fcn_t fcn,
@@ -108,6 +108,8 @@ ODRPACK_EXTERN void odr_short_c(
  * @brief "Long-call" wrapper for the ODR routine including mandatory arguments and all
  * optional arguments.
  *
+ * The options and results encoded as numbers (`job`, `iprint` and `info`) are explained in `doc/index.md`.
+ *
  * @param fcn     `==>` User-supplied subroutine for evaluating the model.
  * @param data    `==>` User-defined data passed through to this function (can be NULL).
  * @param n       `==>` Number of observations.
@@ -121,8 +123,8 @@ ODRPACK_EXTERN void odr_short_c(
  * @param ldifx   `==>` Leading dimension of array `ifixx`, `ldifx ∈ {1, n}`.
  * @param ldstpd  `==>` Leading dimension of array `stpd`, `ldstpd ∈ {1, n}`.
  * @param ldscld  `==>` Leading dimension of array `scld`, `ldscld ∈ {1, n}`.
- * @param lrwork  `==>` Length of array `rwork`. Must not be NULL, even if `rwork` is NULL (the value pointed to is then ignored).
- * @param liwork  `==>` Length of array `iwork`. Must not be NULL, even if `iwork` is NULL (the value pointed to is then ignored).
+ * @param lrwork  `==>` Length of array `rwork`, exactly as returned by `workspace_dimensions_c`. Must not be NULL, even if `rwork` is NULL (the value pointed to is then ignored).
+ * @param liwork  `==>` Length of array `iwork`, exactly as returned by `workspace_dimensions_c`. Must not be NULL, even if `iwork` is NULL (the value pointed to is then ignored).
  * @param beta    `<=>` Array [np] of function parameters.
  * @param y       `==>` Array [q][n] of dependent variable. Unused when the model is implicit.
  * @param x       `==>` Array [m][n] of explanatory variable.
@@ -139,16 +141,25 @@ ODRPACK_EXTERN void odr_short_c(
  * @param upper   `==>` Optional array [np] with upper bound on `beta`.
  * @param rwork   `<=>` Optional real work space.
  * @param iwork   `<=>` Optional integer work space.
- * @param job     `==>` Optional variable controlling initialization and computational method.
+ * @param job     `==>` Optional variable controlling initialization and computational method, with decimal digits `EDCBA`. The default is 0. Values:
+ *                 A - explicit ODR (0), implicit ODR (1) or OLS (2),
+ *                 B - derivatives by forward (0) or central (1) finite differences, or given by the user and checked (2) or not checked (3),
+ *                 C - covariance matrix from derivatives at the solution (0), from those of the last iteration (1), or not calculated (2),
+ *                 D - `delta` starts at zero (0) or at the values given (1),
+ *                 E - new fit (0) or restart (1).
  * @param ndigit  `==>` Optional number of accurate digits in the function results, as supplied by the user.
  * @param taufac  `==>` Optional factor used to compute the initial trust region diameter.
  * @param sstol   `==>` Optional sum-of-squares convergence stopping tolerance.
  * @param partol  `==>` Optional parameter convergence stopping tolerance.
- * @param maxit   `==>` Optional maximum number of iterations allowed.
- * @param iprint  `==>` Optional print control variable.
+ * @param maxit   `==>` Optional maximum number of iterations allowed. If zero, no iterations are done, except for implicit models, for which the default value (100) is used.
+ * @param iprint  `==>` Optional print control variable, with decimal digits `DCBA`. The default is 2001. If zero, nothing is printed, not even error messages. Values:
+ *                 A - final summary: none (0), short (1) or long (2),
+ *                 B - number of iterations between iteration reports,
+ *                 C - iteration reports: none (0), short (1) or long (2),
+ *                 D - initial summary: none (0), short (1) or long (2).
  * @param lunerr  `==>` Optional logical unit number for error messages.
  * @param lunrpt  `==>` Optional logical unit number for computation reports.
- * @param info    `<==` Optional variable designating why the computations were stopped.
+ * @param info    `<==` Optional variable designating why the computations were stopped. Values from 1 to 3 mean convergence, and 4 that the iteration limit was reached. From 10 to 9999, the last digit has the same meaning, but the results are questionable. Other values are errors. Use `stop_message_c` to get the corresponding message.
  */
 ODRPACK_EXTERN void odr_long_c(
     odrpack_fcn_t fcn,
@@ -233,11 +244,11 @@ typedef struct
     int xplusd;  /**< Starting location of array `xplusd`. */
     int fn;      /**< Starting location of array `fn`. */
     int sd;      /**< Starting location of array `sd`. */
-    int vcv;     /**< Starting location of array `vcv`. */
+    int vcv;     /**< Starting location of array `vcv`, the covariance matrix before it is multiplied by `rvar`. */
     int rvar;    /**< Location of variable `rvar`. */
     int wss;     /**< Location of variable `wss`. */
     int wssdel;  /**< Location of variable `wssdel`. */
-    int wsseps;  /**< Location of variable `wsep`. */
+    int wsseps;  /**< Location of variable `wsseps`. */
     int rcond;   /**< Location of variable `rcond`. */
     int eta;     /**< Location of variable `eta`. */
     int olmavg;  /**< Location of variable `olmavg`. */
@@ -343,7 +354,7 @@ ODRPACK_EXTERN void workspace_dimensions_c(
  *
  * @param info         `==>` Integer code designating why the computations were stopped.
  * @param message_size `==>` Length of array `message`.
- * @param message      `<==` Output buffer that will contain the null-terminated message string corresponding to `info`.
+ * @param message      `<==` Output buffer that will contain the null-terminated message string corresponding to `info`. If the buffer is too small, the message is truncated.
  */
 ODRPACK_EXTERN void stop_message_c(
     int info,

@@ -4,6 +4,19 @@ module odrpack_core
    use odrpack_kinds, only: dp
    use iso_c_binding, only: c_ptr, c_null_ptr
    implicit none
+   private
+
+   ! Types and interfaces
+   public :: fcn_t, odrpack_model, options_t
+
+   ! Procedures used by the other modules of the library
+   public :: check_inputs, check_jac, decode_options, derstep, eta_fcn, eval_jac, fctrw, hstep, &
+             loc_iwork, loc_rwork, move_beta, pack_vec, ppf_tstudent, scale_beta, scale_delta, &
+             scale_mat, select_row, trust_region_bounded, unpack_vec, vcv_beta, workspace_dimensions
+
+   ! Procedures that are only public for the unit tests
+   public :: check_jac_value, esubi, fctr, jac_cdiff, jac_fwdiff, lcstep, scale_vec, set_ifix, &
+             solve_trl
 
    abstract interface
       subroutine fcn_t( &
@@ -53,6 +66,43 @@ module odrpack_core
       procedure(fcn_t), nopass, pointer :: fcn => null()
       type(c_ptr) :: data = c_null_ptr
    end type
+
+   type :: options_t
+   !! Options encoded in the digits of `job` and `iprint`.
+      logical :: restart
+         !! Variable designating whether the call is a restart (`.true.`) or not (`.false.`).
+      logical :: initd
+         !! Variable designating whether `delta` is to be initialized to zero (`.true.`) or to the
+         !! values already in the work space (`.false.`).
+      logical :: dovcv
+         !! Variable designating whether the covariance matrix is to be computed (`.true.`) or not
+         !! (`.false.`).
+      logical :: redoj
+         !! Variable designating whether the Jacobian matrix is to be recomputed for the
+         !! computation of the covariance matrix (`.true.`) or not (`.false.`).
+      logical :: anajac
+         !! Variable designating whether the Jacobians are supplied by the user (`.true.`) or
+         !! computed by finite differences (`.false.`).
+      logical :: cdjac
+         !! Variable designating whether the Jacobians are computed by central differences
+         !! (`.true.`) or by forward differences (`.false.`).
+      logical :: chkjac
+         !! Variable designating whether the user-supplied Jacobians are to be checked (`.true.`)
+         !! or not (`.false.`).
+      logical :: isodr
+         !! Variable designating whether the solution is by ODR (`.true.`) or by OLS (`.false.`).
+      logical :: implicit
+         !! Variable designating whether the solution is by implicit ODR (`.true.`) or explicit
+         !! ODR (`.false.`).
+      integer :: print_initial
+         !! Level of the initial summary.
+      integer :: print_iter
+         !! Level of the iteration reports.
+      integer :: print_freq
+         !! Number of iterations between iteration reports.
+      integer :: print_final
+         !! Level of the final summary.
+   end type options_t
 
 contains
 
@@ -143,7 +193,7 @@ contains
          !! Length of vector `wrk`.
       integer, intent(out) :: istopc
          !! Variable designating whether the computations were stopped due to some other
-         !! numerical error detected within subroutine `dodstp`.
+         !! numerical error detected within subroutine `lcstep`.
 
       ! Local scalars
       real(dp), parameter :: p001 = 0.001_dp, p1 = 0.1_dp
@@ -157,10 +207,6 @@ contains
       !  BOT:     The lower limit for setting ALPHA.
       !  FORVCV:  The variable designating whether this subroutine was called to set up for the
       !           covariance matrix computations (TRUE) or not (FALSE).
-      !  I:       An indexing variable.
-      !  IWRK:    An indexing variable.
-      !  J:       An indexing variable.
-      !  K:       An indexing variable.
       !  PHI1:    The previous difference between the norm of the scaled step and the trust
       !           region diameter.
       !  PHI2:    The current difference between the norm of the scaled step and the trust region
@@ -207,7 +253,8 @@ contains
          wrk(k) = sum(tfjacb(:, :, k)*f)
       end do
 
-      call scale_vec(npp, 1, ss, npp, wrk, npp, wrk, npp) ! work is input (as t) and output (as sclt)
+      ! The parentheses make a copy, because the input must not be the same array as the output
+      call scale_vec(npp, 1, ss, npp, (wrk(1:npp)), npp, wrk, npp)
 
       if (isodr) then
          call scale_mat(n, m, wd, ldwd, ld2wd, delta, wrk(npp + 1:npp + 1 + n*m - 1))
@@ -218,7 +265,7 @@ contains
                wrk(iwrk) = wrk(iwrk) + dot_product(fjacd(i, j, :), f(i, :))
             end do
          end do
-         call scale_vec(n, m, tt, ldtt, wrk(npp + 1), n, wrk(npp + 1), n)
+         call scale_vec(n, m, tt, ldtt, (wrk(npp + 1:npp + n*m)), n, wrk(npp + 1), n)
          top = norm2(wrk(1:npp + n*m))/tau
       else
          top = norm2(wrk(1:npp))/tau
@@ -251,7 +298,7 @@ contains
             return
          end if
 
-         ! Current step is not optimaL
+         ! Current step is not optimal
 
          ! Update bounds for ALPHA and compute new ALPHA
          if (phi1 - phi2 == zero) then
@@ -282,7 +329,7 @@ contains
 
       end do
 
-      ! Set NLMS to indicate an optimal step could not be found in 10 trys
+      ! Set NLMS to indicate an optimal step could not be found in 10 tries
       nlms = 12
 
    end subroutine trust_region
@@ -393,12 +440,12 @@ contains
          !! Length of vector `wrk`.
       integer, intent(out) :: istopc
          !! Variable designating whether the computations were stopped due to some other
-         !! numerical error detected within subroutine `dodstp`.
+         !! numerical error detected within subroutine `lcstep`.
 
       ! Local scalars
       real(dp), parameter :: p1 = 0.1_dp
       real(dp) :: grad, gradmax, snorm, taur, theta
-      integer :: i, k, krel, l, nfree, nrel, rank
+      integer :: i, k, kmin, krel, l, nfree, nrel, rank
 
       ! Local arrays
       real(dp) :: ratio(np), scl(np), sfree(np), spath(np), ssfree(np)
@@ -411,11 +458,9 @@ contains
       !  FREE:      The indices of the free BETAs, i.e., those not held at a bound.
       !  GRAD:      The rate at which releasing a held BETA improves the model.
       !  GRADMAX:   The largest slope found, or the smallest slope considered significant.
-      !  I:         An indexing variable.
       !  JPVTFREE:  The pivot vector for the free BETAs.
-      !  K:         An indexing variable.
+      !  KMIN:      The index of the BETA that reaches a bound first.
       !  KREL:      The index of the BETA to be released.
-      !  L:         An indexing variable.
       !  NFREE:     The number of free BETAs.
       !  NREL:      The number of releases.
       !  RANK:      The rank deficiency of the Jacobian wrt the free BETAs.
@@ -546,7 +591,6 @@ contains
          end if
 
          ! Find the first bounds reached when moving from the previous step to the new one
-         theta = one
          ratio = 2*one
          do k = 1, npp
             if (bound(k) /= 0) cycle
@@ -555,15 +599,18 @@ contains
             elseif (betac(k) + s(k) > upper(k)) then
                ratio(k) = (upper(k) - betac(k) - spath(k))/(s(k) - spath(k))
             end if
-            theta = min(theta, ratio(k))
          end do
 
          if (any(ratio(1:npp) <= one)) then
 
-            ! Move until there, and hold the parameters that reached a bound
+            ! Move until there, and hold the parameters that reached a bound. The first one is
+            ! always held, even if THETA has excess precision (x87); otherwise, the loop might
+            ! never end.
+            kmin = minloc(ratio(1:npp), dim=1)
+            theta = ratio(kmin)
             do k = 1, npp
                if (bound(k) /= 0) cycle
-               if (ratio(k) > theta) then
+               if (ratio(k) > theta .and. k /= kmin) then
                   spath(k) = spath(k) + theta*(s(k) - spath(k))
                elseif (betac(k) + s(k) < lower(k)) then
                   bound(k) = 2
@@ -615,330 +662,10 @@ contains
 
    end subroutine trust_region_bounded
 
-   pure subroutine access_workspace &
-      (n, m, np, q, ldwe, ld2we, &
-       rwork, lrwork, iwork, liwork, &
-       access, isodr, &
-       jpvt, omega, u, qraux, sd, vcv, wrk1, wrk2, wrk3, wrk4, wrk5, wrk6, &
-       nnzw, npp, &
-       job, partol, sstol, maxit, taufac, eta, neta, &
-       lunrpt, ipr1, ipr2, ipr2f, ipr3, &
-       wss, rvar, idf, &
-       tau, alpha, niter, nfev, njev, int2, olmavg, &
-       rcond, irank, actrs, pnorm, prers, rnorms, istop)
-   !! Access or store values in the work arrays.
-
-      integer, intent(in) :: n
-         !! Number of observations.
-      integer, intent(in) :: m
-         !! Number of columns of data in the explanatory variable.
-      integer, intent(in) :: np
-         !! Number of function parameters.
-      integer, intent(in) :: q
-         !! Number of responses per observation.
-      integer, intent(in) :: ldwe
-         !! Leading dimension of array `we`.
-      integer, intent(in) :: ld2we
-         !! Second dimension of array `we`.
-      real(dp), intent(inout) :: rwork(lrwork)
-         !! Real work space.
-      integer, intent(in) :: lrwork
-         !! Length of vector `rwork`.
-      integer, intent(inout) :: iwork(liwork)
-         !! Integer work space.
-      integer, intent(in) :: liwork
-         !! Length of vector `iwork`.
-      logical, intent(in) :: access
-         !! Variable designating whether information is to be accessed from the work
-         !! arrays (`.true.`) or stored in them (`.false.`).
-      logical, intent(in) :: isodr
-         !! Variable designating whether the solution is to be found by ODR (`.true.`)
-         !! or by OLS (`.false.`).
-      integer, intent(out) :: jpvt
-         !! Pivot vector.
-      integer, intent(out) :: omega
-         !! Starting location in array `rwork` of array `omega(q**2)`.
-      integer, intent(out) :: u
-         !! Starting location in array `rwork` of array `u(np)`.
-      integer, intent(out) :: qraux
-         !! Starting location in array `rwork` of array `qraux(np)`.
-      integer, intent(out) :: sd
-         !! Starting location in array `rwork` of array `sd(np)`.
-      integer, intent(out) :: vcv
-         !! Starting location in array `rwork` of array `vcv(np**2)`.
-      integer, intent(out) :: wrk1
-         !! Starting location in array `rwork` of array `wrk1(n, m, q)`.
-      integer, intent(out) :: wrk2
-         !! Starting location in array `rwork` of array `wrk2(n, q)`.
-      integer, intent(out) :: wrk3
-         !! Starting location in array `rwork` of array `wrk3(np)`.
-      integer, intent(out) :: wrk4
-         !! Starting location in array `rwork` of array `wrk4(m, m)`.
-      integer, intent(out) :: wrk5
-         !! Starting location in array `rwork` of array `wrk5(m)`.
-      integer, intent(out) :: wrk6
-         !! Starting location in array `rwork` of array `wrk6(n, np, q)`.
-      integer, intent(out) :: nnzw
-         !! Number of nonzero weighted observations.
-      integer, intent(out) :: npp
-         !! Number of function parameters actually estimated.
-      integer, intent(out) :: job
-         !! Variable controlling problem initialization and computational method.
-      real(dp), intent(inout) :: partol
-         !! Parameter convergence stopping tolerance.
-      real(dp), intent(inout) :: sstol
-         !! Sum-of-squares convergence stopping tolerance.
-      integer, intent(out) :: maxit
-         !! Maximum number of iterations allowed.
-      real(dp), intent(out) :: taufac
-         !! Factor used to compute the initial trust region diameter.
-      real(dp), intent(out) :: eta
-         !! Relative noise in the function results.
-      integer, intent(out) :: neta
-         !! Number of accurate digits in the function results.
-      integer, intent(out) :: lunrpt
-          !! Logical unit number used for computation reports.
-      integer, intent(out) :: ipr1
-         !! Value of the fourth digit (from the right) of `iprint`, which controls the
-         !! initial summary report.
-      integer, intent(out) :: ipr2
-         !! Value of the third digit (from the right) of `iprint`, which controls the
-         !! iteration reports.
-      integer, intent(out) :: ipr2f
-         !! Value of the second digit (from the right) of `iprint`, which controls the
-         !! frequency of the iteration reports.
-      integer, intent(out) :: ipr3
-         !! Value of the first digit (from the right) of `iprint`, which controls the final
-         !! summary report.
-      real(dp), intent(inout) :: wss(3)
-         !! Sum of the squares of the weighted `epsilons` and `deltas`, the sum of the squares
-         !! of the weighted `deltas`, and the sum of the squares of the weighted `epsilons`.
-      real(dp), intent(inout) :: rvar
-         !! Residual variance, i.e. the standard deviation squared.
-      integer, intent(inout) :: idf
-         !! Degrees of freedom of the fit, equal to the number of observations with nonzero
-         !! weighted derivatives minus the number of parameters being estimated.
-      real(dp), intent(inout) :: tau
-         !! Trust region diameter.
-      real(dp), intent(inout) :: alpha
-         !! Levenberg-Marquardt parameter.
-      integer, intent(inout) :: niter
-         !! Number of iterations taken.
-      integer, intent(inout) :: nfev
-         !! Number of function evaluations.
-      integer, intent(inout) :: njev
-         !! Number of Jacobian evaluations.
-      integer, intent(inout) :: int2
-         !! Number of internal doubling steps.
-      real(dp), intent(inout) :: olmavg
-         !! Average number of Levenberg-Marquardt steps per iteration.
-      real(dp), intent(inout) :: rcond
-         !! Approximate reciprocal condition of `fjacb`.
-      integer, intent(inout) :: irank
-         !! Rank deficiency of the Jacobian wrt `beta`.
-      real(dp), intent(inout) :: actrs
-         !! Saved actual relative reduction in the sum-of-squares.
-      real(dp), intent(inout) :: pnorm
-         !! Norm of the scaled estimated parameters.
-      real(dp), intent(inout) :: prers
-         !! Saved predicted relative reduction in the sum-of-squares.
-      real(dp), intent(inout) :: rnorms
-         !! Norm of the saved weighted `epsilons` and `deltas`.
-      integer, intent(inout) :: istop
-         !! Variable designating whether there are problems computing the function at the
-         !! current `beta` and `delta`.
-
-      ! Local scalars
-      integer :: actrsi, alphai, betaci, betani, betasi, beta0i, boundi, deltai, deltani, &
-                 deltasi, diffi, epsi, epsmaci, etai, fjacbi, fjacdi, fni, fsi, idfi, int2i, &
-                 iprinti, iprint, iranki, istopi, jobi, jpvti, ldtti, liwkmin, loweri, lunerri, &
-                 lunrpti, lrwkmin, maxiti, msgb, msgd, netai, nfevi, niteri, njevi, nnzwi, nppi, &
-                 nrowi, ntoli, olmavgi, omegai, partoli, pnormi, prersi, qrauxi, rcondi, rnormsi, &
-                 rvari, sdi, si, ssfi, ssi, sstoli, taufaci, taui, ti, tti, ui, upperi, vcvi, &
-                 we1i, wrk1i, wrk2i, wrk3i, wrk4i, wrk5i, wrk6i, wrk7i, wssi, wssdeli, wssepsi, &
-                 xplusdi
-
-      ! Variable Definitions (alphabetically)
-      !  ACTRSI:  The location in array RWORK of variable ACTRS.
-      !  ALPHAI:  The location in array RWORK of variable ALPHA.
-      !  BETACI:  The starting location in array RWORK of array BETAC.
-      !  BETANI:  The starting location in array RWORK of array BETAN.
-      !  BETASI:  The starting location in array RWORK of array BETAS.
-      !  BETA0I:  The starting location in array RWORK of array BETA0.
-      !  DELTAI:  The starting location in array RWORK of array DELTA.
-      !  DELTANI: The starting location in array RWORK of array DELTAN.
-      !  DELTASI: The starting location in array RWORK of array DELTAS.
-      !  DIFFI:   The starting location in array RWORK of array DIFF.
-      !  EPSI:    The starting location in array RWORK of array EPS.
-      !  EPSMACI: The location in array RWORK of variable EPSMAC.
-      !  ETAI:    The location in array RWORK of variable ETA.
-      !  FJACBI:  The starting location in array RWORK of array FJACB.
-      !  FJACDI:  The starting location in array RWORK of array FJACD.
-      !  FNI:     The starting location in array RWORK of array FN.
-      !  FSI:     The starting location in array RWORK of array FS.
-      !  IDFI:    The starting location in array IWORK of variable IDF.
-      !  INT2I:   The location in array IWORK of variable INT2.
-      !  IPRINTI: The location in array IWORK of variable IPRINT.
-      !  IPRINT:  The print control variable.
-      !  IRANKI:  The location in array IWORK of variable IRANK.
-      !  ISTOPI:  The location in array IWORK of variable ISTOP.
-      !  JOBI:    The location in array IWORK of variable JOB.
-      !  JPVTI:   The starting location in array IWORK of variable JPVT.
-      !  LDTTI:   The starting location in array IWORK of variable LDTT.
-      !  LUNERRI: The location in array IWORK of variable LUNERR.
-      !  LUNRPTI: The location in array IWORK of variable LUNRPT.
-      !  LRWKMIN: The minimum acceptable length of array RWORK.
-      !  MAXITI:  The location in array IWORK of variable MAXIT.
-      !  MSGB:    The starting location in array IWORK of array MSGB.
-      !  MSGD:    The starting location in array IWORK of array MSGD.
-      !  NETAI:   The location in array IWORK of variable NETA.
-      !  NFEVI:   The location in array IWORK of variable NFEV.
-      !  NITERI:  The location in array IWORK of variable NITER.
-      !  NJEVI:   The location in array IWORK of variable NJEV.
-      !  NNZWI:   The location in array IWORK of variable NNZW.
-      !  NPPI:    The location in array IWORK of variable NPP.
-      !  NROWI:   The location in array IWORK of variable NROW.
-      !  NTOLI:   The location in array IWORK of variable NTOL.
-      !  OLMAVGI: The location in array RWORK of variable OLMAVG.
-      !  OMEGAI:  The starting location in array RWORK of array OMEGA.
-      !  PARTOLI: The location in array work of variable PARTOL.
-      !  PNORMI:  The location in array RWORK of variable PNORM.
-      !  PRERSI:  The location in array RWORK of variable PRERS.
-      !  QRAUXI:  The starting location in array RWORK of array QRAUX.
-      !  RCONDI:  The location in array RWORK of variable RCOND.
-      !  RNORMSI: The location in array RWORK of variable RNORMS.
-      !  RVARI:   The location in array RWORK of variable RVAR.
-      !  SDI:     The starting location in array RWORK of array SD.
-      !  SSFI:    The starting location in array RWORK of array SSF.
-      !  SSI:     The starting location in array RWORK of array SS.
-      !  SSTOLI:  The location in array RWORK of variable SSTOL.
-      !  TAUFACI: The location in array RWORK of variable TAUFAC.
-      !  TAUI:    the location in array RWORK of variable TAU.
-      !  TI:      The starting location in array RWORK of array T.
-      !  TTI:     The starting location in array RWORK of array TT.
-      !  UI:      The starting location in array RWORK of array U.
-      !  VCVI:    The starting location in array RWORK of array VCV.
-      !  WE1I:    The starting location in array RWORK of array WE1.
-      !  WRK1I:   The starting location in array RWORK of array WRK1.
-      !  WRK2I:   The starting location in array RWORK of array WRK2.
-      !  WRK3I:   The starting location in array RWORK of array wrk3.
-      !  WRK4I:   The starting location in array RWORK of array wrk4.
-      !  WRK5I:   The starting location in array RWORK of array wrk5.
-      !  WRK6I:   The starting location in array RWORK of array wrk6.
-      !  WRK7I:   The starting location in array RWORK of array wrk7.
-      !  WSSI:    The starting location in array RWORK of variable WSS(1).
-      !  WSSDELI: The starting location in array RWORK of variable WSS(2).
-      !  WSSEPSI: The starting location in array RWORK of variable WSS(3).
-      !  XPLUSDI: The starting location in array RWORK of array XPLUSD.
-
-      ! Find starting locations within integer workspace
-      call loc_iwork(m, q, np, &
-                     msgb, msgd, jpvti, istopi, &
-                     nnzwi, nppi, idfi, &
-                     jobi, iprinti, lunerri, lunrpti, &
-                     nrowi, ntoli, netai, &
-                     maxiti, niteri, nfevi, njevi, int2i, iranki, ldtti, &
-                     boundi, &
-                     liwkmin)
-
-      ! Find starting locations within REAL work space
-      call loc_rwork(n, m, q, np, ldwe, ld2we, isodr, &
-                     deltai, epsi, xplusdi, fni, sdi, vcvi, &
-                     rvari, wssi, wssdeli, wssepsi, rcondi, etai, &
-                     olmavgi, taui, alphai, actrsi, pnormi, rnormsi, prersi, &
-                     partoli, sstoli, taufaci, epsmaci, &
-                     beta0i, betaci, betasi, betani, si, ssi, ssfi, qrauxi, ui, &
-                     fsi, fjacbi, we1i, diffi, &
-                     deltasi, deltani, ti, tti, omegai, fjacdi, &
-                     wrk1i, wrk2i, wrk3i, wrk4i, wrk5i, wrk6i, wrk7i, &
-                     loweri, upperi, &
-                     lrwkmin)
-
-      if (access) then
-         ! Set starting locations for work vectors
-         jpvt = jpvti
-         omega = omegai
-         qraux = qrauxi
-         sd = sdi
-         vcv = vcvi
-         u = ui
-         wrk1 = wrk1i
-         wrk2 = wrk2i
-         wrk3 = wrk3i
-         wrk4 = wrk4i
-         wrk5 = wrk5i
-         wrk6 = wrk6i
-
-         ! Access values from the work vectors
-         actrs = rwork(actrsi)
-         alpha = rwork(alphai)
-         eta = rwork(etai)
-         olmavg = rwork(olmavgi)
-         partol = rwork(partoli)
-         pnorm = rwork(pnormi)
-         prers = rwork(prersi)
-         rcond = rwork(rcondi)
-         wss(1) = rwork(wssi)
-         wss(2) = rwork(wssdeli)
-         wss(3) = rwork(wssepsi)
-         rvar = rwork(rvari)
-         rnorms = rwork(rnormsi)
-         sstol = rwork(sstoli)
-         tau = rwork(taui)
-         taufac = rwork(taufaci)
-
-         neta = iwork(netai)
-         irank = iwork(iranki)
-         job = iwork(jobi)
-         lunrpt = iwork(lunrpti)
-         maxit = iwork(maxiti)
-         nfev = iwork(nfevi)
-         niter = iwork(niteri)
-         njev = iwork(njevi)
-         nnzw = iwork(nnzwi)
-         npp = iwork(nppi)
-         idf = iwork(idfi)
-         int2 = iwork(int2i)
-
-         ! Set up print control variables
-         iprint = iwork(iprinti)
-         ipr1 = mod(iprint, 10000)/1000
-         ipr2 = mod(iprint, 1000)/100
-         ipr2f = mod(iprint, 100)/10
-         ipr3 = mod(iprint, 10)
-
-      else
-         ! Store values into the work vectors
-         rwork(actrsi) = actrs
-         rwork(alphai) = alpha
-         rwork(olmavgi) = olmavg
-         rwork(partoli) = partol
-         rwork(pnormi) = pnorm
-         rwork(prersi) = prers
-         rwork(rcondi) = rcond
-         rwork(wssi) = wss(1)
-         rwork(wssdeli) = wss(2)
-         rwork(wssepsi) = wss(3)
-         rwork(rvari) = rvar
-         rwork(rnormsi) = rnorms
-         rwork(sstoli) = sstol
-         rwork(taui) = tau
-
-         iwork(iranki) = irank
-         iwork(istopi) = istop
-         iwork(nfevi) = nfev
-         iwork(niteri) = niter
-         iwork(njevi) = njev
-         iwork(idfi) = idf
-         iwork(int2i) = int2
-      end if
-
-   end subroutine access_workspace
-
    real(dp) pure function derstep(itype, k, betak, ssf, stpb, neta) result(res)
    !! Compute step size for center and forward difference calculations.
 
-      use odrpack_kinds, only: zero, one
+      use odrpack_kinds, only: one
 
       integer, intent(in) :: itype
          !! Finite difference method being used.
@@ -956,22 +683,7 @@ contains
       integer, intent(in) :: neta
          !! Number of good digits in the function results.
 
-      ! Local scalars
-      real(dp) :: typj
-
-      ! Variable definitions (alphabetically)
-      !  TYPJ:    The typical size of the J-th unkonwn BETA.
-
-      if (betak == zero) then
-         if (ssf(1) < zero) then
-            typj = 1/abs(ssf(1))
-         else
-            typj = 1/ssf(k)
-         end if
-      else
-         typj = abs(betak)
-      end if
-      res = sign(one, betak)*typj*hstep(itype, neta, 1, k, stpb, 1)
+      res = sign(one, betak)*typical_size(betak, 1, k, ssf, 1)*hstep(itype, neta, 1, k, stpb, 1)
 
    end function derstep
 
@@ -1002,93 +714,40 @@ contains
          !! Value of the array `e = wd + alpha*tt**2`.
 
       ! Local scalars
-      integer :: j
+      real(dp) :: d, t
+      integer :: iwd, j
 
       ! Variable Definitions (alphabetically)
-      !  J:      An indexing variable.
+      !  D:      The J-th diagonal element of the weights.
+      !  IWD:    The row of WD to be used.
+      !  T:      The scale of the J-th column.
 
       ! N.B. the locations of WD and TT accessed depend on the value of the first element of
       ! each array and the leading dimensions of the multiply subscripted arrays.
 
       if (n == 0 .or. m == 0) return
 
-      if (wd(1, 1, 1) >= zero) then
-         if (ldwd >= n) then
-            ! The elements of WD have been individually specified
-            if (ld2wd == 1) then
-               ! The arrays stored in WD are diagonal
-               e = zero
-               do j = 1, m
-                  e(j, j) = wd(i, 1, j)
-               end do
-            else
-               ! The arrays stored in WD are full positive semidefinite matrices
-               e = wd(i, :, :)
-            end if
-
-            if (tt(1, 1) > zero) then
-               if (ldtt >= n) then
-                  do j = 1, m
-                     e(j, j) = e(j, j) + alpha*tt(i, j)**2
-                  end do
-               else
-                  do j = 1, m
-                     e(j, j) = e(j, j) + alpha*tt(1, j)**2
-                  end do
-               end if
-            else
-               do j = 1, m
-                  e(j, j) = e(j, j) + alpha*tt(1, 1)**2
-               end do
-            end if
-         else
-            ! WD is an M by M matrix
-            if (ld2wd == 1) then
-               ! The array stored in WD is diagonal
-               e = zero
-               do j = 1, m
-                  e(j, j) = wd(1, 1, j)
-               end do
-            else
-               ! The array stored in WD is a full positive semidefinite matrix
-               e = wd(1, :, :)
-            end if
-
-            if (tt(1, 1) > zero) then
-               if (ldtt >= n) then
-                  do j = 1, m
-                     e(j, j) = e(j, j) + alpha*tt(i, j)**2
-                  end do
-               else
-                  do j = 1, m
-                     e(j, j) = e(j, j) + alpha*tt(1, j)**2
-                  end do
-               end if
-            else
-               do j = 1, m
-                  e(j, j) = e(j, j) + alpha*tt(1, 1)**2
-               end do
-            end if
-         end if
-      else
-         ! WD is a diagonal matrix with elements ABS(WD(1,1,1))
+      iwd = min(i, ldwd)
+      if (wd(1, 1, 1) < zero .or. ld2wd == 1) then
          e = zero
-         if (tt(1, 1) > zero) then
-            if (ldtt >= n) then
-               do j = 1, m
-                  e(j, j) = abs(wd(1, 1, 1)) + alpha*tt(i, j)**2
-               end do
-            else
-               do j = 1, m
-                  e(j, j) = abs(wd(1, 1, 1)) + alpha*tt(1, j)**2
-               end do
-            end if
-         else
-            do j = 1, m
-               e(j, j) = abs(wd(1, 1, 1)) + alpha*tt(1, 1)**2
-            end do
-         end if
+      else
+         ! The arrays stored in WD are full positive semidefinite matrices
+         e = wd(iwd, :, :)
       end if
+
+      do j = 1, m
+         if (wd(1, 1, 1) < zero) then
+            d = abs(wd(1, 1, 1))
+         else
+            d = wd(iwd, min(j, ld2wd), j)
+         end if
+         if (tt(1, 1) > zero) then
+            t = tt(min(i, ldtt), j)
+         else
+            t = tt(1, 1)
+         end if
+         e(j, j) = d + alpha*t**2
+      end do
 
    end subroutine esubi
 
@@ -1167,16 +826,15 @@ contains
       ! Local arrays
       real(dp) :: parpts(-2:2, np)
 
-      ! Variable Definitions (ALPHABETICALLY)
+      ! Variable Definitions (alphabetically)
       !  A:       Parameters of the local fit.
       !  B:       Parameters of the local fit.
-      !  FAC:     A factor used in the computations.
-      !  J:       An index variable.
-      !  K:       An index variable.
       !  SHIFT:   When PARPTS cross the parameter bounds they are shifted by SHIFT.
       !  SBK:     The sign of BETA(K).
       !  STP:     A small value used to perturb the parameters.
 
+      istop = 0
+      info = 0
       stp = 100*epsmac
       eta = epsmac
 
@@ -1360,8 +1018,8 @@ contains
          !! Number of function evaluations.
       integer, intent(out) :: istop
          !! Variable designating that the user wishes the computations stopped.
-      integer, intent(out) :: info
-         !! Variable designating why the computations were stopped.
+      integer, intent(inout) :: info
+         !! Variable designating why the computations were stopped. Only changed if an error occurs.
       real(dp), intent(in) :: lower(np)
          !! Lower bound of `beta`.
       real(dp), intent(in) :: upper(np)
@@ -1377,8 +1035,6 @@ contains
       !           by computing FJACD in the OLS case.
       !  IDEVAL:  The variable designating what computations are to be performed by user-supplied
       !           subroutine FCN.
-      !  J:       An indexing variable.
-      !  J1:      An indexing variable.
 
       ! Insert current unfixed BETA estimates into BETA
       call unpack_vec(np, betac, beta, ifixb)
@@ -1404,7 +1060,7 @@ contains
          ! Make sure fixed elements of FJACD are zero
          if (isodr) then
             do j = 1, q
-               call set_ifix(n, m, ifixx, ldifx, fjacd(1, 1, j), n, fjacd(1, 1, j), n)
+               call set_ifix(n, m, ifixx, ldifx, (fjacd(:, :, j)), n, fjacd(1, 1, j), n)
             end do
          end if
       elseif (cdjac) then
@@ -1424,10 +1080,11 @@ contains
                          fjacb, isodr, fjacd, nfev, istop, info, &
                          lower, upper)
       end if
-      if (istop < 0 .or. info >= 10000) then
+      ! INFO may contain a previous error, which does not affect this Jacobian
+      if (istop < 0 .or. info == 60001) then
          return
       elseif (.not. isodr) then
-         ! Try to detect whether the user has computed JFACD within FCN in the OLS case
+         ! Try to detect whether the user has computed FJACD within FCN in the OLS case
          ferror = sum(delta**2) /= zero
          if (ferror) then
             info = 50300
@@ -1446,7 +1103,7 @@ contains
       else
          j1 = 0
          do j = 1, np
-            if (ifixb(j) >= 1) then
+            if (ifixb(j) /= 0) then
                j1 = j1 + 1
                call scale_mat(n, q, we1, ldwe, ld2we, &
                               reshape(fjacb(:, j, :), [n, q]), &
@@ -1456,7 +1113,7 @@ contains
          end do
       end if
 
-      ! Weight the Jacobian's wrt DELTA as appropriate
+      ! Weight the Jacobians wrt DELTA as appropriate
       if (isodr) then
          do j = 1, m
             call scale_mat(n, q, we1, ldwe, ld2we, &
@@ -1495,8 +1152,6 @@ contains
       integer j, k
 
       ! Variable Definitions (alphabetically)
-      !  J:       An indexing variable.
-      !  K:       An indexing variable.
       !  XI:      A value used to test for non positive semidefiniteness.
 
       ! Set relative tolerance for detecting non positive semidefiniteness.
@@ -1507,11 +1162,14 @@ contains
          info = j
          s = zero
          do k = 1, j - 1
-            if (a(k, k) == zero) then
+            t = a(k, j) - dot_product(a(1:k - 1, k), a(1:k - 1, j))
+            if (a(k, k) /= zero) then
+               t = t/a(k, k)
+            elseif (t**2 <= abs(xi)*dot_product(a(1:k - 1, k), a(1:k - 1, k))*a(j, j)) then
+               ! The remainder of the row of a zero pivot is zero, except for rounding
                t = zero
             else
-               t = a(k, j) - dot_product(a(1:k - 1, k), a(1:k - 1, j))
-               t = t/a(k, k)
+               return
             end if
             a(k, j) = t
             s = s + t**2
@@ -1538,6 +1196,81 @@ contains
 
    end subroutine fctr
 
+   pure subroutine fctr_semidefinite(a, n, info)
+   !! Factor the positive semidefinite matrix `a`. In contrast to `fctr`, singular matrices are
+   !! not rejected because of rounding errors, since the rows are selected by diagonal pivoting.
+
+      use odrpack_kinds, only: zero, hundred
+      use linpack, only: dqrdc
+
+      real(dp), intent(inout) :: a(n, n)
+         !! Array to be factored, of which only the upper triangle is used. Upon return, `a`
+         !! contains the upper triangular matrix `r` so that `a = trans(r)*r`, with zeros below
+         !! the diagonal. If `info /= 0`, the factorization is not complete.
+      integer, intent(in) :: n
+         !! Number of rows and columns of data in array `a`.
+      integer, intent(out) :: info
+         !! Output flag.
+         !! `0`: Factorization was completed.
+         !! `1`: The matrix is not positive semidefinite.
+
+      ! Local scalars
+      real(dp) :: tol
+      integer :: i, j, k
+
+      ! Local arrays
+      real(dp) :: d(n), ratio(n), r(n, n), qraux(n), work(n)
+      integer :: jpvt(n)
+
+      ! Variable Definitions (alphabetically)
+      !  D:       The square roots of the diagonal elements of A.
+      !  RATIO:   The remainders of the diagonal elements, relative to their original values.
+      !  TOL:     The relative size of the remainders that are considered to be zero.
+
+      info = 1
+      tol = hundred*epsilon(zero)
+      do j = 1, n
+         a(j, 1:j - 1) = a(1:j - 1, j)
+         if (.not. a(j, j) >= zero) return
+         d(j) = sqrt(a(j, j))
+      end do
+
+      ! Subtract the contribution of one row of R at a time from A
+      r = zero
+      do i = 1, n
+         ratio = zero
+         do j = 1, n
+            if (d(j) > zero) ratio(j) = a(j, j)/d(j)**2
+         end do
+         k = maxloc(ratio, dim=1)
+         if (ratio(k) <= tol) exit
+         r(i, :) = a(k, :)/sqrt(a(k, k))
+         do j = 1, n
+            a(:, j) = a(:, j) - r(i, :)*r(i, j)
+         end do
+         a(k, :) = zero
+         a(:, k) = zero
+      end do
+
+      ! Nothing is left of a semidefinite matrix
+      do j = 1, n
+         if (.not. all(abs(a(:, j)) <= tol*d*d(j))) return
+      end do
+      info = 0
+
+      ! Make R upper triangular, with a nonnegative diagonal
+      call dqrdc(r, n, n, n, qraux, jpvt, work, 0)
+      a = zero
+      do i = 1, n
+         if (r(i, i) < zero) then
+            a(i, i:n) = -r(i, i:n)
+         else
+            a(i, i:n) = r(i, i:n)
+         end if
+      end do
+
+   end subroutine fctr_semidefinite
+
    pure subroutine fctrw &
       (n, m, q, npp, &
        isodr, &
@@ -1558,7 +1291,7 @@ contains
       integer, intent(in) :: npp
          !! Number of function parameters being estimated.
       logical, intent(in) :: isodr
-         !! Variable designating whether the solution is by ODR (`.true`) or by OLS (`.false`).
+         !! Variable designating whether the solution is by ODR (`.true.`) or by OLS (`.false.`).
       real(dp), intent(in) :: we(ldwe, ld2we, q)
          !! Squared `epsilon` weights.
       integer, intent(in) :: ldwe
@@ -1584,258 +1317,128 @@ contains
 
       ! Local scalars
       integer :: i, finfo, j
-      logical :: notzero, exited
+      logical :: notzero
 
       ! Variable Definitions (alphabetically)
-      !  I:        An indexing variable.
-      !  J:        An indexing variable.
-      !  L:        An indexing variable.
+      !  FINFO:    The status of the factorization.
       !  NOTZERO:  The variable designating whether a given component of the weight array WE
-      !            contains a nonzero element (FALSE) or not (TRUE).
+      !            contains a nonzero element (TRUE) or not (FALSE).
 
       ! Check EPSILON weights, and store factorization in WE1
 
-      exited = .false.
+      info = 0
 
       if (we(1, 1, 1) < zero) then
          ! WE contains a scalar
          we1(1, 1, 1) = -sqrt(abs(we(1, 1, 1)))
          nnzw = n
       else
+         ! WE contains one matrix for all observations, or one for each
          nnzw = 0
-         if (ldwe == 1) then
+         do i = 1, merge(1, n, ldwe == 1)
+            notzero = .false.
             if (ld2we == 1) then
-               ! WE contains a diagonal matrix
+               ! Diagonal matrix
                do j = 1, q
-                  if (we(1, 1, j) > zero) then
-                     nnzw = n
-                     we1(1, 1, j) = sqrt(we(1, 1, j))
-                  elseif (we(1, 1, j) < zero) then
+                  if (we(i, 1, j) > zero) then
+                     notzero = .true.
+                     we1(i, 1, j) = sqrt(we(i, 1, j))
+                  elseif (we(i, 1, j) < zero) then
                      info = 30010
-                     exited = .true.
                      exit
+                  else
+                     we1(i, 1, j) = zero
                   end if
                end do
             else
-               ! WE contains a full Q by Q semidefinite matrix
+               ! Full Q by Q semidefinite matrix
                do j = 1, q
-                  wrk0(1:j, j) = we(1, 1:j, j)
+                  wrk0(1:j, j) = we(i, 1:j, j)
                end do
                call fctr(.true., wrk0, q, q, finfo)
                if (finfo /= 0) then
-                  info = 30010
-                  exited = .true.
-               else
-                  do j = 1, q
-                     we1(1, :, j) = wrk0(:, j)
-                     if (we1(1, j, j) /= zero) then
-                        nnzw = n
-                     end if
-                  end do
-               end if
-            end if
-         else
-            if (ld2we == 1) then
-               ! WE contains an array of  diagonal matrix
-               do i = 1, n
-                  notzero = .false.
-                  do j = 1, q
-                     if (we(i, 1, j) > zero) then
-                        notzero = .true.
-                        we1(i, 1, j) = sqrt(we(i, 1, j))
-                     elseif (we(i, 1, j) < zero) then
-                        info = 30010
-                        exited = .true.
-                        exit
-                     end if
-                  end do
-                  if (exited) exit
-                  if (notzero) then
-                     nnzw = nnzw + 1
-                  end if
-               end do
-            else
-               ! WE contains an array of full Q by Q semidefinite matrices
-               do i = 1, n
+                  ! The matrix is not semidefinite, or it is singular
                   do j = 1, q
                      wrk0(1:j, j) = we(i, 1:j, j)
                   end do
-                  call fctr(.true., wrk0, q, q, finfo)
-                  if (finfo /= 0) then
-                     info = 30010
-                     exited = .true.
-                     exit
-                  else
-                     notzero = .false.
-                     do j = 1, q
-                        we1(i, :, j) = wrk0(:, j)
-                        if (we1(i, j, j) /= zero) then
-                           notzero = .true.
-                        end if
-                     end do
-                  end if
-                  if (notzero) then
-                     nnzw = nnzw + 1
-                  end if
-               end do
+                  call fctr_semidefinite(wrk0, q, finfo)
+               end if
+               if (finfo /= 0) then
+                  info = 30010
+               else
+                  do j = 1, q
+                     we1(i, :, j) = wrk0(:, j)
+                     if (any(wrk0(:, j) /= zero)) notzero = .true.
+                  end do
+               end if
             end if
-         end if
+            if (ldwe == 1) then
+               if (notzero) nnzw = n
+            elseif (notzero .and. info == 0) then
+               nnzw = nnzw + 1
+            end if
+            if (info /= 0) exit
+         end do
       end if
 
       ! Check for a sufficient number of nonzero EPSILON weights
-      if (.not. exited) then
-         if (nnzw < npp) info = 30020
-      end if
+      if (info == 0 .and. nnzw < npp) info = 30020
 
-      ! Check DELTA weights
-      if (.not. isodr .or. wd(1, 1, 1) < zero) then
-         ! Problem is not ODR, or WD contains a scalar
-         return
+      ! Check DELTA weights, unless the problem is not ODR, or WD contains a scalar
+      if (.not. isodr .or. wd(1, 1, 1) < zero) return
+
+      if (ld2wd == 1) then
+         ! WD contains one or more diagonal matrices
+         if (any(wd(:, 1, :) <= zero)) info = max(30001, info + 1)
       else
-         if (ldwd == 1) then
-            if (ld2wd == 1) then
-               ! WD contains a diagonal matrix
-               if (any(wd(1, 1, :) <= zero)) then
-                  info = max(30001, info + 1)
-                  return
-               end if
-            else
-               ! WD contains a full M by M positive definite matrix
-               do j = 1, m
-                  wrk4(1:j, j) = wd(1, 1:j, j)
-               end do
-               call fctr(.false., wrk4, m, m, finfo)
-               if (finfo /= 0) then
-                  info = max(30001, info + 1)
-                  return
-               end if
+         ! WD contains one or more full M by M positive definite matrices
+         do i = 1, merge(1, n, ldwd == 1)
+            do j = 1, m
+               wrk4(1:j, j) = wd(i, 1:j, j)
+            end do
+            call fctr(.false., wrk4, m, m, finfo)
+            if (finfo /= 0) then
+               info = max(30001, info + 1)
+               return
             end if
-         else
-            if (ld2wd == 1) then
-               ! WD contains an array of diagonal matrices
-               if (any(wd(:, 1, :) <= zero)) then
-                  info = max(30001, info + 1)
-                  return
-               end if
-            else
-               ! WD contains an array of full M by M positive definite matrices
-               do i = 1, n
-                  do j = 1, m
-                     wrk4(1:j, j) = wd(i, 1:j, j)
-                  end do
-                  call fctr(.false., wrk4, m, m, finfo)
-                  if (finfo /= 0) then
-                     info = max(30001, info + 1)
-                     return
-                  end if
-               end do
-            end if
-         end if
+         end do
       end if
 
    end subroutine fctrw
 
-   pure subroutine set_flags( &
-      job, restart, initd, dovcv, redoj, anajac, cdjac, chkjac, isodr, implicit)
-   !! Set flags indicating conditions specified by `job`.
+   pure type(options_t) function decode_options(job, iprint) result(res)
+   !! Decode the digits of `job` and `iprint`.
 
       integer, intent(in) :: job
          !! Variable controlling problem initialization and computational method.
-      logical, intent(out) :: restart
-         !! Variable designating whether the call is a restart (`.true.`) or not (`.false.`).
-      logical, intent(out) :: initd
-         !! Variable designating whether `delta` is to be initialized to zero (`.true.`)
-         !! or to the first `n` by `m` elements of array `rwork` (`.false.`).
-      logical, intent(out) :: dovcv
-         !! Variable designating whether the covariance matrix is to be computed (`.true.`)
-         !! or not (`.false.`).
-      logical, intent(out) :: redoj
-         !! Variable designating whether the Jacobian matrix is to be recomputed for the
-         !! computation of the covariance matrix (`.true.`) or not (`.false.`).
-      logical, intent(out) :: anajac
-         !! Variable designating whether the Jacobians are computed by finite differences
-         !! (`.false.`) or not (`.true.`).
-      logical, intent(out) :: cdjac
-         !! Variable designating whether the Jacobians are computed by central differences
-         !! (`.true.`) or by forward differences (`.false.`).
-      logical, intent(out) :: chkjac
-         !! Variable designating whether the user-supplied Jacobians are to be checked
-         !! (`.true.`) or not (`.false.`).
-      logical, intent(out) :: isodr
-         !! Variable designating whether the solution is by ODR (`.true.`) or by OLS (`.false.`).
-      logical, intent(out) :: implicit
-         !! Variable designating whether the solution is by implicit ODR (`.true.`)
-         !! or explicit ODR (`.false.`).
+      integer, intent(in) :: iprint
+         !! Print control variable, without default values.
 
       ! Local scalars
-      integer :: j
+      integer :: digits(4), i
 
       ! Variable Definitions (alphabetically)
-      !  J:       The value of a specific digit of JOB.
+      !  DIGITS:  The last four digits of JOB, counting from the right. A negative value is
+      !           equivalent to 0.
 
-      if (job >= 0) then
+      digits = [(mod(max(job, 0)/10**(i - 1), 10), i=1, 4)]
 
-         restart = job >= 10000
-         initd = mod(job, 10000)/1000 == 0
-         j = mod(job, 1000)/100
+      res%restart = job >= 10000
+      res%initd = digits(4) == 0
+      res%dovcv = digits(3) <= 1
+      res%redoj = digits(3) == 0
+      res%anajac = digits(2) >= 2
+      res%cdjac = digits(2) == 1
+      res%chkjac = digits(2) == 2
+      res%isodr = digits(1) <= 1
+      res%implicit = digits(1) == 1
 
-         if (j == 0) then
-            dovcv = .true.
-            redoj = .true.
-         elseif (j == 1) then
-            dovcv = .true.
-            redoj = .false.
-         else
-            dovcv = .false.
-            redoj = .false.
-         end if
+      res%print_initial = mod(iprint, 10000)/1000
+      res%print_iter = mod(iprint, 1000)/100
+      res%print_freq = mod(iprint, 100)/10
+      res%print_final = mod(iprint, 10)
 
-         j = mod(job, 100)/10
-         if (j == 0) then
-            anajac = .false.
-            cdjac = .false.
-            chkjac = .false.
-         elseif (j == 1) then
-            anajac = .false.
-            cdjac = .true.
-            chkjac = .false.
-         elseif (j == 2) then
-            anajac = .true.
-            cdjac = .false.
-            chkjac = .true.
-         else
-            anajac = .true.
-            cdjac = .false.
-            chkjac = .false.
-         end if
-
-         j = mod(job, 10)
-         if (j == 0) then
-            isodr = .true.
-            implicit = .false.
-         elseif (j == 1) then
-            isodr = .true.
-            implicit = .true.
-         else
-            isodr = .false.
-            implicit = .false.
-         end if
-
-      else
-
-         restart = .false.
-         initd = .true.
-         dovcv = .true.
-         redoj = .true.
-         anajac = .false.
-         cdjac = .false.
-         chkjac = .false.
-         isodr = .true.
-         implicit = .false.
-
-      end if
-
-   end subroutine set_flags
+   end function decode_options
 
    real(dp) pure function hstep(itype, neta, i, j, stp, ldstp) result(res)
    !! Set relative step size for finite difference derivatives.
@@ -1873,6 +1476,32 @@ contains
 
    end function hstep
 
+   real(dp) pure function typical_size(value, i, j, scl, ldscl) result(res)
+   !! Typical size of an unknown `beta` or `delta`, used to compute step sizes.
+
+      use odrpack_kinds, only: zero
+
+      real(dp), intent(in) :: value
+         !! Value of `beta(j)` or `x(i, j) + delta(i, j)`.
+      integer, intent(in) :: i
+         !! Row of the unknown. One for `beta`.
+      integer, intent(in) :: j
+         !! Column of the unknown, or index for `beta`.
+      real(dp), intent(in) :: scl(ldscl, j)
+         !! Scaling values. A negative first value is the scale for all unknowns.
+      integer, intent(in) :: ldscl
+         !! Leading dimension of array `scl`. One for `beta`.
+
+      if (value /= zero) then
+         res = abs(value)
+      elseif (scl(1, 1) < zero) then
+         res = 1/abs(scl(1, 1))
+      else
+         res = 1/scl(min(i, ldscl), j)
+      end if
+
+   end function typical_size
+
    pure subroutine set_ifix(n, m, ifix, ldifix, t, ldt, tfix, ldtfix)
    !! Set elements of `t` to zero according to `ifix`.
 
@@ -1898,9 +1527,6 @@ contains
       ! Local scalars
       integer :: j
 
-      ! Variable Definitions (alphabetically)
-      !  J:       an indexing variable.
-
       if (n == 0 .or. m == 0) return
 
       if (ifix(1, 1) >= zero) then
@@ -1919,6 +1545,9 @@ contains
                end if
             end do
          end if
+      else
+         ! No elements are fixed
+         tfix(1:n, :) = t(1:n, :)
       end if
 
    end subroutine set_ifix
@@ -2078,7 +1707,8 @@ contains
       integer, intent(out) :: sdi
          !! Starting location in array `rwork` of array `sd(np)`.
       integer, intent(out) :: vcvi
-         !! Starting location in array `rwork` of array `vcv(np**2)`.
+         !! Starting location in array `rwork` of array `vcv(np**2)`, the covariance matrix before it
+         !! is multiplied by `rvar`.
       integer, intent(out) :: rvari
          !! Location in array `rwork` of variable `rvar`.
       integer, intent(out) :: wssi
@@ -2176,7 +1806,7 @@ contains
       integer :: next
 
       ! Variable Definitions (alphabetically)
-      !  NEXT:    The next available location with RWORK.
+      !  NEXT:    The next available location within RWORK.
 
       if (n >= 1 .and. m >= 1 .and. np >= 1 .and. q >= 1 .and. ldwe >= 1 &
           .and. ld2we >= 1) then
@@ -2313,245 +1943,6 @@ contains
 
    end subroutine loc_rwork
 
-   pure subroutine init_work &
-      (n, m, np, rwork, lrwork, iwork, liwork, &
-       x, ifixx, ldifx, scld, ldscld, &
-       beta, sclb, &
-       sstol, partol, maxit, taufac, &
-       job, iprint, lunerr, lunrpt, &
-       lower, upper, &
-       epsmai, sstoli, partli, maxiti, taufci, &
-       jobi, iprini, luneri, lunrpi, &
-       ssfi, tti, ldtti, deltai, &
-       loweri, upperi, boundi)
-   !! Initialize work vectors as necessary.
-
-      use odrpack_kinds, only: zero, one, two, three
-
-      integer, intent(in) :: n
-         !! Number of observations.
-      integer, intent(in) :: m
-         !! Number of columns of data in the independent variable.
-      integer, intent(in) :: np
-         !! Number of function parameters.
-      real(dp), intent(out) :: rwork(lrwork)
-         !! Real work space.
-      integer, intent(in) :: lrwork
-         !! Length of vector `rwork`.
-      integer, intent(out) :: iwork(liwork)
-         !! Integer work space.
-      integer, intent(in) :: liwork
-         !! Length of vector `iwork`.
-      real(dp), intent(in) :: x(n, m)
-         !! Independent variable.
-      integer, intent(in) :: ifixx(ldifx, m)
-         !! Values designating whether the elements of `x` are fixed at their input values or not.
-      integer, intent(in) :: ldifx
-         !! Leading dimension of array `ifixx`.
-      real(dp), intent(in) :: scld(ldscld, m)
-         !! Scaling values for `delta`.
-      integer, intent(in) :: ldscld
-         !! Leading dimension of array `scld`.
-      real(dp), intent(in) :: beta(np)
-         !! Function parameters.
-      real(dp), intent(in) :: sclb(np)
-         !! Scaling values for `beta`.
-      real(dp), intent(in) :: sstol
-         !! Sum-of-squares convergence stopping criteria.
-      real(dp), intent(in) :: partol
-         !! Parameter convergence stopping criteria.
-      integer, intent(in) :: maxit
-         !! Maximum number of iterations allowed.
-      real(dp), intent(in) :: taufac
-         !! Factor used to compute the initial trust region diameter.
-      integer, intent(in) :: job
-         !! Variable controlling problem initialization and computational method.
-      integer, intent(in) :: iprint
-         !! Print control variable.
-      integer, intent(in) :: lunerr
-         !! Logical unit number used for error messages.
-      integer, intent(in) :: lunrpt
-         !! Logical unit number used for computation reports.
-      real(dp), intent(in) :: lower(np)
-         !! Lower bounds for the function parameters.
-      real(dp), intent(in) :: upper(np)
-         !! Upper bounds for the function parameters.
-      integer, intent(in) :: epsmai
-         !! Location in array `rwork` of variable `epsmac`.
-      integer, intent(in) :: sstoli
-         !! Location in array `rwork` of variable `sstol`.
-      integer, intent(in) :: partli
-         !! Location in array `rwork` of variable `partol`.
-      integer, intent(in) :: maxiti
-         !! Location in array `iwork` of variable `maxit`.
-      integer, intent(in) :: taufci
-         !! Location in array `rwork` of variable `taufac`.
-      integer, intent(in) :: jobi
-         !! Location in array `iwork` of variable `job`.
-      integer, intent(in) :: iprini
-         !! Location in array `iwork` of variable `iprint`.
-      integer, intent(in) :: luneri
-         !! Location in array `iwork` of variable `lunerr`.
-      integer, intent(in) :: lunrpi
-         !! Location in array `iwork` of variable `lunrpt`.
-      integer, intent(in) :: ssfi
-         !! Starting location in array `rwork` of array `ssf`.
-      integer, intent(in) :: tti
-         !! Starting location in array `rwork` of the array `tt`.
-      integer, intent(in) :: ldtti
-         !! Leading dimension of array `tt`.
-      integer, intent(in) :: deltai
-         !! Starting location in array `rwork` of array `delta`.
-      integer, intent(in) :: loweri
-         !! Starting location in array `iwork` of array `lower`.
-      integer, intent(in) :: upperi
-         !! Starting location in array `iwork` of array `upper`.
-      integer, intent(in) :: boundi
-         !! Location in array `iwork` of variable `bound`.
-
-      ! Local scalars
-      integer :: i, j, istart
-      logical :: anajac, cdjac, chkjac, dovcv, implicit, initd, isodr, redoj, restart
-
-      ! Variable Definitions (alphabetically)
-      !  ANAJAC:   The variable designating whether the Jacobians are computed by finite differences
-      !            (FALSE) or not (TRUE).
-      !  CDJAC:    The variable designating whether the Jacobians are computed by central differences
-      !            (TRUE) or by forward differences (FALSE).
-      !  CHKJAC:   The variable designating whether the user-supplied Jacobians are to be checked
-      !            (TRUE) or not (FALSE).
-      !  DOVCV:    The variable designating whether the covariance matrix is to be computed (TRUE)
-      !            or not (FALSE).
-      !  I:        An indexing variable.
-      !  IMPLICIT: The variable designating whether the solution is by implicit ODR (TRUE) or
-      !            explicit ODR (FALSE).
-      !  INITD:    The variable designating whether DELTA is to be initialized to zero (TRUE) or
-      !            to the values in the first N by M elements of array RWORK (FALSE).
-      !  ISODR:    The variable designating whether the solution is by ODR (TRUE) or by OLS
-      !            (FALSE).
-      !  J:        An indexing variable.
-      !  REDOJ:    The variable designating whether the Jacobian matrix is to be recomputed for the
-      !            computation of the covariance matrix (TRUE) or not (FALSE).
-      !  RESTART:  The variable designating whether the call is a restart (TRUE) or not
-      !            (FALSE).
-
-      call set_flags(job, restart, initd, dovcv, redoj, anajac, cdjac, chkjac, isodr, implicit)
-
-      ! Store value of machine precision in work vector
-      rwork(epsmai) = epsilon(zero)
-
-      ! Set tolerance for stopping criteria based on the change in the parameters (see also
-      ! subprogram DODCNT)
-      if (partol < zero) then
-         rwork(partli) = rwork(epsmai)**(two/three)
-      else
-         rwork(partli) = min(partol, one)
-      end if
-
-      ! Set tolerance for stopping criteria based on the change in the sum of squares of the
-      ! weighted observational errors
-      if (sstol < zero) then
-         rwork(sstoli) = sqrt(rwork(epsmai))
-      else
-         rwork(sstoli) = min(sstol, one)
-      end if
-
-      ! Set factor for computing trust region diameter at first iteration
-      if (taufac <= zero) then
-         rwork(taufci) = one
-      else
-         rwork(taufci) = min(taufac, one)
-      end if
-
-      ! Set maximum number of iterations
-      if (maxit < 0) then
-         iwork(maxiti) = 50
-      else
-         iwork(maxiti) = maxit
-      end if
-
-      ! Store problem initialization and computational method control variable
-      if (job <= 0) then
-         iwork(jobi) = 0
-      else
-         iwork(jobi) = job
-      end if
-
-      ! Set print control
-      if (iprint < 0) then
-         iwork(iprini) = 2001
-      else
-         iwork(iprini) = iprint
-      end if
-
-      ! Set logical unit number for error messages
-      iwork(luneri) = lunerr
-
-      ! Set logical unit number for computation reports
-      iwork(lunrpi) = lunrpt
-
-      ! Compute scaling for BETA's and DELTA's
-      if (sclb(1) <= zero) then
-         call scale_beta(np, beta, rwork(ssfi))
-      else
-         rwork(ssfi:ssfi + (np - 1)) = sclb
-      end if
-
-      if (isodr) then
-         if (scld(1, 1) <= zero) then
-            iwork(ldtti) = n
-            call scale_delta(n, m, x, rwork(tti), iwork(ldtti))
-         else
-            if (ldscld == 1) then
-               iwork(ldtti) = 1
-               rwork(tti:tti + (m - 1)) = scld(1, 1:m)
-            else
-               iwork(ldtti) = n
-               do j = 1, m
-                  istart = tti + (j - 1)*iwork(ldtti)
-                  rwork(istart:istart + (n - 1)) = scld(1:n, j)
-               end do
-            end if
-         end if
-      end if
-
-      ! Initialize DELTA's as necessary
-      if (isodr) then
-         if (initd) then
-            rwork(deltai:deltai + (n*m - 1)) = zero
-         else
-            if (ifixx(1, 1) >= 0) then
-               if (ldifx == 1) then
-                  do j = 1, m
-                     if (ifixx(1, j) == 0) then
-                        istart = deltai + (j - 1)*n
-                        rwork(istart:istart + (n - 1)) = zero
-                     end if
-                  end do
-               else
-                  do j = 1, m
-                     do i = 1, n
-                        if (ifixx(i, j) == 0) then
-                           rwork(deltai - 1 + i + (j - 1)*n) = zero
-                        end if
-                     end do
-                  end do
-               end if
-            end if
-         end if
-      else
-         rwork(deltai:deltai + (n*m - 1)) = zero
-      end if
-
-      ! Copy bounds into RWORK
-      rwork(loweri:loweri + np - 1) = lower
-      rwork(upperi:upperi + np - 1) = upper
-
-      ! Initialize parameters on bounds in IWORK
-      iwork(boundi:boundi + np - 1) = 0
-
-   end subroutine init_work
-
    subroutine jac_cdiff &
       (model, &
        n, m, np, q, &
@@ -2626,42 +2017,27 @@ contains
       integer, intent(out) :: istop
          !! Variable designating whether there are problems computing the function at the
          !! current `beta` and `delta`.
-      integer, intent(out) :: info
-         !! Variable designating why the computations were stopped.
+      integer, intent(inout) :: info
+         !! Variable designating why the computations were stopped. Only changed if an error occurs.
       real(dp), intent(in) :: lower(np)
          !! Lower bound on `beta`.
       real(dp), intent(in) :: upper(np)
          !! Upper bound on `beta`.
 
       ! Local scalars
-      real(dp) :: betak, typj
+      real(dp) :: betak, betap, typj
       integer :: i, j, k, l
-      logical :: doit, setzero
 
       ! Variable Definitions (alphabetically)
       !  BETAK:    The K-th function parameter.
-      !  DOIT:     The variable designating whether the derivative wrt a given BETA or DELTA
-      !            needs to be computed (TRUE) or not (FALSE).
-      !  I:        An indexing variable.
-      !  J:        An indexing variable.
-      !  K:        An indexing variable.
-      !  L:        An indexing variable.
-      !  SETZERO:  The variable designating whether the derivative wrt some DELTA needs to be
-      !            set to zero (TRUE) or not (FALSE).
+      !  BETAP:    The K-th function parameter at the first point of the central difference.
       !  TYPJ:     The typical size of the J-th unknown BETA or DELTA.
+
+      istop = 0
 
       ! Compute the Jacobian wrt the estimated BETAS
       do k = 1, np
-         if (ifixb(1) >= 0) then
-            if (ifixb(k) == 0) then
-               doit = .false.
-            else
-               doit = .true.
-            end if
-         else
-            doit = .true.
-         end if
-         if (.not. doit) then
+         if (ifixb(1) >= 0 .and. ifixb(k) == 0) then
             fjacb(:, k, :) = zero
          else
             betak = beta(k)
@@ -2692,20 +2068,17 @@ contains
                               wrk2, wrk6, wrk1, istop, model%data)
                if (istop /= 0) then
                   return
-               else
-                  nfev = nfev + 1
                end if
+               nfev = nfev + 1
             end if
             fjacb(:, k, :) = wrk2
 
-            beta(k) = beta(k) - 2*wrk3(k)
-            if (beta(k) > upper(k)) then
-               info = 60001
-               return
-            end if
-            if (beta(k) < lower(k)) then
-               info = 60001
-               return
+            betap = beta(k)
+            beta(k) = betap - 2*wrk3(k)
+            if (beta(k) > upper(k) .or. beta(k) < lower(k)) then
+               ! The steps fit between the bounds - the point is outside only because of rounding
+               beta(k) = min(max(beta(k), lower(k)), upper(k))
+               wrk3(k) = (betap - beta(k))/2
             end if
             istop = 0
             if (beta(k) == betak) then
@@ -2715,9 +2088,8 @@ contains
                               wrk2, wrk6, wrk1, istop, model%data)
                if (istop /= 0) then
                   return
-               else
-                  nfev = nfev + 1
                end if
+               nfev = nfev + 1
             end if
 
             fjacb(:, k, :) = (fjacb(:, k, :) - wrk2)/(2*wrk3(k))
@@ -2729,43 +2101,16 @@ contains
       ! Compute the Jacobian wrt the X's
       if (isodr) then
          do j = 1, m
-            if (ifixx(1, 1) < 0) then
-               doit = .true.
-               setzero = .false.
-            elseif (ldifx == 1) then
-               if (ifixx(1, j) == 0) then
-                  doit = .false.
-               else
-                  doit = .true.
-               end if
-               setzero = .false.
-            else
-               doit = any(ifixx(:, j) /= 0)
-               setzero = any(ifixx(:, j) == 0)
-            end if
-
-            if (.not. doit) then
+            if (ifixx(1, 1) >= 0 .and. all(ifixx(:, j) == 0)) then
                fjacd(:, j, :) = zero
             else
                do i = 1, n
 
-                  if (xplusd(i, j) == zero) then
-                     if (tt(1, 1) < zero) then
-                        typj = 1/abs(tt(1, 1))
-                     elseif (ldtt == 1) then
-                        typj = 1/tt(1, j)
-                     else
-                        typj = 1/tt(i, j)
-                     end if
-                  else
-                     typj = abs(xplusd(i, j))
-                  end if
-
+                  typj = typical_size(xplusd(i, j), i, j, tt, ldtt)
                   stp(i) = xplusd(i, j) &
                            + sign(one, xplusd(i, j))*typj*hstep(1, neta, i, j, stpd, ldstpd)
                   stp(i) = stp(i) - xplusd(i, j)
                   xplusd(i, j) = xplusd(i, j) + stp(i)
-
                end do
 
                istop = 0
@@ -2773,10 +2118,9 @@ contains
                               wrk2, wrk6, wrk1, istop, model%data)
                if (istop /= 0) then
                   return
-               else
-                  nfev = nfev + 1
-                  fjacd(:, j, :) = wrk2
                end if
+               nfev = nfev + 1
+               fjacd(:, j, :) = wrk2
 
                xplusd(:, j) = x(:, j) + delta(:, j) - stp
 
@@ -2785,11 +2129,10 @@ contains
                               wrk2, wrk6, wrk1, istop, model%data)
                if (istop /= 0) then
                   return
-               else
-                  nfev = nfev + 1
                end if
+               nfev = nfev + 1
 
-               if (setzero) then
+               if (ifixx(1, 1) >= 0 .and. any(ifixx(:, j) == 0)) then
                   do i = 1, n
                      if (ifixx(i, j) == 0) then
                         fjacd(i, j, :) = zero
@@ -2886,8 +2229,8 @@ contains
       integer, intent(out) :: istop
          !! Variable designating whether there are problems computing the function at the
          !! current `beta` and `delta`.
-      integer, intent(out) :: info
-         !! Variable designating why the computations were stopped.
+      integer, intent(inout) :: info
+         !! Variable designating why the computations were stopped. Only changed if an error occurs.
       real(dp), intent(in) :: lower(np)
          !! Lower bound on `beta`.
       real(dp), intent(in) :: upper(np)
@@ -2896,32 +2239,16 @@ contains
       ! Local scalars
       real(dp) :: betak, step, typj
       integer :: i, j, k, l
-      logical :: doit, setzero
 
       ! Variable Definitions (alphabetically)
       !  BETAK:   The K-th function parameter.
-      !  DOIT:    The variable designating whether the derivative wrt a given BETA or DELTA needs
-      !           to be computed (TRUE) or not (FALSE).
-      !  I:       An indexing variable.
-      !  J:       An indexing variable.
-      !  K:       An indexing variable.
-      !  L:       An indexing variable.
-      !  SETZRO:  The variable designating whether the derivative wrt some DELTA needs to be set
-      !           to zero (TRUE) or not (FALSE).
       !  TYPJ:    The typical size of the J-th unknown BETA or DELTA.
+
+      istop = 0
 
       ! Compute the Jacobian wrt the estimated BETAS
       do k = 1, np
-         if (ifixb(1) >= 0) then
-            if (ifixb(k) == 0) then
-               doit = .false.
-            else
-               doit = .true.
-            end if
-         else
-            doit = .true.
-         end if
-         if (.not. doit) then
+         if (ifixb(1) >= 0 .and. ifixb(k) == 0) then
             fjacb(:, k, :) = zero
          else
             betak = beta(k)
@@ -2950,55 +2277,27 @@ contains
                            wrk2, wrk6, wrk1, istop, model%data)
             if (istop /= 0) then
                return
-            else
-               nfev = nfev + 1
             end if
+            nfev = nfev + 1
             fjacb(:, k, :) = (wrk2 - fn)/wrk3(k)
             beta(k) = betak
          end if
       end do
 
-      ! Compute the Jacobian wrt the X'S
+      ! Compute the Jacobian wrt the X's
       if (isodr) then
          do j = 1, m
 
-            if (ifixx(1, 1) < 0) then
-               doit = .true.
-               setzero = .false.
-            elseif (ldifx == 1) then
-               if (ifixx(1, j) == 0) then
-                  doit = .false.
-               else
-                  doit = .true.
-               end if
-               setzero = .false.
-            else
-               doit = any(ifixx(:, j) /= 0)
-               setzero = any(ifixx(:, j) == 0)
-            end if
-
-            if (.not. doit) then
+            if (ifixx(1, 1) >= 0 .and. all(ifixx(:, j) == 0)) then
                fjacd(:, j, :) = zero
             else
                do i = 1, n
 
-                  if (xplusd(i, j) == zero) then
-                     if (tt(1, 1) < zero) then
-                        typj = 1/abs(tt(1, 1))
-                     elseif (ldtt == 1) then
-                        typj = 1/tt(1, j)
-                     else
-                        typj = 1/tt(i, j)
-                     end if
-                  else
-                     typj = abs(xplusd(i, j))
-                  end if
-
+                  typj = typical_size(xplusd(i, j), i, j, tt, ldtt)
                   stp(i) = xplusd(i, j) &
                            + sign(one, xplusd(i, j))*typj*hstep(0, neta, i, j, stpd, ldstpd)
                   stp(i) = stp(i) - xplusd(i, j)
                   xplusd(i, j) = xplusd(i, j) + stp(i)
-
                end do
 
                istop = 0
@@ -3006,12 +2305,11 @@ contains
                               wrk2, wrk6, wrk1, istop, model%data)
                if (istop /= 0) then
                   return
-               else
-                  nfev = nfev + 1
-                  fjacd(:, j, :) = wrk2
                end if
+               nfev = nfev + 1
+               fjacd(:, j, :) = wrk2
 
-               if (setzero) then
+               if (ifixx(1, 1) >= 0 .and. any(ifixx(:, j) == 0)) then
                   do i = 1, n
                      if (ifixx(i, j) == 0) then
                         fjacd(i, j, :) = zero
@@ -3048,7 +2346,7 @@ contains
    !! Driver routine for the derivative checking process.
       ! Adapted from STARPAC subroutine DCKCNT.
 
-      use odrpack_kinds, only: zero, one, p5 => half
+      use odrpack_kinds, only: one, p5 => half
 
       type(odrpack_model) :: model
          !! User-supplied model.
@@ -3130,7 +2428,7 @@ contains
       ! Local scalars
       real(dp) :: diffj, h0, hc0, pv, tol, typj
       integer :: ideval, j, lq, msgb1, msgd1
-      logical :: isfixd, iswrtb
+      logical :: iswrtb
 
       ! Local arrays
       real(dp) :: pv0(n, q)
@@ -3142,10 +2440,8 @@ contains
       !  HC0:      The initial relative step size for central differences.
       !  IDEVAL:   The variable designating what computations are to be performed by user supplied
       !            subroutine FCN.
-      !  ISFIXD:   The variable designating whether the parameter is fixed (TRUE) or not (FALSE).
       !  ISWRTB:   The variable designating whether the derivatives wrt BETA (TRUE) or DELTA
       !            (FALSE) are being checked.
-      !  J:        An index variable.
       !  LQ:       The response currently being examined.
       !  MSGB1:    The error checking results for the Jacobian wrt BETA.
       !  MSGD1:    The error checking results for the Jacobian wrt DELTA.
@@ -3170,7 +2466,7 @@ contains
          if (istop /= 0) then
             return
          else
-            njev = njev + 1
+            nfev = nfev + 1
          end if
       end if
 
@@ -3201,26 +2497,10 @@ contains
          iswrtb = .true.
          do j = 1, np
 
-            if (ifixb(1) < 0) then
-               isfixd = .false.
-            elseif (ifixb(j) == 0) then
-               isfixd = .true.
-            else
-               isfixd = .false.
-            end if
-
-            if (isfixd) then
+            if (ifixb(1) >= 0 .and. ifixb(j) == 0) then
                msgb(1 + lq + (j - 1)*q) = -1
             else
-               if (beta(j) == zero) then
-                  if (ssf(1) < zero) then
-                     typj = one/abs(ssf(1))
-                  else
-                     typj = one/ssf(j)
-                  end if
-               else
-                  typj = abs(beta(j))
-               end if
+               typj = typical_size(beta(j), 1, j, ssf, 1)
 
                h0 = hstep(0, neta, 1, j, stpb, 1)
                hc0 = h0
@@ -3242,7 +2522,8 @@ contains
                      diff(lq, j) = diffj
                   end if
                else
-                  msgb(1 + j) = 9
+                  msgb(1 + lq + (j - 1)*q) = 9
+                  msgb1 = max(msgb1, 1)
                end if
             end if
 
@@ -3254,32 +2535,10 @@ contains
             iswrtb = .false.
             do j = 1, m
 
-               if (ifixx(1, 1) < 0) then
-                  isfixd = .false.
-               elseif (ldifx == 1) then
-                  if (ifixx(1, j) == 0) then
-                     isfixd = .true.
-                  else
-                     isfixd = .false.
-                  end if
-               else
-                  isfixd = .false.
-               end if
-
-               if (isfixd) then
+               if (ifixx(1, 1) >= 0 .and. ifixx(min(nrow, ldifx), j) == 0) then
                   msgd(1 + lq + (j - 1)*q) = -1
                else
-                  if (xplusd(nrow, j) == zero) then
-                     if (tt(1, 1) < zero) then
-                        typj = one/abs(tt(1, 1))
-                     elseif (ldtt == 1) then
-                        typj = one/tt(1, j)
-                     else
-                        typj = one/tt(nrow, j)
-                     end if
-                  else
-                     typj = abs(xplusd(nrow, j))
-                  end if
+                  typj = typical_size(xplusd(nrow, j), nrow, j, tt, ldtt)
 
                   h0 = hstep(0, neta, nrow, j, stpd, ldstpd)
                   hc0 = hstep(1, neta, nrow, j, stpd, ldstpd)
@@ -3311,359 +2570,6 @@ contains
       msgd(1) = msgd1
 
    end subroutine check_jac
-
-   subroutine check_jac_curv &
-      (model, &
-       n, m, np, q, &
-       beta, xplusd, ifixb, ifixx, ldifx, &
-       eta, tol, nrow, epsmac, j, lq, hc, iswrtb, &
-       fd, typj, pvpstp, stp0, &
-       pv, d, &
-       diffj, msg, istop, nfev, &
-       wrk1, wrk2, wrk6)
-   !! Check whether high curvature could be the cause of the disagreement between the numerical
-   !! and analytic derviatives.
-      ! Adapted from STARPAC subroutine DCKCRV.
-
-      use odrpack_kinds, only: one, two, ten
-
-      type(odrpack_model) :: model
-         !! User-supplied model.
-      integer, intent(in) :: n
-         !! Number of observations.
-      integer, intent(in) :: m
-         !! Number of columns of data in the explanatory variable.
-      integer, intent(in) :: np
-         !! Number of function parameters.
-      integer, intent(in) :: q
-         !! Number of responses per observation.
-      real(dp), intent(inout) :: beta(np)
-         !! Function parameters.
-      real(dp), intent(inout) :: xplusd(n, m)
-         !! Values of `x` + `delta`.
-      integer, intent(in) :: ifixb(np)
-         !! Values designating whether the elements of `beta` are fixed at their input values or not.
-      integer, intent(in) :: ifixx(ldifx, m)
-         !! Values designating whether the elements of `x` are fixed at their input values or not.
-      integer, intent(in) :: ldifx
-         !! Leading dimension of array `ifixx`.
-      real(dp), intent(in) :: eta
-         !! Relative noise in the model.
-      real(dp), intent(in) :: tol
-         !! Agreement tolerance.
-      integer, intent(in) :: nrow
-         !! Row number of the explanatory variable array at which the derivative is to be checked.
-      real(dp), intent(in) :: epsmac
-         !! Value of machine precision.
-      integer, intent(in) :: j
-         !! Index of the partial derivative being examined.
-      integer, intent(in) :: lq
-         !! Response currently being examined.
-      real(dp), intent(in) :: hc
-         !! Relative step size for central finite differences.
-      logical, intent(in) :: iswrtb
-         !! Variable designating whether the derivatives wrt `beta` (`iswrtb = .true.`) or
-         !! `delta` (`iswrtb = .false.`) are being checked.
-      real(dp), intent(out) :: fd
-         !! Forward difference derivative wrt the `j`-th parameter.
-      real(dp), intent(in) :: typj
-         !! Typical size of the `j`-th unknown `beta` or `delta`.
-      real(dp), intent(out) :: pvpstp
-         !! Predicted value for row `nrow` of the model based on the current parameter estimates
-         !! for all but the `j`-th parameter value, which is `beta(j) + stp0`.
-      real(dp), intent(in) :: stp0
-         !! Initial step size for the finite difference derivative.
-      real(dp), intent(in) :: pv
-         !! Predicted value of the model for row `nrow`.
-      real(dp), intent(in) :: d
-         !! Derivative with respect to the `j`-th unknown parameter.
-      real(dp), intent(out) :: diffj
-         !! Relative differences between the user supplied and finite difference derivatives
-         !! for the derivative being checked.
-      integer, intent(out) :: msg(q, j)
-         !! Error checking results.
-      integer, intent(out) :: istop
-         !! Variable designating whether there are problems computing the function at the
-         !! current `beta` and `delta`.
-      integer, intent(inout) :: nfev
-         !! Number of function evaluations.
-      real(dp), intent(out) :: wrk1(n, m, q)
-         !! A work array of `(n, m, q)` elements.
-      real(dp), intent(out) :: wrk2(n, q)
-         !! A work array of `(n, q)` elements.
-      real(dp), intent(out) :: wrk6(n, np, q)
-         !! A work array of `(n, np, q)` elements.
-
-      ! Local scalars
-      real(dp), parameter :: p01 = 0.01_dp
-      real(dp) :: curve, pvmcrv, pvpcrv, stp, stpcrv
-
-      ! Variable Definitions (alphabetically)
-      !  CURVE:   A measure of the curvature in the model.
-      !  PVMCRV:  The predicted value for row  NROW of the model based on the current parameter
-      !           estimates for all but the Jth parameter value, which is BETA(J)-STPCRV.
-      !  PVPCRV:  The predicted value for row NROW of the model based on the current parameter
-      !           estimates for all but the Jth parameter value, which is BETA(J)+STPCRV.
-      !  STP:     A step size for the finite difference derivative.
-      !  STPCRV:  The step size selected to check for curvature in the model.
-
-      if (iswrtb) then
-
-         ! Perform central difference computations for derivatives wrt BETA
-         stpcrv = (hc*typj*sign(one, beta(j)) + beta(j)) - beta(j)
-         call fpvb(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, stpcrv, &
-                   istop, nfev, pvpcrv, &
-                   wrk1, wrk2, wrk6)
-         if (istop /= 0) then
-            return
-         end if
-         call fpvb(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, -stpcrv, &
-                   istop, nfev, pvmcrv, &
-                   wrk1, wrk2, wrk6)
-         if (istop /= 0) then
-            return
-         end if
-      else
-
-         ! Perform central difference computations for derivatives wrt DELTA
-         stpcrv = (hc*typj*sign(one, xplusd(nrow, j)) + xplusd(nrow, j)) - xplusd(nrow, j)
-         call fpvd(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, stpcrv, &
-                   istop, nfev, pvpcrv, &
-                   wrk1, wrk2, wrk6)
-         if (istop /= 0) then
-            return
-         end if
-         call fpvd(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, -stpcrv, &
-                   istop, nfev, pvmcrv, &
-                   wrk1, wrk2, wrk6)
-         if (istop /= 0) then
-            return
-         end if
-      end if
-
-      ! Estimate curvature by second derivative of model
-      curve = abs((pvpcrv - pv) + (pvmcrv - pv))/(stpcrv*stpcrv)
-      curve = curve + eta*(abs(pvpcrv) + abs(pvmcrv) + two*abs(pv))/(stpcrv**2)
-
-      ! Check if finite precision arithmetic could be the culprit.
-      call check_jac_fp(model, &
-                        n, m, np, q, &
-                        beta, xplusd, ifixb, ifixx, ldifx, &
-                        eta, tol, nrow, j, lq, iswrtb, &
-                        fd, typj, pvpstp, stp0, curve, pv, d, &
-                        diffj, msg, istop, nfev, &
-                        wrk1, wrk2, wrk6)
-      if (istop /= 0) then
-         return
-      end if
-      if (msg(lq, j) == 0) then
-         return
-      end if
-
-      ! Check if high curvature could be the problem.
-      stp = two*max(tol*abs(d)/curve, epsmac)
-      if (stp < abs(ten*stp0)) then
-         stp = min(stp, p01*abs(stp0))
-      end if
-
-      if (iswrtb) then
-         ! Perform computations for derivatives wrt BETA
-         stp = (stp*sign(one, beta(j)) + beta(j)) - beta(j)
-         call fpvb(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, stp, &
-                   istop, nfev, pvpstp, &
-                   wrk1, wrk2, wrk6)
-         if (istop /= 0) then
-            return
-         end if
-      else
-
-         ! Perform computations for derivatives wrt DELTA
-         stp = (stp*sign(one, xplusd(nrow, j)) + xplusd(nrow, j)) - xplusd(nrow, j)
-         call fpvd(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, stp, &
-                   istop, nfev, pvpstp, &
-                   wrk1, wrk2, wrk6)
-         if (istop /= 0) then
-            return
-         end if
-      end if
-
-      ! Compute the new numerical derivative
-      fd = (pvpstp - pv)/stp
-      diffj = min(diffj, abs(fd - d)/abs(d))
-
-      ! Check whether the new numerical derivative is ok
-      if (abs(fd - d) <= tol*abs(d)) then
-         msg(lq, j) = 0
-
-         ! Check if finite precision may be the culprit (fudge factor = 2)
-      elseif (abs(stp*(fd - d)) < two*eta*(abs(pv) + abs(pvpstp)) + &
-              curve*(epsmac*typj)**2) then
-         msg(lq, j) = 5
-      end if
-
-   end subroutine check_jac_curv
-
-   subroutine check_jac_fp &
-      (model, &
-       n, m, np, q, &
-       beta, xplusd, ifixb, ifixx, ldifx, &
-       eta, tol, nrow, j, lq, iswrtb, &
-       fd, typj, pvpstp, stp0, curve, pv, d, &
-       diffj, msg, istop, nfev, &
-       wrk1, wrk2, wrk6)
-   !! Check whether finite precision arithmetic could be the cause of the disagreement between
-   !! the derivatives.
-      ! Adapted from STARPAC subroutine DCKFPA.
-
-      use odrpack_kinds, only: one, two, hundred
-
-      type(odrpack_model) :: model
-         !! User-supplied model.
-      integer, intent(in) :: n
-         !! Number of observations.
-      integer, intent(in) :: m
-         !! Number of columns of data in the explanatory variable.
-      integer, intent(in) :: np
-         !! Number of function parameters.
-      integer, intent(in) :: q
-         !! Number of responses per observation.
-      real(dp), intent(inout) :: beta(np)
-         !! Function parameters.
-      real(dp), intent(inout) :: xplusd(n, m)
-         !! Values of `x + delta`.
-      integer, intent(in) :: ifixb(np)
-         !! Values designating whether the elements of `beta` are fixed at their input values or not.
-      integer, intent(in) :: ifixx(ldifx, m)
-         !! Values designating whether the elements of `x` are fixed at their input values or not.
-      integer, intent(in) :: ldifx
-         !! Leading dimension of array `ifixx`.
-      real(dp), intent(in) :: eta
-         !! Relative noise in the model.
-      real(dp), intent(in) :: tol
-         !! Agreement tolerance.
-      integer, intent(in) :: nrow
-         !! Row number of the explanatory variable array at which the derivative is to be checked.
-      integer, intent(in) :: j
-         !! Index of the partial derivative being examined.
-      integer, intent(in) :: lq
-         !! Response currently being examined.
-      logical, intent(in) :: iswrtb
-         !! Variable designating whether the derivatives wrt `beta` (`iswrtb = .true.`)
-         !! or `delta` (`iswrtb = .false.`) are being checked.
-      real(dp), intent(out) :: fd
-         !! Forward difference derivative wrt the `j`-th parameter.
-      real(dp), intent(in) :: typj
-         !! Typical size of the `j`-th unknown `beta` or `delta`.
-      real(dp), intent(out) :: pvpstp
-         !! Predicted value for row `nrow` of the model based on the current parameter
-         !! estimates for all but the `j`-th parameter value, which is `beta(j) + stp0`.
-      real(dp), intent(in) :: stp0
-         !! Step size for the finite difference derivative.
-      real(dp), intent(inout) :: curve
-         !! A measure of the curvature in the model.
-      real(dp), intent(in) :: pv
-         !! Predicted value for row `nrow`.
-      real(dp), intent(in) :: d
-         !! Derivative with respect to the `j`-th unknown parameter.
-      real(dp), intent(out) :: diffj
-         !! Relative differences between the user supplied and finite difference derivatives
-         !! for the derivative being checked.
-      integer, intent(out) :: msg(q, j)
-         !! Error checking results.
-      integer, intent(out) :: istop
-         !! Variable designating whether there are problems computing the function at the
-         !! current `beta` and `delta`.
-      integer, intent(inout) :: nfev
-         !! Number of function evaluations.
-      real(dp), intent(out) :: wrk1(n, m, q)
-         !! A work array of `(n, m, q)` elements.
-      real(dp), intent(out) :: wrk2(n, q)
-         !! A work array of `(n, q)` elements.
-      real(dp), intent(out) :: wrk6(n, np, q)
-         !! A work array of `(n, np, q)` elements.
-
-      ! Local scalars
-      real(dp), parameter :: p1 = 0.1_dp
-      real(dp) :: stp
-      logical :: large
-
-      ! Variable Definitions (alphabetically)
-      !  LARGE:   The value designating whether the recommended increase in the step size would
-      !           be greater than TYPJ.
-      !  STP:     A step size for the finite difference derivative.
-
-      ! Finite precision arithmetic could be the problem.
-      ! Try a larger step size based on estimate of condition error.
-      stp = eta*(abs(pv) + abs(pvpstp))/(tol*abs(d))
-      if (stp > abs(p1*stp0)) then
-         stp = max(stp, hundred*abs(stp0))
-      end if
-      if (stp > typj) then
-         stp = typj
-         large = .true.
-      else
-         large = .false.
-      end if
-
-      if (iswrtb) then
-         ! Perform computations for derivatives wrt BETA
-         stp = (stp*sign(one, beta(j)) + beta(j)) - beta(j)
-         call fpvb(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, stp, &
-                   istop, nfev, pvpstp, &
-                   wrk1, wrk2, wrk6)
-      else
-         ! Perform computations for derivatives wrt DELTA
-         stp = (stp*sign(one, xplusd(nrow, j)) + xplusd(nrow, j)) - xplusd(nrow, j)
-         call fpvd(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, stp, &
-                   istop, nfev, pvpstp, &
-                   wrk1, wrk2, wrk6)
-      end if
-      if (istop /= 0) then
-         return
-      end if
-
-      fd = (pvpstp - pv)/stp
-      diffj = min(diffj, abs(fd - d)/abs(d))
-
-      ! Check for agreement
-      if ((abs(fd - d)) <= tol*abs(d)) then
-         ! Forward difference quotient and analytic derivatives agree.
-         msg(lq, j) = 0
-
-      elseif ((abs(fd - d) <= abs(two*curve*stp)) .or. large) then
-         ! Curvature may be the culprit (fudge factor = 2)
-         if (large) then
-            msg(lq, j) = 4
-         else
-            msg(lq, j) = 5
-         end if
-      end if
-
-   end subroutine check_jac_fp
 
    subroutine check_jac_value &
       (model, &
@@ -3726,10 +2632,11 @@ contains
       real(dp), intent(out) :: diffj
          !! Relative differences between the user supplied and finite difference derivatives
          !! for the derivative being checked.
-      integer, intent(out) :: msg1
-         !! First set of error checking results.
-      integer, intent(out) :: msg(q, j)
-         !! Error checking results.
+      integer, intent(inout) :: msg1
+         !! First set of error checking results. Keeps the worst result of all calls, so it
+         !! must be set to zero before the first one.
+      integer, intent(inout) :: msg(q, j)
+         !! Error checking results. Only the element `(lq, j)` is changed.
       integer, intent(out) :: istop
          !! Variable designating whether there are problems computing the function at the
          !! current `beta` and `delta`.
@@ -3748,8 +2655,8 @@ contains
       ! Local scalars
       real(dp), parameter :: p01 = 0.01_dp, p1 = 0.1_dp
       real(dp), parameter :: big = 1.0E19_dp, tol2 = 5.0E-2_dp
-      real(dp) :: fd, h, hc, h1, hc1, pvpstp, stp0
-      integer :: i
+      real(dp) :: fd, h, hc, h1, hc1, point, pvpstp, stp0
+      integer :: i, room
 
       ! Variable Definitions (alphabetically)
       !  BIG:      A big value, used to initialize DIFFJ.
@@ -3758,8 +2665,10 @@ contains
       !  H1:       The default relative step size for forward differences.
       !  HC:       The relative step size for central differences.
       !  HC1:      The default relative step size for central differences.
-      !  PVPSTP:   The predicted value for row NROW of the model using the current parameter
-      !            estimates for all but the Jth parameter value, which is BETA(J) + STP0.
+      !  POINT:    The value of the variable being examined, BETA(J) or XPLUSD(NROW, J).
+      !  PVPSTP:   The predicted value for row NROW of the model at the last step used to compute
+      !            FD, at first STP0. All other variables keep their current values.
+      !  ROOM:     The value of INTERVAL for the Jth parameter. DELTA has no bounds.
       !  STP0:     The initial step size for the finite difference derivative.
       !  TOL2:     A minimum agreement tolerance.
 
@@ -3768,6 +2677,14 @@ contains
 
       h1 = sqrt(eta)
       hc1 = eta**(1/three)
+
+      if (iswrtb) then
+         point = beta(j)
+         room = interval(j)
+      else
+         point = xplusd(nrow, j)
+         room = 111
+      end if
 
       msg(lq, j) = 7
       diffj = big
@@ -3788,25 +2705,8 @@ contains
             hc = min(p1*hc1, max(p01*hc, two*epsmac))
          end if
 
-         if (iswrtb) then
-            ! Perform computations for derivatives wrt BETA
-            stp0 = (h*typj*sign(one, beta(j)) + beta(j)) - beta(j)
-            call fpvb(model, &
-                      n, m, np, q, &
-                      beta, xplusd, ifixb, ifixx, ldifx, &
-                      nrow, j, lq, stp0, &
-                      istop, nfev, pvpstp, &
-                      wrk1, wrk2, wrk6)
-         else
-            ! Perform computations for derivatives wrt DELTA
-            stp0 = (h*typj*sign(one, xplusd(nrow, j)) + xplusd(nrow, j)) - xplusd(nrow, j)
-            call fpvd(model, &
-                      n, m, np, q, &
-                      beta, xplusd, ifixb, ifixx, ldifx, &
-                      nrow, j, lq, stp0, &
-                      istop, nfev, pvpstp, &
-                      wrk1, wrk2, wrk6)
-         end if
+         stp0 = signed_step(h*typj)
+         call eval_at_step(stp0, pvpstp)
          if (istop /= 0) then
             return
          end if
@@ -3835,32 +2735,26 @@ contains
                msg(lq, j) = 0
             end if
 
+            ! The other step sizes may be less accurate
+            exit
+
          else
             ! Numerical and analytic derivatives disagree.  Check why
             if ((d == zero) .or. (fd == zero)) then
-               if (interval(j) >= 10 .or. .not. iswrtb) then
-                  call check_jac_zero(model, &
-                                      n, m, np, q, &
-                                      beta, xplusd, ifixb, ifixx, ldifx, &
-                                      nrow, epsmac, j, lq, iswrtb, &
-                                      tol, d, fd, typj, pvpstp, stp0, pv, &
-                                      diffj, msg, istop, nfev, &
-                                      wrk1, wrk2, wrk6)
+               if (room >= 10) then
+                  call check_zero()
                else
                   msg(lq, j) = 8
                end if
             else
-               if (interval(j) >= 100 .or. .not. iswrtb) then
-                  call check_jac_curv(model, &
-                                      n, m, np, q, &
-                                      beta, xplusd, ifixb, ifixx, ldifx, &
-                                      eta, tol, nrow, epsmac, j, lq, hc, iswrtb, &
-                                      fd, typj, pvpstp, stp0, pv, d, &
-                                      diffj, msg, istop, nfev, &
-                                      wrk1, wrk2, wrk6)
+               if (room >= 100) then
+                  call check_curvature()
                else
                   msg(lq, j) = 8
                end if
+            end if
+            if (istop /= 0) then
+               return
             end if
 
             if (msg(lq, j) <= 2) then
@@ -3880,147 +2774,219 @@ contains
          msg1 = 2
       end if
 
+   contains
+
+      pure real(dp) function signed_step(length) result(stp)
+      !! Step with the sign of `point`, rounded so that `point + stp` is exact.
+
+         real(dp), intent(in) :: length
+            !! Length of the step.
+
+         stp = (length*sign(one, point) + point) - point
+
+      end function signed_step
+
+      subroutine eval_at_step(stp, pvstp)
+      !! Compute the predicted value for row `nrow` with `stp` added to the variable being
+      !! examined.
+
+         real(dp), intent(in) :: stp
+            !! Step.
+         real(dp), intent(out) :: pvstp
+            !! Predicted value. Not set if `istop /= 0`.
+
+         if (iswrtb) then
+            beta(j) = point + stp
+         else
+            xplusd(nrow, j) = point + stp
+         end if
+
+         istop = 0
+         call model%fcn(n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, 003, &
+                        wrk2, wrk6, wrk1, istop, model%data)
+
+         if (iswrtb) then
+            beta(j) = point
+         else
+            xplusd(nrow, j) = point
+         end if
+
+         if (istop == 0) then
+            nfev = nfev + 1
+            pvstp = wrk2(nrow, lq)
+         end if
+
+      end subroutine eval_at_step
+
+      subroutine check_zero()
+      !! Recheck the derivatives if they disagree and one of them is zero.
+         ! Adapted from STARPAC subroutine DCKZRO.
+
+         ! Local scalars
+         real(dp) :: cd, pvmstp
+
+         ! Variable Definitions (alphabetically)
+         !  CD:      The central difference derivative wrt the Jth parameter.
+         !  PVMSTP:  The predicted value for a step of -STP0.
+
+         ! Recalculate numerical derivative using central difference and step size of 2*STP0
+         call eval_at_step(-stp0, pvmstp)
+         if (istop /= 0) then
+            return
+         end if
+
+         cd = (pvpstp - pvmstp)/(2*stp0)
+         diffj = min(abs(cd - d), abs(fd - d))
+
+         ! Check for agreement
+         if (diffj <= tol*abs(d)) then
+            ! Finite difference and analytic derivatives now agree
+            if (d == zero) then
+               msg(lq, j) = 1
+            else
+               msg(lq, j) = 0
+            end if
+         elseif (diffj*typj <= abs(pv*epsmac**(1/three))) then
+            ! Derivatives are both close to zero
+            msg(lq, j) = 2
+         else
+            ! Derivatives are not both close to zero
+            msg(lq, j) = 3
+         end if
+
+      end subroutine check_zero
+
+      subroutine check_curvature()
+      !! Check whether finite precision arithmetic or high curvature could be the cause of the
+      !! disagreement between the derivatives.
+         ! Adapted from STARPAC subroutine DCKCRV.
+
+         ! Local scalars
+         real(dp) :: curve, pvmcrv, pvpcrv, stp, stpcrv
+
+         ! Variable Definitions (alphabetically)
+         !  CURVE:   A measure of the curvature in the model.
+         !  PVMCRV:  The predicted value for a step of -STPCRV.
+         !  PVPCRV:  The predicted value for a step of STPCRV.
+         !  STP:     A step size for the finite difference derivative.
+         !  STPCRV:  The step size selected to check for curvature in the model.
+
+         ! Perform central difference computations
+         stpcrv = signed_step(hc*typj)
+         call eval_at_step(stpcrv, pvpcrv)
+         if (istop /= 0) then
+            return
+         end if
+         call eval_at_step(-stpcrv, pvmcrv)
+         if (istop /= 0) then
+            return
+         end if
+
+         ! Estimate curvature by second derivative of model
+         curve = abs((pvpcrv - pv) + (pvmcrv - pv))/(stpcrv*stpcrv)
+         curve = curve + eta*(abs(pvpcrv) + abs(pvmcrv) + two*abs(pv))/(stpcrv**2)
+
+         ! Check if finite precision arithmetic could be the culprit
+         call check_precision(curve)
+         if (istop /= 0) then
+            return
+         end if
+         if (msg(lq, j) == 0) then
+            return
+         end if
+
+         ! Check if high curvature could be the problem
+         stp = two*max(tol*abs(d)/curve, epsmac)
+         if (stp < abs(ten*stp0)) then
+            stp = min(stp, p01*abs(stp0))
+         end if
+         stp = signed_step(stp)
+         call eval_at_step(stp, pvpstp)
+         if (istop /= 0) then
+            return
+         end if
+
+         ! Compute the new numerical derivative
+         fd = (pvpstp - pv)/stp
+         diffj = min(diffj, abs(fd - d)/abs(d))
+
+         ! Check whether the new numerical derivative is ok
+         if (abs(fd - d) <= tol*abs(d)) then
+            msg(lq, j) = 0
+
+            ! Check if finite precision may be the culprit (fudge factor = 2)
+         elseif (abs(stp*(fd - d)) < two*eta*(abs(pv) + abs(pvpstp)) + &
+                 curve*(epsmac*typj)**2) then
+            msg(lq, j) = 5
+         end if
+
+      end subroutine check_curvature
+
+      subroutine check_precision(curve)
+      !! Check whether finite precision arithmetic could be the cause of the disagreement between
+      !! the derivatives.
+         ! Adapted from STARPAC subroutine DCKFPA.
+
+         real(dp), intent(in) :: curve
+            !! A measure of the curvature in the model.
+
+         ! Local scalars
+         real(dp) :: stp
+         logical :: large
+
+         ! Variable Definitions (alphabetically)
+         !  LARGE:   The value designating whether the recommended increase in the step size would
+         !           be greater than TYPJ.
+         !  STP:     A step size for the finite difference derivative.
+
+         ! Finite precision arithmetic could be the problem.
+         ! Try a larger step size based on estimate of condition error.
+         stp = eta*(abs(pv) + abs(pvpstp))/(tol*abs(d))
+         if (stp > abs(p1*stp0)) then
+            stp = max(stp, hundred*abs(stp0))
+         end if
+         if (stp > typj) then
+            stp = typj
+            large = .true.
+         else
+            large = .false.
+         end if
+         stp = signed_step(stp)
+         call eval_at_step(stp, pvpstp)
+         if (istop /= 0) then
+            return
+         end if
+
+         fd = (pvpstp - pv)/stp
+         diffj = min(diffj, abs(fd - d)/abs(d))
+
+         ! Check for agreement
+         if ((abs(fd - d)) <= tol*abs(d)) then
+            ! Forward difference quotient and analytic derivatives agree.
+            msg(lq, j) = 0
+
+         elseif ((abs(fd - d) <= abs(two*curve*stp)) .or. large) then
+            ! Curvature may be the culprit (fudge factor = 2)
+            if (large) then
+               msg(lq, j) = 4
+            else
+               msg(lq, j) = 5
+            end if
+         end if
+
+      end subroutine check_precision
+
    end subroutine check_jac_value
 
-   subroutine check_jac_zero &
-      (model, &
-       n, m, np, q, &
-       beta, xplusd, ifixb, ifixx, ldifx, &
-       nrow, epsmac, j, lq, iswrtb, &
-       tol, d, fd, typj, pvpstp, stp0, pv, &
-       diffj, msg, istop, nfev, &
-       wrk1, wrk2, wrk6)
-   !! Recheck the derivatives in the case where the finite difference derivative disagrees with
-   !! the analytic derivative and the analytic derivative is zero.
-      ! Adapted from STARPAC subroutine DCKZRO.
-
-      use odrpack_kinds, only: zero, three
-
-      type(odrpack_model) :: model
-         !! User-supplied model.
-      integer, intent(in) :: n
-         !! Number of observations.
-      integer, intent(in) :: m
-         !! Number of columns of data in the explanatory variable.
-      integer, intent(in) :: np
-         !! Number of function parameters.
-      integer, intent(in) :: q
-         !! Number of responses per observation.
-      real(dp), intent(inout) :: beta(np)
-         !! Function parameters.
-      real(dp), intent(inout) :: xplusd(n, m)
-         !! Values of `x + delta`.
-      integer, intent(in) :: ifixb(np)
-         !! Values designating whether the elements of `beta` are fixed at their input values or not.
-      integer, intent(in) :: ifixx(ldifx, m)
-         !! Values designating whether the elements of `x` are fixed at their input values or not.
-      integer, intent(in) :: ldifx
-         !! Leading dimension of array `ifixx`.
-      integer, intent(in) :: nrow
-         !! Row number of the explanatory variable array at which the derivative is to be checked.
-      real(dp), intent(in) :: epsmac
-         !! Value of machine precision.
-      integer, intent(in) :: j
-         !! Index of the partial derivative being examined.
-      integer, intent(in) :: lq
-         !! Response currently being examined.
-      logical, intent(in) :: iswrtb
-         !! Variable designating whether the derivatives wrt `beta` (`iswrtb = .true.`)
-         !! or `delta` (`iswrtb = .false.`) are being checked.
-      real(dp), intent(in) :: tol
-         !! Agreement tolerance.
-      real(dp), intent(in) :: d
-         !! Derivative with respect to the `j`-th unknown parameter.
-      real(dp), intent(in) :: fd
-         !! Forward difference derivative wrt the `j`-th parameter.
-      real(dp), intent(in) :: typj
-         !! Typical size of the `j`-th unknown `beta` or `delta`.
-      real(dp), intent(in) :: pvpstp
-         !! Predicted value for row `nrow` of the model using the current parameter estimates
-         !! for all but the `j`-th parameter value, which is `beta(j) + stp0`.
-      real(dp), intent(in) :: stp0
-         !! Initial step size for the finite difference derivative.
-      real(dp), intent(in) :: pv
-         !! Predicted value from the model for row `nrow`.
-      real(dp), intent(out) :: diffj
-         !! Relative differences between the user supplied and finite difference derivatives
-         !! for the derivative being checked.
-      integer, intent(out) :: msg(q, j)
-         !! Error checking results.
-      integer, intent(out) :: istop
-         !! Variable designating whether there are problems computing the function at the
-         !! current `beta` and `delta`.
-      integer, intent(inout) :: nfev
-         !! Number of function evaluations.
-      real(dp), intent(out) :: wrk1(n, m, q)
-         !! A work array of `(n, m, q)` elements.
-      real(dp), intent(out) :: wrk2(n, q)
-         !! A work array of `(n, q)` elements.
-      real(dp), intent(out) :: wrk6(n, np, q)
-         !! A work array of `(n, np, q)` elements.
-
-      ! Local scalars
-      real(dp) :: cd, pvmstp
-
-      ! Variable Definitions (alphabetically)
-      !  CD:      The central difference derivative wrt the Jth parameter.
-      !  PVMSTP:  The predicted value for row NROW of the model using the current parameter
-      !           estimates for all but the Jth parameter value, which is BETA(J) - STP0.
-
-      ! Recalculate numerical derivative using central difference and step size of 2*STP0
-      if (iswrtb) then
-         ! Perform computations for derivatives wrt BETA
-         call fpvb(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, -stp0, &
-                   istop, nfev, pvmstp, &
-                   wrk1, wrk2, wrk6)
-      else
-         ! Perform computations for derivatives wrt DELTA
-         call fpvd(model, &
-                   n, m, np, q, &
-                   beta, xplusd, ifixb, ifixx, ldifx, &
-                   nrow, j, lq, -stp0, &
-                   istop, nfev, pvmstp, &
-                   wrk1, wrk2, wrk6)
-      end if
-
-      if (istop /= 0) then
-         return
-      end if
-
-      cd = (pvpstp - pvmstp)/(2*stp0)
-      diffj = min(abs(cd - d), abs(fd - d))
-
-      ! Check for agreement
-      if (diffj <= tol*abs(d)) then
-         ! Finite difference and analytic derivatives now agree
-         if (d == zero) then
-            msg(lq, j) = 1
-         else
-            msg(lq, j) = 0
-         end if
-      elseif (diffj*typj <= abs(pv*epsmac**(1/three))) then
-         ! Derivatives are both close to zero
-         msg(lq, j) = 2
-      else
-         ! Derivatives are not both close to zero
-         msg(lq, j) = 3
-      end if
-
-   end subroutine check_jac_zero
-
    pure subroutine check_inputs &
-      (n, m, np, q, &
+      (n, m, np, &
        isodr, anajac, &
        beta, ifixb, &
-       ldifx, ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, &
-       lrwork, lrwkmin, liwork, liwkmin, &
-       sclb, scld, stpb, stpd, &
+       sclb, scld, ldscld, stpb, stpd, ldstpd, &
        info, &
        lower, upper)
    !! Check input parameters, indicating errors found using nonzero values of argument `info`.
+   !! The problem size and the shapes of the arrays must be valid; `odr` checks them.
 
       use odrpack_kinds, only: zero
 
@@ -4030,8 +2996,6 @@ contains
          !! Number of columns of data in the explanatory variable.
       integer, intent(in) :: np
          !! Number of function parameters.
-      integer, intent(in) :: q
-         !! Number of responses per observation.
       logical, intent(in) :: isodr
          !! Variable designating whether the solution is by ODR (`.true.`) or by OLS (`.false.`).
       logical, intent(in) :: anajac
@@ -4041,28 +3005,10 @@ contains
          !! Function parameters.
       integer, intent(in) :: ifixb(np)
          !! Values designating whether the elements of `beta` are fixed at their input values or not.
-      integer, intent(in) :: ldifx
-         !! Leading dimension of array `ifixx`.
       integer, intent(in) :: ldscld
          !! Leading dimension of array `scld`.
       integer, intent(in) :: ldstpd
          !! Leading dimension of array `stpd`.
-      integer, intent(in) :: ldwe
-      !! Leading dimension of array `we`.
-      integer, intent(in) :: ld2we
-         !! Second dimension of array `we`.
-      integer, intent(in) :: ldwd
-         !! Leading dimension of array `wd`.
-      integer, intent(in) :: ld2wd
-         !! Second dimension of array `wd`.
-      integer, intent(in) :: lrwork
-         !! Length of vector `rwork`.
-      integer, intent(in) :: lrwkmin
-         !! Minimum acceptable length of array `rwork`.
-      integer, intent(in) :: liwork
-         !! Length of vector `iwork`.
-      integer, intent(in) :: liwkmin
-         !! Minimum acceptable length of array `iwork`.
       real(dp), intent(in) :: sclb(np)
          !! Scaling values for `beta`.
       real(dp), intent(in) :: scld(ldscld, m)
@@ -4078,149 +3024,52 @@ contains
       real(dp), intent(in) :: upper(np)
          !! Upper bound on `beta`.
 
-      ! Local scalars
-      integer :: last, npp
+      info = 0
 
-      ! Variable Definitions (alphabetically)
-      !  LAST:    The last row of the array to be accessed.
-      !  NPP:     The number of function parameters being estimated.
-
-      ! Find actual number of parameters being estimated
-      if ((np <= 0) .or. (ifixb(1) < 0)) then
-         npp = np
-      else
-         npp = count(ifixb /= 0)
-      end if
-
-      ! Check problem specification parameters
-      if ((n <= 0) .or. (m <= 0) .or. (npp <= 0 .or. npp > n) .or. (q <= 0)) then
-         info = 10000
-         if (n <= 0) then
-            info = info + 1000
-         end if
-         if (m <= 0) then
-            info = info + 100
-         end if
-         if (npp <= 0 .or. npp > n) then
-            info = info + 10
-         end if
-         if (q <= 0) then
-            info = info + 1
-         end if
+      ! Check that there are parameters to be estimated
+      if (ifixb(1) >= 0 .and. all(ifixb == 0)) then
+         info = 10010
          return
-      end if
-
-      ! Check dimension specification parameters
-      if (((ldwe /= 1) .and. (ldwe < n)) .or. &
-          ((ld2we /= 1) .and. (ld2we < q)) .or. &
-          (isodr .and. ((ldwd /= 1) .and. (ldwd < n))) .or. &
-          (isodr .and. ((ld2wd /= 1) .and. (ld2wd < m))) .or. &
-          (isodr .and. ((ldifx /= 1) .and. (ldifx < n))) .or. &
-          (isodr .and. ((ldstpd /= 1) .and. (ldstpd < n))) .or. &
-          (isodr .and. ((ldscld /= 1) .and. (ldscld < n))) .or. &
-          (lrwork < lrwkmin) .or. &
-          (liwork < liwkmin)) then
-
-         info = 20000
-
-         if ((ldwe /= 1 .and. ldwe < n) .or. (ld2we /= 1 .and. ld2we < q)) then
-            info = info + 100
-         end if
-
-         if (isodr .and. &
-             ((ldwd /= 1 .and. ldwd < n) .or. (ld2wd /= 1 .and. ld2wd < m))) then
-            info = info + 200
-         end if
-
-         if (isodr .and. (ldifx /= 1 .and. ldifx < n)) then
-            info = info + 10
-         end if
-
-         if (isodr .and. (ldstpd /= 1 .and. ldstpd < n)) then
-            info = info + 20
-         end if
-
-         if (isodr .and. &
-             (ldscld /= 1 .and. ldscld < n)) then
-            info = info + 40
-         end if
-
-         if (lrwork < lrwkmin) then
-            info = info + 1
-         end if
-
-         if (liwork < liwkmin) then
-            info = info + 2
-         end if
-
       end if
 
       ! Check DELTA scaling
       if (isodr .and. scld(1, 1) > zero) then
-         if (ldscld >= n) then
-            last = n
-         else
-            last = 1
-         end if
-         if (any(scld(1:last, :) <= zero)) then
-            info = 30200
-         end if
+         if (any(scld(1:merge(n, 1, ldscld >= n), :) <= zero)) info = 30200
       end if
 
       ! Check BETA scaling
-      if (sclb(1) > zero) then
-         if (any(sclb <= zero)) then
-            if (info == 0) then
-               info = 30100
-            else
-               info = info + 100
-            end if
+      if (sclb(1) > zero .and. any(sclb <= zero)) call add_error(info, 100)
+
+      ! Check finite difference step sizes
+      if (.not. anajac) then
+         if (isodr .and. stpd(1, 1) > zero) then
+            if (any(stpd(1:merge(n, 1, ldstpd >= n), :) <= zero)) call add_error(info, 2000)
+         end if
+         if (stpb(1) > zero .and. any(stpb <= zero)) call add_error(info, 1000)
+      end if
+
+      ! Check bounds, unless other errors were found
+      if (info == 0) then
+         if (any(upper < lower)) info = 91000
+         if (any((upper < beta .or. lower > beta) .and. .not. (upper < lower))) then
+            info = max(info, 90000) + 100
          end if
       end if
 
-      ! Check DELTA finite difference step sizes
-      if ((.not. anajac) .and. isodr .and. stpd(1, 1) > zero) then
-         if (ldstpd >= n) then
-            last = n
-         else
-            last = 1
-         end if
-         if (any(stpd(1:last, :) <= zero)) then
-            if (info == 0) then
-               info = 32000
-            else
-               info = info + 2000
-            end if
-         end if
-      end if
+   contains
 
-      ! Check BETA finite difference step sizes
-      if ((.not. anajac) .and. stpb(1) > zero) then
-         if (any(stpb <= zero)) then
-            if (info == 0) then
-               info = 31000
-            else
-               info = info + 1000
-            end if
-         end if
-      end if
+      pure subroutine add_error(info, code)
+      !! Add an error in the scales or step sizes to `info`.
 
-      !  Check bounds
-      if (any(upper < lower)) then
-         if (info == 0) then
-            info = 91000
-         end if
-      end if
+         integer, intent(inout) :: info
+            !! Errors found so far.
+         integer, intent(in) :: code
+            !! Value to be added.
 
-      if (any( &
-          ((upper < beta) .or. (lower > beta)) &
-          .and. .not. (upper < lower))) then
-         if (info >= 90000) then
-            info = info + 100
-         else
-            info = 90100
-         end if
-      end if
+         if (info == 0) info = 30000
+         info = info + code
+
+      end subroutine add_error
 
    end subroutine check_inputs
 
@@ -4287,7 +3136,7 @@ contains
          !! Approximate null vector for `tfjacb`.
       real(dp), intent(out) :: qraux(np)
          !! Array required to recover the orthogonal part of the Q-R decomposition.
-      integer, intent(out) :: kpvt(np)
+      integer, intent(inout) :: kpvt(np)
          !! Pivot vector.
       real(dp), intent(out) :: s(np)
          !! Step for `beta`.
@@ -4295,9 +3144,9 @@ contains
          !! Step for `delta`.
       real(dp), intent(out) :: phi
          !! Difference between the norm of the scaled step and the trust region diameter.
-      integer, intent(out) :: irank
+      integer, intent(inout) :: irank
          !! Rank deficiency of the Jacobian wrt `beta`.
-      real(dp), intent(out) :: rcond
+      real(dp), intent(inout) :: rcond
          !! Approximate reciprocal condition number of `tfjacb`.
       logical, intent(in) :: forvcv
          !! Variable designating whether this subroutine was called to set up for the
@@ -4318,32 +3167,23 @@ contains
          !! Length of vector `wrk`.
       integer, intent(inout) :: istopc
          !! Variable designating whether the computations were stopped due to a numerical
-         !! error within subroutine `dodstp`.
+         !! error within subroutine `lcstep`.
 
       ! Local scalars
       real(dp) :: co, si, temp
       integer :: i, imax, inf, ipvt, j, k, k1, k2, kp, l
-      logical :: elim
 
       ! Local arrays
-      real(dp) :: dum(2)
+      real(dp) :: dum(2), scl(np)
 
       ! Variable definitions (alphabetically)
       !  CO:      The cosine from the plane rotation.
-      !  DUM:     A dummy array.
-      !  ELIM:    The variable designating whether columns of the Jacobian
-      !  I:       An indexing variable.
       !  IMAX:    The index of the element of U having the largest absolute value.
       !  INF:     The return code from LINPACK routines.
       !  IPVT:    The variable designating whether pivoting is to be done.
-      !  J:       An indexing variable.
-      !  K:       An indexing variable.
-      !  K1:      An indexing variable.
-      !  K2:      An indexing variable.
       !  KP:      The rank of the Jacobian wrt BETA.
-      !  L:       An indexing variable.
+      !  SCL:     The scale of each unfixed BETA.
       !  SI:      The sine from the plane rotation.
-      !  TEMP:    A temporary storage LOCATION.
 
       ! Compute loop parameters which depend on weight structure
 
@@ -4359,11 +3199,13 @@ contains
             kpvt(k) = k
          end do
       else
-         if (npp >= 1) then
-            kp = npp - irank
-         else
-            kp = npp
-         end if
+         kp = npp - irank
+      end if
+
+      if (ss(1) > zero) then
+         scl = ss
+      else
+         scl = abs(ss(1))
       end if
 
       if (isodr) then
@@ -4391,7 +3233,7 @@ contains
                istopc = 60000
                return
             end if
-            ! Compute WRK1 = trans(FJACD)*(I-FJACD*inv(P)*trans(JFACD))
+            ! Compute WRK1 = trans(FJACD)*(I-FJACD*inv(P)*trans(FJACD))
             !              = trans(FJACD)*inv(trans(OMEGA)*OMEGA)
             do j = 1, m
                wrk1(i, :, j) = fjacd(i, j, :)
@@ -4408,11 +3250,7 @@ contains
             do k = 1, kp
                tfjacb(i, :, k) = fjacb(i, kpvt(k), :)
                call solve_trl(q, omega, q, tfjacb(i, 1:q, k), 4)
-               if (ss(1) > zero) then
-                  tfjacb(i, :, k) = tfjacb(i, :, k)/ss(kpvt(k))
-               else
-                  tfjacb(i, :, k) = tfjacb(i, :, k)/abs(ss(1))
-               end if
+               tfjacb(i, :, k) = tfjacb(i, :, k)/scl(kpvt(k))
             end do
 
             ! Compute WRK2 = (V*inv(E)*D**2*G2 - G1)
@@ -4426,19 +3264,10 @@ contains
          end do
 
       else
-         do l = 1, q
-            do i = 1, n
-               do k = 1, kp
-                  tfjacb(i, l, k) = fjacb(i, kpvt(k), l)
-                  if (ss(1) > zero) then
-                     tfjacb(i, l, k) = tfjacb(i, l, k)/ss(kpvt(k))
-                  else
-                     tfjacb(i, l, k) = tfjacb(i, l, k)/abs(ss(1))
-                  end if
-               end do
-               wrk2(i, l) = -f(i, l)
-            end do
+         do k = 1, kp
+            tfjacb(:, :, k) = fjacb(:, kpvt(k), :)/scl(kpvt(k))
          end do
+         wrk2 = -f
       end if
 
       ! Compute S
@@ -4476,41 +3305,27 @@ contains
       end if
 
       ! Compute solution - eliminate variables if necessary
-      if (npp >= 1) then
-         if (alpha == zero) then
-            kp = npp
-            elim = .true.
-            do while (elim .and. kp >= 1)
-               ! Estimate RCOND - U will contain approx null vector
-               call dtrco(tfjacb, n*q, kp, rcond, u, 1)
-               if (rcond <= epsfcn) then
-                  elim = .true.
-                  imax = maxloc(abs(u(1:kp)), dim=1)
-                  ! IMAX is the column to remove - use DCHEX and fix KPVT
-                  if (imax /= kp) then
-                     call dchex(tfjacb, n*q, kp, imax, kp, wrk2, n*q, 1, qraux, wrk3, 2)
-                     k = kpvt(imax)
-                     do i = imax, kp - 1
-                        kpvt(i) = kpvt(i + 1)
-                     end do
-                     kpvt(kp) = k
-                  end if
-                  kp = kp - 1
-               else
-                  elim = .false.
-               end if
-            end do
-            irank = npp - kp
-         end if
+      if (npp >= 1 .and. alpha == zero) then
+         do while (kp >= 1)
+            ! Estimate RCOND - U will contain approx null vector
+            call dtrco(tfjacb, n*q, kp, rcond, u, 1)
+            if (.not. rcond <= epsfcn) exit
+            ! IMAX is the column to remove - use DCHEX and fix KPVT
+            imax = maxloc(abs(u(1:kp)), dim=1)
+            if (imax /= kp) then
+               call dchex(tfjacb, n*q, kp, imax, kp, wrk2, n*q, 1, qraux, wrk3, 2)
+               kpvt(imax:kp) = cshift(kpvt(imax:kp), 1)
+            end if
+            kp = kp - 1
+         end do
+         irank = npp - kp
       end if
 
       if (forvcv) return
 
       ! Backsolve and unscramble
       if (npp >= 1) then
-         do i = kp + 1, npp
-            wrk2(i, 1) = zero
-         end do
+         wrk2(kp + 1:npp, 1) = zero
          if (kp >= 1) then
             call dtrsl(tfjacb, n*q, kp, wrk2, 01, inf)
             if (inf /= 0) then
@@ -4519,18 +3334,14 @@ contains
             end if
          end if
          do i = 1, npp
-            if (ss(1) > zero) then
-               s(kpvt(i)) = wrk2(i, 1)/ss(kpvt(i))
-            else
-               s(kpvt(i)) = wrk2(i, 1)/abs(ss(1))
-            end if
+            s(kpvt(i)) = wrk2(i, 1)/scl(kpvt(i))
          end do
       end if
 
       if (isodr) then
          !  NOTE: T and WRK1 have been initialized above,
          !          where T    = WD * DELTA = D*G2
-         !          WRK1 = trans(FJACD)*(I-FJACD*inv(P)*trans(JFACD))
+         !          WRK1 = trans(FJACD)*(I-FJACD*inv(P)*trans(FJACD))
          do i = 1, n
 
             ! Compute WRK4, such that trans(WRK4)*WRK4 = E = (D**2 + ALPHA*TT**2)
@@ -4584,7 +3395,8 @@ contains
        wrk6, omega, u, qraux, jpvt, &
        s, t, irank, rcond, rss, idf, rvar, ifixb, &
        wrk1, wrk2, wrk3, wrk4, wrk5, wrk, lwrk, istopc)
-   !! Compute covariance matrix of estimated parameters.
+   !! Compute covariance matrix of estimated parameters. The matrix must still be multiplied by the
+   !! residual variance `rvar`, which is already included in the standard deviations.
 
       use odrpack_kinds, only: zero
       use linpack, only: dpodi
@@ -4670,25 +3482,26 @@ contains
       real(dp), intent(out) :: wrk(lwrk)
          !! A work array of `(lwrk)` elements, _equivalenced_ to `wrk1` and `wrk2`.
       integer, intent(in) :: lwrk
-         !! Length of vector `lwrk`.
+         !! Length of vector `wrk`.
       integer, intent(out) :: istopc
-         !! Variable designating whether the computations were stoped due to a numerical
-         !! error within subroutine `dodstp`.
+         !! Variable designating whether the computations were stopped due to a numerical
+         !! error within subroutine `lcstep`.
 
       ! Local scalars
       real(dp) :: temp
-      integer :: i, iunfix, j, junfix, kp
+      integer :: i, j, k, kp, l
       logical :: forvcv
 
+      ! Local arrays
+      integer :: unfixed(npp)
+
       ! Variable definitions (alphabetically)
-      !  FORVCV:  The variable designating whether subroutine DODSTP is called to set up for
+      !  FORVCV:  The variable designating whether subroutine LCSTEP is called to set up for
       !           the covariance matrix computations (TRUE) or not (FALSE).
-      !  I:       An indexing variable.
-      !  IUNFIX:  The index of the next unfixed parameter.
-      !  J:       An indexing variable.
-      !  JUNFIX:  The index of the next unfixed parameter.
+      !  K:       The index of a parameter.
       !  KP:      The rank of the Jacobian wrt BETA.
-      !  TEMP:    A temporary storage location
+      !  L:       The index of a parameter.
+      !  UNFIXED: The indices of the estimated parameters.
 
       forvcv = .true.
       istopc = 0
@@ -4707,17 +3520,13 @@ contains
       kp = npp - irank
       call dpodi(wrk6, n*q, kp, wrk3, 1)
 
+      ! Only the first NPP columns of FJACB belong to the estimated BETAs, and are weighted
       idf = 0
       do i = 1, n
-         if (any(fjacb(i, :, :) /= zero)) then
+         if (any(fjacb(i, 1:npp, :) /= zero)) then
             idf = idf + 1
-            cycle
-         end if
-         if (isodr) then
-            if (any(fjacd(i, :, :) /= zero)) then
-               idf = idf + 1
-               cycle
-            end if
+         elseif (isodr) then
+            if (any(fjacd(i, :, :) /= zero)) idf = idf + 1
          end if
       end do
 
@@ -4729,81 +3538,31 @@ contains
          rvar = rss
       end if
 
-      ! Store variances in SD, restoring original order
+      ! Store covariance matrix in VCV, and variances in SD, restoring original order
+      unfixed = pack([(i, i=1, np)], ifixb(1) < 0 .or. ifixb /= 0)
       sd = zero
-      do i = 1, kp
-         sd(jpvt(i)) = wrk6(i, i)
-      end do
-
-      if (np > npp) then
-         junfix = npp
-         do j = np, 1, -1
-            if (ifixb(j) == 0) then
-               sd(j) = zero
-            else
-               sd(j) = sd(junfix)
-               junfix = junfix - 1
-            end if
-         end do
-      end if
-
-      ! Store covariance matrix in VCV, restoring original order
       vcv = zero
-      do i = 1, kp
-         do j = i + 1, kp
-            if (jpvt(i) > jpvt(j)) then
-               vcv(jpvt(i), jpvt(j)) = wrk6(i, j)
-            else
-               vcv(jpvt(j), jpvt(i)) = wrk6(i, j)
-            end if
+      do j = 1, kp
+         l = unfixed(jpvt(j))
+         sd(l) = wrk6(j, j)
+         do i = 1, j
+            k = unfixed(jpvt(i))
+            vcv(k, l) = wrk6(i, j)
+            vcv(l, k) = wrk6(i, j)
          end do
       end do
-
-      if (np > npp) then
-         iunfix = npp
-         do i = np, 1, -1
-            if (ifixb(i) == 0) then
-               do j = i, 1, -1
-                  vcv(i, j) = zero
-               end do
-            else
-               junfix = npp
-               do j = np, 1, -1
-                  if (ifixb(j) == 0) then
-                     vcv(i, j) = zero
-                  else
-                     vcv(i, j) = vcv(iunfix, junfix)
-                     junfix = junfix - 1
-                  end if
-               end do
-               iunfix = iunfix - 1
-            end if
-         end do
-      end if
-
-      do i = 1, np
-         vcv(i, i) = sd(i)
-         sd(i) = sqrt(rvar*sd(i))
-         do j = 1, i
-            vcv(j, i) = vcv(i, j)
-         end do
-      end do
+      sd = sqrt(rvar*sd)
 
       ! Unscale standard errors and covariance matrix
-      do i = 1, np
-         if (ssf(1) > zero) then
-            sd(i) = sd(i)/ssf(i)
-         else
-            sd(i) = sd(i)/abs(ssf(1))
-         end if
+      if (ssf(1) > zero) then
+         sd = sd/ssf
          do j = 1, np
-            if (ssf(1) > zero) then
-               vcv(i, j) = vcv(i, j)/(ssf(i)*ssf(j))
-            else
-               vcv(i, j) = vcv(i, j)/(ssf(1)*ssf(1))
-            end if
+            vcv(:, j) = vcv(:, j)/(ssf*ssf(j))
          end do
-      end do
+      else
+         sd = sd/abs(ssf(1))
+         vcv = vcv/(ssf(1)*ssf(1))
+      end if
 
    end subroutine vcv_beta
 
@@ -4823,9 +3582,6 @@ contains
 
       ! Local scalars
       integer :: i
-
-      ! Variable definitions (alphabetically)
-      !  I:       An indexing variable.
 
       n1 = 0
       if (ifix(1) >= 0) then
@@ -4849,7 +3605,7 @@ contains
          !! Number of items in `v2`.
       real(dp), intent(in) :: v1(n2)
          !! Vector of the unfixed items.
-      real(dp), intent(out) :: v2(n2)
+      real(dp), intent(inout) :: v2(n2)
          !! Vector of the fixed and unfixed items into which the elements of `v1` are to
          !! be inserted.
       integer, intent(in) :: ifix(n2)
@@ -4860,7 +3616,6 @@ contains
       integer :: i, n1
 
       ! Variable Definitions (alphabetically)
-      !  I:       An indexing variable.
       !  N1:      The number of items in V1.
 
       n1 = 0
@@ -4885,7 +3640,7 @@ contains
    !!       `f(x) = (1/sqrt(2*pi))*exp(-x^2/2)`
    !!
       ! Adapted from DATAPAC subroutine TPPF, with modifications to facilitate conversion to
-      ! real(wp) automatically.
+      ! double precision automatically.
       !***Author  Filliben, James J.,
       !       Statistical Engineering Division
       !       National Bureau of Standards
@@ -4897,15 +3652,15 @@ contains
       !***Description
       !       --The coding as presented below is essentially
       !       identical to that presented by Odeh and Evans
-      !       as Algortihm 70 of Applied Statistics.
+      !       as Algorithm 70 of Applied Statistics.
       !       --As pointed out by Odeh and Evans in Applied
-      !       Statistics, their algorithm representes a
+      !       Statistics, their algorithm represents a
       !       substantial improvement over the previously employed
       !       Hastings approximation for the normal percent point
       !       function, with accuracy improving from 4.5*(10**-4)
       !       to 1.5*(10**-8).
       !***References  Odeh and Evans, the Percentage Points of the Normal
-      !       Distribution, Algortihm 70, Applied Statistics, 1974,
+      !       Distribution, Algorithm 70, Applied Statistics, 1974,
       !       Pages 96-97.
       !       Evans, Algorithms for Minimal Degree Polynomial and
       !       Rational Approximation, M. Sc. Thesis, 1972,
@@ -4946,20 +3701,7 @@ contains
       real(dp) :: aden, anum, r, t
 
       ! Variable Definitions (alphabetically)
-      !  ADEN:    A value used in the approximation.
-      !  ANUM:    A value used in the approximation.
-      !  P0:      A parameter used in the approximation.
-      !  P1:      A parameter used in the approximation.
-      !  P2:      A parameter used in the approximation.
-      !  P3:      A parameter used in the approximation.
-      !  P4:      A parameter used in the approximation.
-      !  Q0:      A parameter used in the approximation.
-      !  Q1:      A parameter used in the approximation.
-      !  Q2:      A parameter used in the approximation.
-      !  Q3:      A parameter used in the approximation.
-      !  Q4:      A parameter used in the approximation.
       !  R:       The probability at which the percent point is evaluated.
-      !  T:       A value used in the approximation.
 
       if (p == half) then
          res = zero
@@ -4979,7 +3721,7 @@ contains
    !! Compute the percent point function value for the student's T distribution with `idf`
    !! degrees of freedom.
       ! Adapted from DATAPAC subroutine TPPF, with modifications to facilitate conversion to
-      ! real(wp) automatically.
+      ! double precision automatically.
       !***Author  Filliben, James J.,
       !       Statistical Engineering Division
       !       National Bureau of Standards
@@ -4993,12 +3735,12 @@ contains
       !       --For IDF between 3 and 6, inclusively, the approximation
       !       is augmented by 3 iterations of Newton's method to
       !       improve the accuracy, especially for P near 0 or 1.
-      !***References  National Bureau of Standards Applied Mathmatics
+      !***References  National Bureau of Standards Applied Mathematics
       !       Series 55, 1964, Page 949, Formula 26.7.5.
       !       Johnson and Kotz, Continuous Univariate Distributions,
       !       Volume 2, 1970, Page 102, Formula 11.
       !       Federighi, "Extended Tables of the Percentage Points
-      !       of Student"S T Distribution, Journal of the American
+      !       of Student's T Distribution, Journal of the American
       !       Statistical Association, 1969, Pages 683-688.
       !       Hastings and Peacock, Statistical Distributions, A
       !       Handbook for Students and Practitioners, 1975,
@@ -5022,7 +3764,7 @@ contains
                              b43 = 19.0E0_dp, &
                              b44 = 17.0E0_dp, &
                              b45 = -15.0E0_dp, &
-                             b51 = 9216.0E0_dp, &
+                             b51 = 92160.0E0_dp, &
                              b52 = 79.0E0_dp, &
                              b53 = 776.0E0_dp, &
                              b54 = 1482.0E0_dp, &
@@ -5033,41 +3775,9 @@ contains
       integer :: ipass, maxit
 
       ! Variable definitions (alphabetically)
-      !  ARG:    A value used in the approximation.
-      !  B21:    A parameter used in the approximation.
-      !  B31:    A parameter used in the approximation.
-      !  B32:    A parameter used in the approximation.
-      !  B33:    A parameter used in the approximation.
-      !  B34:    A parameter used in the approximation.
-      !  B41:    A parameter used in the approximation.
-      !  B42:    A parameter used in the approximation.
-      !  B43:    A parameter used in the approximation.
-      !  B44:    A parameter used in the approximation.
-      !  B45:    A parameter used in the approximation.
-      !  B51:    A parameter used in the approximation.
-      !  B52:    A parameter used in the approximation.
-      !  B53:    A parameter used in the approximation.
-      !  B54:    A parameter used in the approximation.
-      !  B55:    A parameter used in the approximation.
-      !  B56:    A parameter used in the approximation.
-      !  C:      A value used in the approximation.
-      !  CON:    A value used in the approximation.
       !  DF:     The degrees of freedom.
-      !  D1:     A value used in the approximation.
-      !  D3:     A value used in the approximation.
-      !  D5:     A value used in the approximation.
-      !  D7:     A value used in the approximation.
-      !  D9:     A value used in the approximation.
-      !  IPASS:  A value used in the approximation.
       !  MAXIT:  The maximum number of iterations allowed for the approx.
       !  PPFN:   The normal percent point value.
-      !  S:      A value used in the approximation.
-      !  TERM1:  A value used in the approximation.
-      !  TERM2:  A value used in the approximation.
-      !  TERM3:  A value used in the approximation.
-      !  TERM4:  A value used in the approximation.
-      !  TERM5:  A value used in the approximation.
-      !  Z:      A value used in the approximation.
 
       df = idf
       maxit = 5
@@ -5155,154 +3865,6 @@ contains
 
    end function ppf_tstudent
 
-   subroutine fpvb &
-      (model, &
-       n, m, np, q, &
-       beta, xplusd, ifixb, ifixx, ldifx, &
-       nrow, j, lq, stp, &
-       istop, nfev, pvb, &
-       fjacd, f, fjacb)
-   !! Compute the `nrow`-th function value using `beta(j) + stp`.
-
-      type(odrpack_model) :: model
-         !! User-supplied model.
-      integer, intent(in) :: n
-         !! Number of observations.
-      integer, intent(in) :: m
-         !! Number of columns of data in the independent variable.
-      integer, intent(in) :: np
-         !! Number of function parameters.
-      integer, intent(in) :: q
-         !! Number of responses per observation.
-      real(dp), intent(inout) :: beta(np)
-         !! Function parameters.
-      real(dp), intent(in) :: xplusd(n, m)
-         !! Values of `x + delta`.
-      integer, intent(in) :: ifixb(np)
-         !! Values designating whether the elements of `beta` are fixed at their input values or not.
-      integer, intent(in) :: ifixx(ldifx, m)
-         !! Values designating whether the elements of `x` are fixed at their input values or not.
-      integer, intent(in) :: ldifx
-         !! Leading dimension of array `ifixx`.
-      integer, intent(in) :: nrow
-         !! Row number of the independent variable array at which the derivative is to be checked.
-      integer, intent(in) :: j
-         !! Index of the partial derivative being examined.
-      integer, intent(in) :: lq
-         !! Response currently being examined.
-      real(dp), intent(in) :: stp
-         !! Step size for the finite difference derivative.
-      integer, intent(out) :: istop
-         !! Variable designating whether there are problems computing the function at the
-         !! current `beta` and `delta`.
-      integer, intent(inout) :: nfev
-         !! Number of function evaluations.
-      real(dp), intent(out) :: pvb
-         !! Function value for the selected observation & response.
-      real(dp), intent(out) :: fjacd(n, m, q)
-         !! Jacobian wrt delta.
-      real(dp), intent(out) :: f(n, q)
-         !! Predicted function values.
-      real(dp), intent(out) :: fjacb(n, np, q)
-         !! Jocobian wrt beta.
-
-      ! Local scalars
-      real(dp) :: betaj
-
-      ! Variable Definitions (alphabetically)
-      !  BETAJ:   The current estimate of the jth parameter.
-
-      betaj = beta(j)
-      beta(j) = beta(j) + stp
-
-      istop = 0
-      call model%fcn(n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, 003, &
-                     f, fjacb, fjacd, istop, model%data)
-      if (istop == 0) then
-         nfev = nfev + 1
-      else
-         return
-      end if
-
-      beta(j) = betaj
-      pvb = f(nrow, lq)
-
-   end subroutine fpvb
-
-   subroutine fpvd &
-      (model, &
-       n, m, np, q, &
-       beta, xplusd, ifixb, ifixx, ldifx, &
-       nrow, j, lq, stp, &
-       istop, nfev, pvd, &
-       fjacd, f, fjacb)
-   !! Compute `nrow`-th function value using `x(nrow, j) + delta(nrow, j) + stp`.
-
-      type(odrpack_model) :: model
-         !! User-supplied model.
-      integer, intent(in) :: n
-         !! Number of observations.
-      integer, intent(in) :: m
-         !! Number of columns of data in the independent variable.
-      integer, intent(in) :: np
-         !! Number of function parameters.
-      integer, intent(in) :: q
-         !! Number of responses per observation.
-      real(dp), intent(in) :: beta(np)
-         !! Function parameters.
-      real(dp), intent(inout) :: xplusd(n, m)
-         !! Values of `x + delta`.
-      integer, intent(in) :: ifixb(np)
-         !! Values designating whether the elements of `beta` are fixed at their input values or not.
-      integer, intent(in) :: ifixx(ldifx, m)
-         !! Values designating whether the elements of `x` are fixed at their input values or not.
-      integer, intent(in) :: ldifx
-         !! Leading dimension of array `ifixx`.
-      integer, intent(in) :: nrow
-         !! Row number of the independent variable array at which the derivative is to be checked.
-      integer, intent(in) :: j
-         !! Index of the partial derivative being examined.
-      integer, intent(in) :: lq
-         !! Response currently being examined.
-      real(dp), intent(in) :: stp
-         !! Step size for the finite difference derivative.
-      integer, intent(out) :: istop
-         !! Variable designating whether there are problems computing the function at the
-         !! current `beta` and `delta`.
-      integer, intent(inout) :: nfev
-         !! Number of function evaluations.
-      real(dp), intent(out) :: pvd
-         !! Function value for the selected observation & response.
-      real(dp), intent(out) :: fjacd(n, m, q)
-         !! Jacobian wrt delta.
-      real(dp), intent(out) :: f(n, q)
-         !! Predicted function values.
-      real(dp), intent(out) :: fjacb(n, np, q)
-         !! Jocobian wrt beta.
-
-      ! Local scalars
-      real(dp) :: xpdj
-
-      ! Variable Definitions (alphabetically)
-      !  XPDJ:    The (NROW,J)th element of XPLUSD.
-
-      xpdj = xplusd(nrow, j)
-      xplusd(nrow, j) = xplusd(nrow, j) + stp
-
-      istop = 0
-      call model%fcn(n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, 003, &
-                     f, fjacb, fjacd, istop, model%data)
-      if (istop == 0) then
-         nfev = nfev + 1
-      else
-         return
-      end if
-
-      xplusd(nrow, j) = xpdj
-      pvd = f(nrow, lq)
-
-   end subroutine fpvd
-
    pure subroutine scale_vec(n, m, scl, ldscl, t, ldt, sclt, ldsclt)
    !! Scale `t` by the inverse of `scl`, i.e., compute `t/scl`.
 
@@ -5327,9 +3889,6 @@ contains
 
       ! Local scalars
       integer :: j
-
-      ! Variable Definitions (alphabetically)
-      !  J:       An indexing variable.
 
       if (n == 0 .or. m == 0) return
 
@@ -5370,7 +3929,6 @@ contains
       !           magnitudes of the nonzero elements of BETA (TRUE) or not (FALSE).
       !  BMAX:    The largest nonzero magnitude.
       !  BMIN:    The smallest nonzero magnitude.
-      !  K:       An indexing variable.
 
       bmax = abs(beta(1))
       do k = 2, np
@@ -5409,8 +3967,6 @@ contains
    !! Select scaling values for `delta` according to the algorithm given in the ODRPACK95
    !! reference guide.
 
-      use odrpack_kinds, only: zero, one
-
       integer, intent(in) :: n
          !! Number of observations.
       integer, intent(in) :: m
@@ -5423,47 +3979,11 @@ contains
          !! Leading dimension of array `tt`.
 
       ! Local scalars
-      real(dp) :: xmax, xmin
-      integer :: i, j
-      logical :: bigdif
+      integer :: j
 
-      ! Variable Definitions (alphabetically)
-      !  BIGDIF:  The variable designating whether there is a significant difference in the
-      !           magnitudes of the nonzero elements of X (TRUE) or not (FALSE).
-      !  I:       An indexing variable.
-      !  J:       An indexing variable.
-      !  XMAX:    The largest nonzero magnitude.
-      !  XMIN:    THE SMALLEST NONZERO MAGNITUDE.
-
+      ! The algorithm for each column is the same as for BETA
       do j = 1, m
-         xmax = abs(x(1, j))
-         do i = 2, n
-            xmax = max(xmax, abs(x(i, j)))
-         end do
-         if (xmax == zero) then
-            !  All input values of X(I,J), I=1,...,N, are zero
-            tt(1:n, j) = one
-         else
-            !  Some of the input values are nonzero
-            xmin = xmax
-            do i = 1, n
-               if (x(i, j) /= zero) then
-                  xmin = min(xmin, abs(x(i, j)))
-               end if
-            end do
-            bigdif = log10(xmax) - log10(xmin) >= one
-            do i = 1, n
-               if (x(i, j) /= zero) then
-                  if (bigdif) then
-                     tt(i, j) = 1/abs(x(i, j))
-                  else
-                     tt(i, j) = 1/xmax
-                  end if
-               else
-                  tt(i, j) = 10/xmin
-               end if
-            end do
-         end if
+         call scale_beta(n, x(:, j), tt(1:n, j))
       end do
 
    end subroutine scale_delta
@@ -5485,14 +4005,6 @@ contains
       ! Local scalars
       integer :: i
 
-      ! Variable Definitions (alphabetically)
-      !  I:       An index variable.
-      !  J:       An index variable.
-      !  M:       The number of columns of data in the independent variable.
-      !  N:       The number of observations.
-      !  NROW:    The selected row number of the independent variable.
-      !  X:       The independent variable.
-
       if ((nrow >= 1) .and. (nrow <= n)) return
 
       ! Select first row of independent variables which contains no zeros
@@ -5512,117 +4024,41 @@ contains
    !!
    !!  `t * x = b  or  trans(t) * x = b`
    !!
-   !! where `t` is an upper or lower triangular matrix of order `n`, and the solution `x`
-   !! overwrites the RHS `b`.
+   !! where `t` is an upper triangular matrix of order `n` without zeros on the diagonal, and the
+   !! solution `x` overwrites the RHS `b`.
       ! Adapted from LINPACK subroutine DTRSL.
-      ! @note: This is one of the most time-consuming subroutines in ODRPACK (~25% of total).
-
-      use odrpack_kinds, only: zero
+      ! @note: This is one of the most time-consuming subroutines in ODRPACK (~20% of total).
 
       integer, intent(in) :: n
          !! Number of rows and columns of data in array `t`.
       real(dp), intent(in) :: t(ldt, n)
-         !! Upper or lower tridiagonal system.
+         !! Upper triangular system.
       integer, intent(in) :: ldt
          !! Leading dimension of array `t`.
       real(dp), intent(inout) :: b(:)
          !! On input: the right hand side; On exit: the solution.
       integer, intent(in) :: job
          !! What kind of system is to be solved:
-         !!   1: Solve `t * x = b`, where `t` is lower triangular,
-         !!   2: Solve `t * x = b`, where `t` is upper triangular,
-         !!   3: Solve `trans(t) * x = b`, where `t` is lower triangular,
-         !!   4: Solve `trans(t) * x = b`, where `t` is upper triangular.
+         !!   2: Solve `t * x = b`,
+         !!   4: Solve `trans(t) * x = b`.
 
       ! Local scalars
-      real(dp) :: temp
-      integer :: j1, j, jn
-
-      ! Variable Definitions (alphabetically)
-      !  B:       On input: the right hand side; On exit: the solution
-      !  J1:      The first nonzero entry in T.
-      !  J:       An indexing variable.
-      !  JN:      The last nonzero entry in T.
-      !  JOB:     What kind of system is to be solved, where if JOB is
-      !           1   Solve T*X=B, T lower triangular,
-      !           2   Solve T*X=B, T upper triangular,
-      !           3   Solve trans(T)*X=B, T lower triangular,
-      !           4   Solve trans(T)*X=B, T upper triangular.
-      !  LDT:     The leading dimension of array T.
-      !  N:       The number of rows and columns of data in array T.
-      !  T:       The upper or lower tridiagonal system.
-
-      !  Find first nonzero diagonal entry in T
-      j1 = 0
-      do j = 1, n
-         if (j1 == 0 .and. t(j, j) /= zero) then
-            j1 = j
-         elseif (t(j, j) == zero) then
-            b(j) = zero
-         end if
-      end do
-      if (j1 == 0) return
-
-      ! Find last nonzero diagonal entry in T
-      jn = 0
-      do j = n, j1, -1
-         if (jn == 0 .and. t(j, j) /= zero) then
-            jn = j
-         elseif (t(j, j) == zero) then
-            b(j) = zero
-         end if
-      end do
+      integer :: j
 
       select case (job)
-      case (1)
-         ! Solve T*X=B for T lower triangular
-         b(j1) = b(j1)/t(j1, j1)
-         do j = j1 + 1, jn
-            temp = -b(j - 1)
-            b(j:jn) = b(j:jn) + temp*t(j:jn, j - 1)
-            if (t(j, j) /= zero) then
-               b(j) = b(j)/t(j, j)
-            else
-               b(j) = zero
-            end if
-         end do
-
       case (2)
-         ! Solve T*X=B for T upper triangular.
-         b(jn) = b(jn)/t(jn, jn)
-         do j = jn - 1, j1, -1
-            temp = -b(j + 1)
-            b(1:j) = b(1:j) + temp*t(1:j, j + 1)
-            if (t(j, j) /= zero) then
-               b(j) = b(j)/t(j, j)
-            else
-               b(j) = zero
-            end if
-         end do
-
-      case (3)
-         ! Solve trans(T)*X=B for T lower triangular.
-         b(jn) = b(jn)/t(jn, jn)
-         do j = jn - 1, j1, -1
-            b(j) = b(j) - dot_product(t(j + 1:jn + 1, j), b(j + 1:jn + 1))
-            if (t(j, j) /= zero) then
-               b(j) = b(j)/t(j, j)
-            else
-               b(j) = zero
-            end if
+         b(n) = b(n)/t(n, n)
+         do j = n - 1, 1, -1
+            b(1:j) = b(1:j) - b(j + 1)*t(1:j, j + 1)
+            b(j) = b(j)/t(j, j)
          end do
 
       case (4)
-         ! Solve trans(T)*X=B for T upper triangular
-         b(j1) = b(j1)/t(j1, j1)
-         do j = j1 + 1, jn
-            b(j) = b(j) - dot_product(t(1:j - 1, j), b(1:j - 1))
-            if (t(j, j) /= zero) then
-               b(j) = b(j)/t(j, j)
-            else
-               b(j) = zero
-            end if
+         b(1) = b(1)/t(1, 1)
+         do j = 2, n
+            b(j) = (b(j) - dot_product(t(1:j - 1, j), b(1:j - 1)))/t(j, j)
          end do
+
       case default
          error stop "Invalid value of JOB."
       end select
@@ -5664,11 +4100,6 @@ contains
 
       ! Local scalars
       integer :: l1, l2
-
-      ! Variable Definitions (alphabetically)
-      !  J:       An indexing variable.
-      !  L1:      An indexing variable.
-      !  L2:      An indexing variable.
 
       if (q == 0 .or. m == 0) return
 
@@ -5712,10 +4143,6 @@ contains
       ! Local scalars
       integer :: i, j
       real(dp), pointer :: wt_(:, :, :), t_(:, :), wtt_(:, :)
-
-      ! Variable Definitions (alphabetically)
-      !  I:       An indexing variable.
-      !  J:       An indexing variable.
 
       if (n == 0 .or. m == 0) return
 
@@ -5806,7 +4233,7 @@ contains
       integer :: k
       real(dp) :: h, h0, h1, hc, hc0, hc1, stpl, stpr, typj
 
-      ! VARIABLE DEFINITIONS (ALPHABETICALLY)
+      ! Variable Definitions (alphabetically)
       !  H:        Relative step size for forward differences.
       !  H0:       Initial relative step size for forward differences.
       !  H1:       Default relative step size for forward differences.
@@ -5816,7 +4243,7 @@ contains
       !  K:        Index variable for BETA.
       !  STPL:     Maximum step to the left of BETA (-) the derivative checker will use.
       !  STPR:     Maximum step to the right of BETA (+) the derivative checker will use.
-      !  TYPJ:     The typical size of the J-th unkonwn BETA.
+      !  TYPJ:     The typical size of the J-th unknown BETA.
 
       interval = 111
       do k = 1, np
@@ -5826,15 +4253,7 @@ contains
          hc1 = eta**(one/three)
          h = max(ten*h1, min(hundred*h0, one))
          hc = max(ten*hc1, min(hundred*hc0, one))
-         if (beta(k) == zero) then
-            if (ssf(1) < zero) then
-               typj = one/abs(ssf(1))
-            else
-               typj = one/ssf(k)
-            end if
-         else
-            typj = abs(beta(k))
-         end if
+         typj = typical_size(beta(k), 1, k, ssf, 1)
          stpr = (h*typj*sign(one, beta(k)) + beta(k)) - beta(k)
          stpl = (hc*typj*sign(one, beta(k)) + beta(k)) - beta(k)
          ! Check outer interval
@@ -5870,7 +4289,8 @@ contains
    end subroutine move_beta
 
    pure subroutine workspace_dimensions(n, m, q, np, isodr, lrwork, liwork)
-   !! Calculate the dimensions of the workspace arrays.
+   !! Calculate the dimensions of the workspace arrays. Dimensions that are too large for a default
+   !! integer are returned as `huge(1)`; such problems cannot be solved.
 
       integer, intent(in) :: n
          !! Number of observations.
@@ -5887,15 +4307,22 @@ contains
       integer, intent(out) :: liwork
          !! Length of `iwork` array.
 
-      if (isodr) then
-         lrwork = 18 + 13*np + np**2 + m + m**2 + 4*n*q + 6*n*m + 2*n*q*np + &
-                  2*n*q*m + q**2 + 5*q + q*(np + m) + n*q**2
-      else
-         lrwork = 18 + 13*np + np**2 + m + m**2 + 4*n*q + 2*n*m + 2*n*q*np + &
-                  5*q + q*(np + m) + n*q**2
-      end if
+      ! Local scalars
+      real(dp) :: rn, rm, rq, rnp, length
 
-      liwork = 20 + 2*np + q*(np + m)
+      ! All results up to `huge(1)` are exact in double precision
+      rn = n
+      rm = m
+      rq = q
+      rnp = np
+
+      length = 18 + 13*rnp + rnp**2 + rm + rm**2 + 4*rn*rq + 2*rn*rm + 2*rn*rq*rnp + &
+               5*rq + rq*(rnp + rm) + rn*rq**2
+      if (isodr) length = length + 4*rn*rm + 2*rn*rq*rm + rq**2
+      lrwork = int(min(length, real(huge(1), dp)))
+
+      length = 20 + 2*rnp + rq*(rnp + rm)
+      liwork = int(min(length, real(huge(1), dp)))
 
    end subroutine workspace_dimensions
 

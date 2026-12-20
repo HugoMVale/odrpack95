@@ -4,7 +4,6 @@
 *gcov.sh
 _site
 notes.md
-test/test*.txt
 build
 _build
 local-scripts

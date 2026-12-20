@@ -33,6 +33,7 @@ program test_scaling
    use iso_fortran_env, only: dp => real64
    use odrpack, only: odr, odrpack_model
    use test_scaling_m, only: fcn
+   use test_utils, only: check, converged
    implicit none
 
    integer, parameter :: n = 12, m = 2, q = 1, np = 3
@@ -41,6 +42,7 @@ program test_scaling
    type(odrpack_model) :: model
    real(dp) :: x(n, m), y(n, q), delta1(n, m), deltan(n, m), beta1(np), betan(np)
    integer :: i, info1, infon, lunrpt
+   character(len=9) :: fit
 
    model%fcn => fcn
    do i = 1, n
@@ -53,6 +55,7 @@ program test_scaling
 
    ! The second column of X is fixed in the second fit
    do i = 1, 2
+      fit = merge('free x,  ', 'fixed x, ', i == 1)
       beta1 = [1.0_dp, 0.2_dp, 0.0_dp]
       delta1 = 0.0_dp
       call odr(model, n, m, q, np, beta1, y, x, delta=delta1, &
@@ -67,24 +70,9 @@ program test_scaling
                stpd=spread(stpd, 1, n), scld=spread(scld, 1, n), &
                iprint=2222, lunrpt=lunrpt, lunerr=lunrpt, info=infon)
 
-      call check(info1 >= 1 .and. info1 <= 3 .and. info1 == infon, 'info')
-      call check(all(abs(beta1 - betan) <= 1.0e-10_dp), 'beta')
-      call check(all(abs(delta1 - deltan) <= 1.0e-10_dp), 'delta')
+      call check(converged(info1) .and. info1 == infon, fit//'info', info1)
+      call check(all(abs(beta1 - betan) <= 1.0e-10_dp), fit//'beta', info1)
+      call check(all(abs(delta1 - deltan) <= 1.0e-10_dp), fit//'delta', info1)
    end do
-
-contains
-
-   subroutine check(passed, label)
-   !! Report a failed check and stop.
-
-      logical, intent(in) :: passed
-      character(len=*), intent(in) :: label
-
-      if (.not. passed) then
-         write (*, *) 'failed: ', label, ', fit: ', i, ', info: ', info1, infon
-         error stop 'Scaling regression failed'
-      end if
-
-   end subroutine check
 
 end program test_scaling

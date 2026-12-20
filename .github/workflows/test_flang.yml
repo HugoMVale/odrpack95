@@ -4,13 +4,12 @@ on: [push, pull_request, workflow_dispatch]
 
 jobs:
 
-  # Quick test in Ubuntu with fpm
   test_quick:
     runs-on: ubuntu-latest
     steps:
     
       - name: Set up Fortran
-        uses: gha3mi/setup-fortran-conda@latest
+        uses: gha3mi/setup-fortran-conda@v0.18.4
         with:
           compiler: flang
           compiler-version: "22"
@@ -23,8 +22,7 @@ jobs:
           flang --version
           fpm test --profile debug --compiler flang-new
         
-  # Matrix test with meson
-  test_matrix:
+  test_matrix_meson:
     name: ${{ matrix.os }}-${{ matrix.compiler }}-${{ matrix.compiler-version }}
     runs-on: ${{ matrix.os }}
     needs: test_quick
@@ -37,7 +35,7 @@ jobs:
                 
     steps:
       - name: Set up Fortran
-        uses: gha3mi/setup-fortran-conda@latest
+        uses: gha3mi/setup-fortran-conda@v0.18.4
         with:
           compiler: ${{ matrix.compiler }}
           compiler-version: ${{ matrix.compiler-version }}
@@ -48,24 +46,16 @@ jobs:
         run: |
           meson setup --wipe build_debug --buildtype=debug --backend=ninja -Dbuild_tests=true -Dbuild_examples=true
           meson compile -C build_debug
-          meson test -C build_debug
+          meson test -C build_debug --print-errorlogs
 
       - name: Test Release
         run: |
           meson setup --wipe build_release --buildtype=release --backend=ninja -Dbuild_tests=true -Dbuild_examples=true
           meson compile -C build_release
-          meson test -C build_release
+          meson test -C build_release --print-errorlogs
 
       - name: Test Shared Library
         run: |
           meson setup build_shared --backend=ninja -Dbuild_shared=true -Dblas_option=refblas -Dbuild_tests=true
           meson compile -C build_shared
           meson test -C build_shared --print-errorlogs
-
-      - name: Run Examples (Release)
-        run: |
-          ./build_release/example/example5
-         # ./build_release/c/example/example5
-   
-# fpm+windows+flang: fails  
-# flang-new: error: unsupported option '-fPIC' for target 'x86_64-pc-windows-msvc'

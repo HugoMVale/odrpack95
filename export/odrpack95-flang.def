@@ -1,27 +1,20 @@
 ; Exported symbols of the shared library on Windows when built with LLVM Flang; see
 ; `odrpack95.def` for the GFortran counterpart, and for general remarks. The Fortran names are the
-; ones mangled by Flang (`_QM<module>P<name>`) for the procedures of every module of the library.
-; If a module procedure is added or removed, update both lists.
+; ones mangled by Flang (`_QM<module>P<name>`) for the public procedures of every module of the
+; library. If one is added or removed, update both lists.
 EXPORTS
     _QModrpackPodr
-    _QModrpack_capiPget_digit
-    _QModrpack_corePaccess_workspace
     _QModrpack_corePcheck_inputs
     _QModrpack_corePcheck_jac
-    _QModrpack_corePcheck_jac_curv
-    _QModrpack_corePcheck_jac_fp
     _QModrpack_corePcheck_jac_value
-    _QModrpack_corePcheck_jac_zero
+    _QModrpack_corePdecode_options
     _QModrpack_corePderstep
     _QModrpack_corePesubi
     _QModrpack_corePeta_fcn
     _QModrpack_corePeval_jac
     _QModrpack_corePfctr
     _QModrpack_corePfctrw
-    _QModrpack_corePfpvb
-    _QModrpack_corePfpvd
     _QModrpack_corePhstep
-    _QModrpack_corePinit_work
     _QModrpack_corePjac_cdiff
     _QModrpack_corePjac_fwdiff
     _QModrpack_corePlcstep
@@ -29,31 +22,23 @@ EXPORTS
     _QModrpack_corePloc_rwork
     _QModrpack_corePmove_beta
     _QModrpack_corePpack_vec
-    _QModrpack_corePppf_normal
     _QModrpack_corePppf_tstudent
     _QModrpack_corePscale_beta
     _QModrpack_corePscale_delta
     _QModrpack_corePscale_mat
     _QModrpack_corePscale_vec
     _QModrpack_corePselect_row
-    _QModrpack_corePset_flags
     _QModrpack_corePset_ifix
     _QModrpack_corePsolve_trl
-    _QModrpack_corePtrust_region
     _QModrpack_corePtrust_region_bounded
     _QModrpack_corePunpack_vec
     _QModrpack_corePvcv_beta
-    _QModrpack_corePvevtr
     _QModrpack_corePworkspace_dimensions
-    _QModrpack_reportsPprint_error_derivative
-    _QModrpack_reportsPprint_error_fcn
     _QModrpack_reportsPprint_error_inputs
     _QModrpack_reportsPprint_errors
     _QModrpack_reportsPprint_header
-    _QModrpack_reportsPprint_report_final
-    _QModrpack_reportsPprint_report_initial
-    _QModrpack_reportsPprint_report_iter
     _QModrpack_reportsPprint_reports
+    _QModrpack_reportsPstop_message
     open_file
     close_file
     odr_short_c

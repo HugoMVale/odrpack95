@@ -1,14 +1,14 @@
 module odrpack_capi
    !! C-bindings for 'odrpack'.
 
-   use iso_c_binding, only: c_bool, c_char, c_double, c_f_pointer, c_int, c_null_char, &
-                            c_ptr, c_size_t, c_null_ptr, c_funptr, c_f_procpointer
+   use iso_c_binding, only: c_associated, c_bool, c_char, c_double, c_f_pointer, c_int, &
+                            c_null_char, c_ptr, c_size_t, c_null_ptr, c_funptr, c_f_procpointer
    implicit none
 
    interface
-      integer(c_int) function strlen(string) bind(C)
+      integer(c_size_t) function strlen(string) bind(C)
       !! Length of a C-string.
-         import :: c_int, c_ptr
+         import :: c_size_t, c_ptr
          type(c_ptr), intent(in), value :: string
       end function
    end interface
@@ -140,7 +140,8 @@ contains
       type(odrpack_model) :: model
       procedure(fcn_t), pointer :: fcn_ptr
 
-      call c_f_procpointer(fcn, fcn_ptr)
+      nullify (fcn_ptr)
+      if (c_associated(fcn)) call c_f_procpointer(fcn, fcn_ptr)
 
       model%fcn => fcn_ptr
       model%data = data
@@ -248,7 +249,8 @@ contains
       real(c_double), intent(in), optional :: partol
          !! Parameter convergence stopping tolerance.
       integer(c_int), intent(in), optional :: maxit
-         !! Maximum number of iterations allowed.
+         !! Maximum number of iterations allowed. If zero, no iterations are done, except for
+         !! implicit models, for which the default value (100) is used.
       integer(c_int), intent(in), optional :: iprint
          !! Print control variable.
       integer(c_int), intent(in), optional :: lunerr
@@ -267,7 +269,8 @@ contains
       type(odrpack_model) :: model
       procedure(fcn_t), pointer :: fcn_ptr
 
-      call c_f_procpointer(fcn, fcn_ptr)
+      nullify (fcn_ptr)
+      if (c_associated(fcn)) call c_f_procpointer(fcn, fcn_ptr)
 
       model%fcn => fcn_ptr
       model%data = data
@@ -303,7 +306,7 @@ contains
       character(len=256) :: errmsg
       integer :: length, i
 
-      length = strlen(filename_cptr)
+      length = int(strlen(filename_cptr))
       call c_f_pointer(cptr=filename_cptr, fptr=filename_fptr, shape=[length])
 
       allocate (character(len=length) :: filename)
@@ -511,146 +514,30 @@ contains
 
    pure subroutine stop_message_c(info, message_size, message) bind(C)
    !! Get a message corresponding to a given `info` code.
+
+      use odrpack_reports, only: stop_message
+
       integer(c_int), intent(in), value :: info
          !! Variable designating why the computations were stopped.
       integer(c_size_t), intent(in), value :: message_size
          !! Length of array `message`.
       character(kind=c_char), intent(out) :: message(message_size)
-         !! C-string containing a message corresponding to `info`.
+         !! C-string containing a message corresponding to `info`. If `message` is too small, the
+         !! text is truncated.
 
-      character(len=:), allocatable :: msg, msg1, msg2, msg3
-      integer :: i
-      integer(c_size_t) :: j
-      integer :: digits(6)
+      character(len=:), allocatable :: msg
+      integer(c_size_t) :: j, length
 
-      do i = 1, size(digits)
-         digits(i) = get_digit(info, i)
-      end do
+      if (message_size < 1) return
 
-      msg1 = ""
-      msg2 = ""
-      msg3 = ""
+      msg = stop_message(info)
+      length = min(message_size - 1, int(len(msg), c_size_t))
 
-      if (info > 0 .and. info < 100000) then
-
-         if (info >= 5) then
-
-            ! Questionable results
-            if (digits(6) == 0 .and. digits(5) == 0) then
-               msg1 = "Questionable results detected: "
-               if (digits(4) /= 0) then
-                  msg2 = "user-supplied derivatives possibly not correct."
-               else if (digits(3) /= 0) then
-                  msg2 = "`istop != 0` at last function call."
-               else if (digits(2) /= 0) then
-                  msg2 = "problem is not full rank at solution."
-               end if
-            end if
-
-            ! Fatal errors
-            if (digits(6) == 0 .and. digits(5) > 0) then
-               msg1 = "Fatal errors detected: "
-               if (digits(5) == 1) then
-                  if (digits(4) /= 0) then
-                     msg2 = "`n < 1`."
-                  else if (digits(3) /= 0) then
-                     msg2 = "`m < 1`."
-                  else if (digits(2) /= 0) then
-                     msg2 = "`np < 1` or `np > n`."
-                  else if (digits(1) /= 0) then
-                     msg2 = "`nq < 1`."
-                  end if
-               else if (digits(5) == 2) then
-                  if (digits(4) /= 0) then
-                     msg2 = "`x` and/or `y` dimensions too small."
-                  else if (digits(3) /= 0) then
-                     msg2 = "`we` and/or `wd` dimensions too small."
-                  else if (digits(2) /= 0) then
-                     msg2 = "`ifixx`, `stpd`, or `scld` dimensions too small."
-                  else if (digits(1) /= 0) then
-                     msg2 = "`work` or `iwork` dimensions too small."
-                  end if
-               else if (digits(5) == 3) then
-                  if (digits(4) /= 0) then
-                     msg2 = "`stpb` and/or `stpd` incorrect."
-                  else if (digits(3) /= 0) then
-                     msg2 = "`sclb` and/or `scld` incorrect."
-                  else if (digits(2) /= 0) then
-                     msg2 = "`we` incorrect."
-                  else if (digits(1) /= 0) then
-                     msg2 = "`wd` incorrect."
-                  end if
-               else if (digits(5) == 4) then
-                  msg2 = "error in derivatives."
-               else if (digits(5) == 5) then
-                  msg2 = "`istop != 0` at last function call."
-               else if (digits(5) == 6) then
-                  msg2 = "numerical error, possibly caused by incorrectly specified user input, "// &
-                         "and more commonly by a poor choice of scale or weights, "// &
-                         "or a discontinuity in the derivatives."
-               else if (digits(5) == 7) then
-                  msg2 = "`job` inconsistent with passed arguments."
-               else if (digits(5) == 8) then
-                  if (digits(4) /= 0) then
-                     msg2 = "array allocation failed for `tempret`."
-                  else if (digits(3) /= 0) then
-                     msg2 = "array allocation failed for `rwork`."
-                  else if (digits(2) /= 0) then
-                     msg2 = "array allocation failed for `iwork`."
-                  end if
-               else if (digits(5) == 9) then
-                  if (digits(4) == 1) then
-                     msg2 = "`upper(i) < lower(i)` for some `i`."
-                  else if (digits(3) == 1) then
-                     msg2 = "initial `beta` outside of bounds."
-                  else if (digits(2) == 1) then
-                     msg2 = "bounds too small for calculating the number of reliable digits `ndigit`."
-                  else if (digits(2) == 2) then
-                     msg2 = "bounds too small for derivative calculations."
-                  end if
-               end if
-            end if
-
-         end if
-
-         ! Stopping condition (normal and questionable results)
-         if (digits(5) == 0) then
-            if (digits(1) == 1) then
-               msg3 = "Sum of squares convergence."
-            else if (digits(1) == 2) then
-               msg3 = "Parameter convergence."
-            else if (digits(1) == 3) then
-               msg3 = "Sum of squares and parameter convergence."
-            else if (digits(1) == 4) then
-               msg3 = "Iteration limit reached."
-            end if
-         end if
-
-      else
-         msg1 = "Unknown `info` code."
-      end if
-
-      msg = msg1//msg2
-      if (len(msg) > 0 .and. len(msg3) > 0) then
-         msg = msg//" "
-      end if
-      msg = msg//msg3//c_null_char
-
-      do j = 1, min(message_size, len(msg))
+      do j = 1, length
          message(j) = msg(j:j)
       end do
+      message(length + 1) = c_null_char
 
    end subroutine stop_message_c
-
-   integer pure function get_digit(number, position) result(res)
-   !! Get the `i`-th digit of an integer `number`, counting from the right and starting at 1.
-      integer, intent(in) :: number
-         !! The integer whose digit is to be extracted.
-      integer, intent(in) :: position
-         !! The position of the digit to extract, counting from the right and starting at 1.
-
-      res = mod(abs(number)/(10**(position - 1)), 10)
-
-   end function get_digit
 
 end module odrpack_capi

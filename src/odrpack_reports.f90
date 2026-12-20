@@ -3,8 +3,26 @@ module odrpack_reports
 
    use odrpack_kinds, only: dp
    implicit none
+   private
+
+   public :: print_error_inputs, print_errors, print_header, print_reports, stop_message
 
 contains
+
+   pure function int_text(i, width) result(res)
+   !! Text for an integer, aligned to the right. Longer numbers take more space than `width`.
+
+      integer, intent(in) :: i
+         !! Integer.
+      integer, intent(in) :: width
+         !! Minimum width.
+      character(len=:), allocatable :: res
+      character(len=11) :: digits
+
+      write (digits, '(I0)') i
+      res = repeat(' ', max(width - len_trim(digits), 0))//trim(digits)
+
+   end function int_text
 
    impure subroutine print_header(head, lunit)
    !! Print report heading.
@@ -30,7 +48,7 @@ contains
    end subroutine print_header
 
    impure subroutine print_reports &
-      (ipr, lunrpt, &
+      (ipr, lunrpt, opt, &
        head, printpen, firstitr, didvcv, iflag, &
        n, m, np, q, npp, nnzw, &
        msgb, msgd, beta, y, x, delta, &
@@ -44,12 +62,14 @@ contains
        tau, pnorm, alpha, f, rcond, irank, info, istop)
    !! Generate computation reports.
 
-      use odrpack_core, only: set_flags
+      use odrpack_core, only: options_t
 
       integer, intent(in) :: ipr
          !! Variable indicating what is to be printed.
       integer, intent(in) :: lunrpt
          !! Logical unit number used for computation reports.
+      type(options_t), intent(in) :: opt
+         !! Options encoded in `job` and `iprint`.
       logical, intent(inout) :: head
          !! Variable designating whether the heading is to be printed (`.true.`) or not (`.false.`).
       logical, intent(in) :: printpen
@@ -176,38 +196,18 @@ contains
 
       ! Local scalars
       real(dp) :: penalty
-      logical :: anajac, cdjac, chkjac, dovcv, implicit, initd, isodr, redoj, restart
       character(len=3) :: typ
 
       ! Variable Definitions (alphabetically)
-      !  ANAJAC:   The variable designating whether the Jacobians are computed by finite
-      !            differences (FALSE) or not (TRUE).
-      !  CDJAC:    The variable designating whether the jacobians are computed by central
-      !            differences (TRUE) or by forward differences (FALSE).
-      !  CHKJAC:   The variable designating whether the user supplied Jacobians are to be checked
-      !            (TRUE) or not (FALSE).
-      !  DOVCV:    The variable designating whether the covariance matrix was to be computed
-      !            (TRUE) or not (FALSE).
-      !  IMPLICIT: The variable designating whether the solution is by implicit ODR (TRUE)
-      !            or explicit ODR (FALSE).
-      !  INITD:    The variable designating whether DELTA is initialized to zero (TRUE) or
-      !            to the values in the first N by M elements of array RWORK (FALSE).
-      !  ISODR:    The variable designating whether the solution is by ODR (TRUE) or by
-      !            OLS (FALSE).
       !  PENALTY:  The penalty parameter for an implicit model.
-      !  REDOJ:    The variable designating whether the Jacobian matrix is to be recomputed for
-      !            the computation of the covariance matrix (TRUE) or not (FALSE).
-      !  RESTART:  The variable designating whether the call is a restart (TRUE) or not
-      !            (FALSE).
-      !  TYP:      The CHARACTER*3 string "ODR" or "OLS".
+      !  TYP:      The string "ODR" or "OLS".
 
-      call set_flags(job, restart, initd, dovcv, redoj, anajac, cdjac, chkjac, isodr, implicit)
       penalty = abs(we(1, 1, 1))
 
       if (head) then
          call print_header(head, lunrpt)
       end if
-      if (isodr) then
+      if (opt%isodr) then
          typ = 'ODR'
       else
          typ = 'OLS'
@@ -217,8 +217,7 @@ contains
       if (iflag == 1) then
          write (lunrpt, 1200) typ
          call print_report_initial &
-            (ipr, lunrpt, &
-             anajac, cdjac, chkjac, initd, restart, isodr, implicit, dovcv, redoj, &
+            (ipr, lunrpt, opt, &
              msgb(1), msgb(2), msgd(1), msgd(2), n, m, np, q, npp, nnzw, x, &
              ifixx, ldifx, delta, wd, ldwd, ld2wd, tt, ldtt, stpd, ldstpd, &
              y, we, ldwe, ld2we, penalty, beta, ifixb, ssf, stpb, lower, &
@@ -232,7 +231,7 @@ contains
             write (lunrpt, 1300) typ
          end if
          call print_report_iter &
-            (ipr, lunrpt, firstitr, implicit, printpen, &
+            (ipr, lunrpt, firstitr, opt%implicit, printpen, &
              penalty, &
              niter, nfev, wss(1), actred, prered, alpha, tau, pnorm, np, beta)
 
@@ -241,8 +240,7 @@ contains
 
          write (lunrpt, 1400) typ
          call print_report_final &
-            (ipr, lunrpt, &
-             isodr, implicit, didvcv, dovcv, redoj, anajac, &
+            (ipr, lunrpt, opt, didvcv, &
              n, m, np, q, npp, &
              info, niter, nfev, njev, irank, rcond, istop, &
              wss(1), wss(2), wss(3), penalty, rvar, idf, &
@@ -261,8 +259,7 @@ contains
    end subroutine print_reports
 
    impure subroutine print_report_initial &
-      (ipr, lunrpt, &
-       anajac, cdjac, chkjac, initd, restart, isodr, implicit, dovcv, redoj, &
+      (ipr, lunrpt, opt, &
        msgb1, msgb, msgd1, msgd, &
        n, m, np, q, npp, nnzw, &
        x, ifixx, ldifx, delta, wd, ldwd, ld2wd, tt, ldtt, stpd, ldstpd, &
@@ -271,37 +268,14 @@ contains
    !! Generate initial summary report.
 
       use odrpack_kinds, only: zero
-      use odrpack_core, only: hstep
+      use odrpack_core, only: hstep, options_t
 
       integer, intent(in) :: ipr
          !! Value indicating the report to be printed.
       integer, intent(in) :: lunrpt
          !! Logical unit number for the computation reports.
-      logical, intent(in) :: anajac
-         !! Variable designating whether the Jacobians are computed by finite differences
-         !! (`.false.`) or not (`.true.`).
-      logical, intent(in) :: cdjac
-         !! Variable designating whether the Jacobians are computed by central differences
-         !! (`.true.`) or forward differences (`.false.`).
-      logical, intent(in) :: chkjac
-         !! Variable designating whether the user-supplied Jacobians are to be checked
-         !! (`.true.`) or not (`.false.`).
-      logical, intent(in) :: initd
-         !! Variable designating whether `delta` is initialized to zero (`.true.`)
-         !! or to the values in the first `n` by `m` elements of array `rwork` (`.false.`).
-      logical, intent(in) :: restart
-         !! Variable designating whether the call is a restart (`.true.`) or not (`.false.`).
-      logical, intent(in) :: isodr
-         !! Variable designating whether the solution is by ODR (`.true.`) or by OLS (`.false.`).
-      logical, intent(in) :: implicit
-         !! Variable designating whether the solution is by implicit ODR (`.true.`)
-         !! or explicit ODR (`.false.`).
-      logical, intent(in) :: dovcv
-         !! Variable designating whether the covariance matrix is to be computed (`.true.`)
-         !! or not (`.false.`).
-      logical, intent(in) :: redoj
-         !! Variable designating whether the Jacobian matrix is to be recomputed for the
-         !! computation of the covariance matrix (`.true.`) or not (`.false.`).
+      type(options_t), intent(in) :: opt
+         !! Options encoded in `job` and `iprint`.
       integer, intent(in) :: msgb1
          !! Error checking results for the Jacobian with respect to `beta`.
       integer, intent(in) :: msgb(q, np)
@@ -389,33 +363,33 @@ contains
          !! Sum-of-squares of the weighted `epsilon`s.
 
       ! Local scalars
-      real(dp) :: temp1, temp2, temp3
-      integer :: i, itemp, j, job1, job2, job3, job4, job5, l
+      real(dp) :: sclb
+      integer :: i, j, job1, job2, job3, job4, job5, l
+      logical :: assess
+      character(len=12) :: label
+      character(len=10) :: jobc
+      character(len=13) :: deriv
 
       ! Local arrays
-      character(len=2) :: tempc0
-      character(len=5) :: tempc1
-      character(len=13) :: tempc2
+      character(len=10) :: titles(3)
 
       ! Variable Definitions (alphabetically)
-      !  I:       An indexing variable.
-      !  ITEMP:   A temporary integer value.
-      !  J:       An indexing variable.
+      !  ASSESS:  The variable designating whether the results of the derivative check are to be
+      !           printed for each parameter and variable.
+      !  DERIV:   The text in the column with the derivative check result or the step size.
       !  JOB1:    The 1st digit (from the left) of variable JOB.
       !  JOB2:    The 2nd digit (from the left) of variable JOB.
       !  JOB3:    The 3rd digit (from the left) of variable JOB.
       !  JOB4:    The 4th digit (from the left) of variable JOB.
       !  JOB5:    The 5th digit (from the left) of variable JOB.
-      !  L:       An indexing variable.
-      !  TEMPC0:  A temporary CHARACTER*2 value.
-      !  TEMPC1:  A temporary CHARACTER*5 value.
-      !  TEMPC2:  A temporary CHARACTER*13 value.
-      !  TEMP1:   A temporary REAL (wp) value.
-      !  TEMP2:   A temporary REAL (wp) value.
-      !  TEMP3:   A temporary REAL (wp) value.
+      !  JOBC:    The value of JOB as text.
+      !  LABEL:   The text in the index column.
+      !  SCLB:    The scale of the current parameter.
+      !  TITLES:  The three lines of the heading of the column DERIV.
 
       ! Print problem size specification
-      write (lunrpt, 1000) n, nnzw, q, m, np, npp
+      write (lunrpt, 1000) int_text(n, 5), int_text(nnzw, 5), int_text(q, 5), int_text(m, 5), &
+         int_text(np, 5), int_text(npp, 5)
 
       ! Print control values
       job1 = job/10000
@@ -423,14 +397,20 @@ contains
       job3 = mod(job, 1000)/100
       job4 = mod(job, 100)/10
       job5 = mod(job, 10)
-      write (lunrpt, 1100) job
-      if (restart) then
+      ! (a restart can be requested with more than five digits)
+      if (job <= 99999) then
+         write (jobc, '(I5.5)') job
+      else
+         write (jobc, '(I0)') job
+      end if
+      write (lunrpt, 1100) trim(jobc)
+      if (opt%restart) then
          write (lunrpt, 1110) job1
       else
          write (lunrpt, 1111) job1
       end if
-      if (isodr) then
-         if (initd) then
+      if (opt%isodr) then
+         if (opt%initd) then
             write (lunrpt, 1120) job2
          else
             write (lunrpt, 1121) job2
@@ -438,9 +418,9 @@ contains
       else
          write (lunrpt, 1122) job2, job5
       end if
-      if (dovcv) then
+      if (opt%dovcv) then
          write (lunrpt, 1130) job3
-         if (redoj) then
+         if (opt%redoj) then
             write (lunrpt, 1131)
          else
             write (lunrpt, 1132)
@@ -448,9 +428,9 @@ contains
       else
          write (lunrpt, 1133) job3
       end if
-      if (anajac) then
+      if (opt%anajac) then
          write (lunrpt, 1140) job4
-         if (chkjac) then
+         if (opt%chkjac) then
             if (msgb1 >= 1 .or. msgd1 >= 1) then
                write (lunrpt, 1141)
             else
@@ -459,13 +439,13 @@ contains
          else
             write (lunrpt, 1143)
          end if
-      elseif (cdjac) then
+      elseif (opt%cdjac) then
          write (lunrpt, 1144) job4
       else
          write (lunrpt, 1145) job4
       end if
-      if (isodr) then
-         if (implicit) then
+      if (opt%isodr) then
+         if (opt%implicit) then
             write (lunrpt, 1150) job5
          else
             write (lunrpt, 1151) job5
@@ -481,250 +461,87 @@ contains
       write (lunrpt, 1300) taufac
 
       ! Print stopping criteria
-      write (lunrpt, 1400) sstol, partol, maxit
+      write (lunrpt, 1400) sstol, partol, int_text(maxit, 5)
 
       ! Print initial sum of squares
-      if (implicit) then
+      if (opt%implicit) then
          write (lunrpt, 1500) wssdel
-         if (isodr) then
+         if (opt%isodr) then
             write (lunrpt, 1510) wss, wsseps, penalty
          end if
       else
          write (lunrpt, 1600) wss
-         if (isodr) then
+         if (opt%isodr) then
             write (lunrpt, 1610) wssdel, wsseps
          end if
       end if
 
       if (ipr >= 2) then
 
+         assess = opt%chkjac .and. (msgb1 >= 1 .or. msgd1 >= 1)
+         if (assess) then
+            titles = ['Derivative', 'Assessment', '          ']
+         elseif (opt%anajac) then
+            titles = ' '
+         else
+            titles = ['Derivative', ' Step Size', '    (STPB)']
+         end if
+
          ! Print function parameter data
          write (lunrpt, 4000)
-         if (chkjac .and. &
-             ((msgb1 >= 1) .or. &
-              (msgd1 >= 1))) then
-            write (lunrpt, 4110)
-         elseif (anajac) then
-            write (lunrpt, 4120)
-         else
-            write (lunrpt, 4200)
-         end if
+         write (lunrpt, 4100) titles
          do j = 1, np
-            if (ifixb(1) < 0) then
-               tempc1 = '   NO'
+            sclb = merge(abs(ssf(1)), ssf(j), ssf(1) < zero)
+            if (.not. opt%anajac) then
+               deriv = step_size(1, j, stpb, 1)
+            elseif (assess) then
+               deriv = assessment(msgb(:, j))
             else
-               if (ifixb(j) /= 0) then
-                  tempc1 = '   NO'
-               else
-                  tempc1 = '  YES'
-               end if
+               deriv = ' '
             end if
-            if (anajac) then
-               if (chkjac .and. &
-                   ((msgb1 >= 1) .or. &
-                    (msgd1 >= 1))) then
-                  itemp = -1
-                  do l = 1, q
-                     itemp = max(itemp, msgb(l, j))
-                  end do
-                  if (itemp <= -1) then
-                     tempc2 = '    UNCHECKED'
-                  elseif (itemp == 0) then
-                     tempc2 = '     VERIFIED'
-                  elseif (itemp >= 1) then
-                     tempc2 = ' QUESTIONABLE'
-                  end if
-               else
-                  tempc2 = '             '
-               end if
-            else
-               tempc2 = '             '
-            end if
-            if (ssf(1) < zero) then
-               temp1 = abs(ssf(1))
-            else
-               temp1 = ssf(j)
-            end if
-            if (anajac) then
-               write (lunrpt, 4310) j, beta(j), tempc1, temp1, lower(j), &
-                  upper(j), tempc2
-            else
-               if (cdjac) then
-                  temp2 = hstep(1, neta, 1, j, stpb, 1)
-               else
-                  temp2 = hstep(0, neta, 1, j, stpb, 1)
-               end if
-               write (lunrpt, 4320) j, beta(j), tempc1, temp1, &
-                  lower(j), upper(j), temp2
-            end if
+            write (lunrpt, 4300) j, beta(j), yes_no(ifixb(1) >= 0 .and. ifixb(j) == 0), sclb, &
+               lower(j), upper(j), deriv
          end do
 
          ! Print explanatory variable data
-         if (isodr) then
+         if (opt%isodr) then
+            if (.not. (assess .or. opt%anajac)) titles(3) = '    (STPD)'
             write (lunrpt, 2010)
-            if (chkjac .and. &
-                ((msgb1 >= 1) .or. &
-                 (msgd1 >= 1))) then
-               write (lunrpt, 2110)
-            elseif (anajac) then
-               write (lunrpt, 2120)
-            else
-               write (lunrpt, 2130)
-            end if
+            write (lunrpt, 2100) titles
          else
             write (lunrpt, 2020)
             write (lunrpt, 2140)
          end if
-         if (isodr) then
-            do j = 1, m
-               tempc0 = '1,'
-               do i = 1, n, n - 1
-
-                  if (ifixx(1, 1) < 0) then
-                     tempc1 = '   NO'
+         do j = 1, m
+            do i = 1, n, max(n - 1, 1)
+               label = index_label(i, j, m)
+               if (opt%isodr) then
+                  if (.not. opt%anajac) then
+                     deriv = step_size(i, j, stpd, ldstpd)
+                  elseif (assess .and. i == 1) then
+                     deriv = assessment(msgd(:, j))
                   else
-                     if (ldifx == 1) then
-                        if (ifixx(1, j) == 0) then
-                           tempc1 = '  YES'
-                        else
-                           tempc1 = '   NO'
-                        end if
-                     else
-                        if (ifixx(i, j) == 0) then
-                           tempc1 = '  YES'
-                        else
-                           tempc1 = '   NO'
-                        end if
-                     end if
+                     deriv = ' '
                   end if
-
-                  if (tt(1, 1) < zero) then
-                     temp1 = abs(tt(1, 1))
-                  else
-                     if (ldtt == 1) then
-                        temp1 = tt(1, j)
-                     else
-                        temp1 = tt(i, j)
-                     end if
-                  end if
-
-                  if (wd(1, 1, 1) < zero) then
-                     temp2 = abs(wd(1, 1, 1))
-                  else
-                     if (ldwd == 1) then
-                        if (ld2wd == 1) then
-                           temp2 = wd(1, 1, j)
-                        else
-                           temp2 = wd(1, j, j)
-                        end if
-                     else
-                        if (ld2wd == 1) then
-                           temp2 = wd(i, 1, j)
-                        else
-                           temp2 = wd(i, j, j)
-                        end if
-                     end if
-                  end if
-
-                  if (anajac) then
-                     if (chkjac .and. &
-                         (((msgb1 >= 1) .or. &
-                           (msgd1 >= 1)) .and. &
-                          (i == 1))) then
-                        itemp = -1
-                        do l = 1, q
-                           itemp = max(itemp, msgd(l, j))
-                        end do
-                        if (itemp <= -1) then
-                           tempc2 = '    UNCHECKED'
-                        elseif (itemp == 0) then
-                           tempc2 = '     VERIFIED'
-                        elseif (itemp >= 1) then
-                           tempc2 = ' QUESTIONABLE'
-                        end if
-                     else
-                        tempc2 = '             '
-                     end if
-                     if (m <= 9) then
-                        write (lunrpt, 5110) &
-                           tempc0, j, x(i, j), &
-                           delta(i, j), tempc1, temp1, temp2, tempc2
-                     else
-                        write (lunrpt, 5120) &
-                           tempc0, j, x(i, j), &
-                           delta(i, j), tempc1, temp1, temp2, tempc2
-                     end if
-                  else
-                     tempc2 = '             '
-                     if (cdjac) then
-                        temp3 = hstep(1, neta, i, j, stpd, ldstpd)
-                     else
-                        temp3 = hstep(0, neta, i, j, stpd, ldstpd)
-                     end if
-                     if (m <= 9) then
-                        write (lunrpt, 5210) &
-                           tempc0, j, x(i, j), &
-                           delta(i, j), tempc1, temp1, temp2, temp3
-                     else
-                        write (lunrpt, 5220) &
-                           tempc0, j, x(i, j), &
-                           delta(i, j), tempc1, temp1, temp2, temp3
-                     end if
-                  end if
-
-                  tempc0 = 'N,'
-
-               end do
-               if (j < m) write (lunrpt, 6000)
+                  write (lunrpt, 5100) label, x(i, j), delta(i, j), &
+                     yes_no(ifixx(1, 1) >= 0 .and. ifixx(min(i, ldifx), j) == 0), &
+                     merge(abs(tt(1, 1)), tt(min(i, ldtt), j), tt(1, 1) < zero), &
+                     weight(wd, i, j), deriv
+               else
+                  write (lunrpt, 5100) label, x(i, j)
+               end if
             end do
-         else
-
-            do j = 1, m
-               tempc0 = '1,'
-               do i = 1, n, n - 1
-                  if (m <= 9) then
-                     write (lunrpt, 5110) &
-                        tempc0, j, x(i, j)
-                  else
-                     write (lunrpt, 5120) &
-                        tempc0, j, x(i, j)
-                  end if
-                  tempc0 = 'N,'
-               end do
-               if (j < m) write (lunrpt, 6000)
-            end do
-         end if
+            if (j < m) write (lunrpt, 6000)
+         end do
 
          ! Print response variable data and observation error weights
-         if (.not. implicit) then
+         if (.not. opt%implicit) then
             write (lunrpt, 3000)
             write (lunrpt, 3100)
             do l = 1, q
-               tempc0 = '1,'
-               do i = 1, n, n - 1
-                  if (we(1, 1, 1) < zero) then
-                     temp1 = abs(we(1, 1, 1))
-                  elseif (ldwe == 1) then
-                     if (ld2we == 1) then
-                        temp1 = we(1, 1, l)
-                     else
-                        temp1 = we(1, l, l)
-                     end if
-                  else
-                     if (ld2we == 1) then
-                        temp1 = we(i, 1, l)
-                     else
-                        temp1 = we(i, l, l)
-                     end if
-                  end if
-                  if (q <= 9) then
-                     write (lunrpt, 5110) &
-                        tempc0, l, y(i, l), temp1
-                  else
-                     write (lunrpt, 5120) &
-                        tempc0, l, y(i, l), temp1
-                  end if
-                  tempc0 = 'N,'
+               do i = 1, n, max(n - 1, 1)
+                  label = index_label(i, l, q)
+                  write (lunrpt, 5100) label, y(i, l), weight(we, i, l)
                end do
                if (l < q) write (lunrpt, 6000)
             end do
@@ -735,18 +552,18 @@ contains
 
 1000  format &
          (/' --- Problem Size:'/ &
-           '            N = ', I5, &
-           '          (number with nonzero weight = ', I5, ')'/ &
-           '            Q = ', I5/ &
-           '            M = ', I5/ &
-           '           NP = ', I5, &
-           '          (number unfixed = ', I5, ')')
+           '            N = ', A, &
+           '          (number with nonzero weight = ', A, ')'/ &
+           '            Q = ', A/ &
+           '            M = ', A/ &
+           '           NP = ', A, &
+           '          (number unfixed = ', A, ')')
 1100  format &
          (/' --- Control Values:'/ &
-           '          JOB = ', I5.5/ &
+           '          JOB = ', A/ &
            '              = ABCDE, where')
 1110  format &
-         ('                       A=', I1, ' ==> fit is a restart.')
+         ('                       A=', I0, ' ==> fit is a restart.')
 1111  format &
          ('                       A=', I1, ' ==> fit is not a restart.')
 1120  format &
@@ -808,7 +625,7 @@ contains
            '   (sum of squares stopping tolerance)'/ &
            '       PARTOL = ', 1P, E12.2, &
            '   (parameter stopping tolerance)'/ &
-           '        MAXIT = ', I5, &
+           '        MAXIT = ', A, &
            '          (maximum number of iterations)')
 1500  format &
          (/' --- Initial Sum of Squared Weighted Deltas =', &
@@ -826,27 +643,13 @@ contains
          (/' --- Explanatory Variable and Delta Weight Summary:')
 2020  format &
          (/' --- Explanatory Variable Summary:')
-2110  format &
+2100  format &
          (/'       Index      X(I,J)  DELTA(I,J)    Fixed', &
-           '     Scale    Weight    Derivative'/ &
+           '     Scale    Weight    ', A10/ &
            '                                             ', &
-           '                        Assessment'/, &
+           '                        ', A10/, &
            '       (I,J)                          (IFIXX)', &
-           '    (SCLD)      (WD)              '/)
-2120  format &
-         (/'       Index      X(I,J)  DELTA(I,J)    Fixed', &
-           '     Scale    Weight              '/ &
-           '                                             ', &
-           '                                  '/, &
-           '       (I,J)                          (IFIXX)', &
-           '    (SCLD)      (WD)              '/)
-2130  format &
-         (/'       Index      X(I,J)  DELTA(I,J)    Fixed', &
-           '     Scale    Weight    Derivative'/ &
-           '                                             ', &
-           '                         Step Size'/, &
-           '       (I,J)                          (IFIXX)', &
-           '    (SCLD)      (WD)        (STPD)'/)
+           '    (SCLD)      (WD)    ', A10/)
 2140  format &
          (/'       Index      X(I,J)'/ &
            '       (I,J)            '/)
@@ -858,41 +661,103 @@ contains
            '       (I,L)                    (WE)'/)
 4000  format &
          (/' --- Function Parameter Summary:')
-4110  format &
+4100  format &
          (/'       Index   BETA(K)    Fixed     Scale   LOWER(K)', &
-           '   UPPER(K)    Derivative'/ &
+           '   UPPER(K)    ', A10/ &
            '                                                    ', &
-           '               Assessment'/, &
+           '               ', A10/, &
            '         (K)            (IFIXB)    (SCLB)           ', &
-           '                         '/)
-4120  format &
-         (/'       Index   BETA(K)    Fixed     Scale   LOWER(K)', &
-           '   UPPER(K)              '/ &
-           '                                                    ', &
-           '                         '/, &
-           '         (K)            (IFIXB)    (SCLB)           ', &
-           '                         '/)
-4200  format &
-         (/'       Index   BETA(K)    Fixed     Scale   LOWER(K)', &
-           '   UPPER(K)    Derivative'/ &
-           '                                                    ', &
-           '                Step Size'/, &
-           '         (K)            (IFIXB)    (SCLB)           ', &
-           '                   (STPB)'/)
-4310  format &
+           '               ', A10/)
+4300  format &
          (7X, I5, 1P, E10.2, 4X, A5, E10.2, E11.2E3, E11.2E3, 1X, A13)
-4320  format &
-         (7X, I5, 1P, E10.2, 4X, A5, E10.2, E11.2E3, E11.2E3, 1X, E13.5)
-5110  format &
-         (9X, A2, I1, 1P, 2E12.3, 4X, A5, 2E10.2, 1X, A13)
-5120  format &
-         (8X, A2, I2, 1P, 2E12.3, 4X, A5, 2E10.2, 1X, A13)
-5210  format &
-         (9X, A2, I1, 1P, 2E12.3, 4X, A5, 2E10.2, 1X, E13.5)
-5220  format &
-         (8X, A2, I2, 1P, 2E12.3, 4X, A5, 2E10.2, 1X, E13.5)
+5100  format &
+         (A12, 1P, 2E12.3, 4X, A5, 2E10.2, 1X, A13)
 6000  format &
          (' ')
+
+   contains
+
+      pure character(len=5) function yes_no(condition) result(res)
+      !! Text for a logical value.
+
+         logical, intent(in) :: condition
+            !! Logical value.
+
+         res = merge('  YES', '   NO', condition)
+
+      end function yes_no
+
+      pure character(len=12) function index_label(i, j, nj) result(res)
+      !! Text for the index `(i, j)`, where `i` is the first or the last row, aligned to the right.
+
+         integer, intent(in) :: i
+            !! Row.
+         integer, intent(in) :: j
+            !! Column.
+         integer, intent(in) :: nj
+            !! Number of columns.
+
+         if (nj <= 9) then
+            write (res, '(A2, I1)') merge('1,', 'N,', i == 1), j
+         elseif (j <= 99) then
+            write (res, '(A2, I2)') merge('1,', 'N,', i == 1), j
+         else
+            write (res, '(A2, I0)') merge('1,', 'N,', i == 1), j
+         end if
+         res = adjustr(res)
+
+      end function index_label
+
+      pure character(len=13) function assessment(msg) result(res)
+      !! Text for the results of the derivative check, given the results for all responses.
+
+         integer, intent(in) :: msg(:)
+            !! Error checking results.
+
+         if (maxval(msg) >= 1) then
+            res = ' QUESTIONABLE'
+         elseif (maxval(msg) == 0) then
+            res = '     VERIFIED'
+         else
+            res = '    UNCHECKED'
+         end if
+
+      end function assessment
+
+      pure character(len=13) function step_size(i, j, stp, ldstp) result(res)
+      !! Text for the relative step size used to compute finite difference derivatives.
+
+         integer, intent(in) :: i
+            !! Row.
+         integer, intent(in) :: j
+            !! Column.
+         integer, intent(in) :: ldstp
+            !! Leading dimension of array `stp`.
+         real(dp), intent(in) :: stp(ldstp, *)
+            !! Relative step sizes.
+
+         write (res, '(1P, E13.5)') hstep(merge(1, 0, opt%cdjac), neta, i, j, stp, ldstp)
+
+      end function step_size
+
+      pure real(dp) function weight(w, i, j) result(res)
+      !! Diagonal element of the weights of row `i` and column `j`.
+
+         real(dp), intent(in) :: w(:, :, :)
+            !! Array `wd` or `we`.
+         integer, intent(in) :: i
+            !! Row.
+         integer, intent(in) :: j
+            !! Column.
+
+         if (w(1, 1, 1) < zero) then
+            res = abs(w(1, 1, 1))
+         else
+            res = w(min(i, size(w, 1)), min(j, size(w, 2)), j)
+         end if
+
+      end function weight
+
    end subroutine print_report_initial
 
    impure subroutine print_report_iter &
@@ -945,10 +810,7 @@ contains
       character(len=3) :: gn
 
       ! Variable Definitions (alphabetically)
-      !  GN:      The CHARACTER*3 variable indicating whether a Gauss-Newton step was taken.
-      !  J:       An indexing variable.
-      !  K:       An indexing variable.
-      !  L:       An indexing variable.
+      !  GN:      The text indicating whether a Gauss-Newton step was taken.
       !  RATIO:   The ratio of TAU to PNORM.
 
       if (firstitr) then
@@ -981,25 +843,25 @@ contains
          ratio = zero
       end if
       if (ipr == 1) then
-         write (lunrpt, 1141) niter, nfev, wss, actred, prered, &
+         write (lunrpt, 1141) int_text(niter, 4), nfev, wss, actred, prered, &
             ratio, gn
       else
          j = 1
          k = min(3, np)
          if (j == k) then
-            write (lunrpt, 1141) niter, nfev, wss, actred, prered, &
-               ratio, gn, j, beta(j)
+            write (lunrpt, 1141) int_text(niter, 4), nfev, wss, actred, prered, &
+               ratio, gn, int_text(j, 3), beta(j)
          else
-            write (lunrpt, 1142) niter, nfev, wss, actred, prered, &
-               ratio, gn, j, k, (beta(l), l=j, k)
+            write (lunrpt, 1142) int_text(niter, 4), nfev, wss, actred, prered, &
+               ratio, gn, int_text(j, 3), int_text(k, 3), (beta(l), l=j, k)
          end if
          if (np > 3) then
             do j = 4, np, 3
                k = min(j + 2, np)
                if (j == k) then
-                  write (lunrpt, 1151) j, beta(j)
+                  write (lunrpt, 1151) int_text(j, 3), beta(j)
                else
-                  write (lunrpt, 1152) j, k, (beta(l), l=j, k)
+                  write (lunrpt, 1152) int_text(j, 3), int_text(k, 3), (beta(l), l=j, k)
                end if
             end do
          end if
@@ -1046,19 +908,18 @@ contains
 1133  format &
          (/' Penalty Parameter Value = ', 1P, E10.1)
 1141  format &
-         (1X, I4, I8, 1X, 1P, E12.5, 2E13.4, E11.3, 3X, A3, 7X, I3, 3E16.8)
+         (1X, A, I8, 1X, 1P, E12.5, 2E13.4, E11.3, 3X, A3, 7X, A, 3E16.8)
 1142  format &
-         (1X, I4, I8, 1X, 1P, E12.5, 2E13.4, E11.3, 3X, A3, 1X, I3, ' To', I3, 3E16.8)
+         (1X, A, I8, 1X, 1P, E12.5, 2E13.4, E11.3, 3X, A3, 1X, A, ' To', A, 3E16.8)
 1151  format &
-         (76X, I3, 1P, E16.8)
+         (76X, A, 1P, E16.8)
 1152  format &
-         (70X, I3, ' To', I3, 1P, 3E16.8)
+         (70X, A, ' To', A, 1P, 3E16.8)
 
    end subroutine print_report_iter
 
    impure subroutine print_report_final &
-      (ipr, lunrpt, &
-       isodr, implicit, didvcv, dovcv, redoj, anajac, &
+      (ipr, lunrpt, opt, didvcv, &
        n, m, np, q, npp, &
        info, niter, nfev, njev, irank, rcond, istop, &
        wss, wssdel, wsseps, penalty, rvar, idf, &
@@ -1066,29 +927,17 @@ contains
        lower, upper)
    !! Generate final summary report.
 
-      use odrpack_core, only: ppf_tstudent
+      use odrpack_core, only: options_t, ppf_tstudent
 
       integer, intent(in) :: ipr
          !! Variable indicating what is to be printed.
       integer, intent(in) :: lunrpt
          !! Logical unit number used for computation reports.
-      logical, intent(in) :: isodr
-         !! Variable designating whether the solution is by ODR (`.true.`) or by OLS (`.false.`).
-      logical, intent(in) :: implicit
-         !! Variable designating whether the solution is by implicit ODR (`.true.`)
-         !! or explicit ODR (`.false.`).
+      type(options_t), intent(in) :: opt
+         !! Options encoded in `job` and `iprint`.
       logical, intent(in) :: didvcv
          !! Variable designating whether the covariance matrix was computed (`.true.`)
          !! or not (`.false.`).
-      logical, intent(in) :: dovcv
-         !! Variable designating whether the covariance matrix was to be computed
-         !! (`.true.`) or not (`.false.`).
-      logical, intent(in) :: redoj
-         !! Variable designating whether the Jacobian matrix is to be recomputed for the
-         !! computation of the covariance matrix (`.true.`) or not (`.false.`).
-      logical, intent(in) :: anajac
-         !! Variable designating whether the Jacobians are computed by finite differences
-         !! (`.false.`) or not (`.true.`).
       integer, intent(in) :: n
          !! Number of observations.
       integer, intent(in) :: m
@@ -1145,8 +994,13 @@ contains
 
       ! Local scalars
       real(dp) :: tval
-      integer :: d1, d2, d3, d4, d5, i, j, k, l, nplm1
-      character(len=90) :: fmt1
+      integer :: d1, d2, d3, d4, d5, i, j, l, ndelta, neps
+
+      ! Local arrays
+      character(len=*), parameter :: reasons(4) = &
+         [character(len=53) :: "sum of squares convergence.", "parameter convergence.", &
+                               "sum of squares convergence and parameter convergence.", &
+                               "iteration limit reached."]
 
       ! Variable Definitions (alphabetically)
       !  D1:      The first digit of INFO.
@@ -1154,12 +1008,9 @@ contains
       !  D3:      The third digit of INFO.
       !  D4:      The fourth digit of INFO.
       !  D5:      The fifth digit of INFO.
-      !  FMT1:    A CHARACTER*90 variable used for formats.
-      !  I:       An indexing variable.
-      !  J:       An indexing variable.
-      !  K:       An indexing variable.
-      !  L:       An indexing variable.
-      !  NPLM1:   The number of items to be printed per line, minus one.
+      !  NDELTA:  The number of columns of DELTA to be printed.
+      !  NEPS:    The number of columns of EPSILON to be printed.
+      !  REASONS: The reasons for stopping, in the order of the last digit of INFO.
       !  TVAL:    The value of the 97.5 percent point function for the T distribution.
 
       d1 = info/10000
@@ -1171,15 +1022,9 @@ contains
       ! Print stopping conditions
       write (lunrpt, 1000)
       if (info <= 9) then
-         if (info == 1) then
-            write (lunrpt, 1011) info
-         elseif (info == 2) then
-            write (lunrpt, 1012) info
-         elseif (info == 3) then
-            write (lunrpt, 1013) info
-         elseif (info == 4) then
-            write (lunrpt, 1014) info
-         elseif (info <= 9) then
+         if (info >= 1 .and. info <= 4) then
+            write (lunrpt, 1010) info, trim(reasons(info))
+         else
             write (lunrpt, 1015) info
          end if
       elseif (info <= 9999) then
@@ -1190,15 +1035,9 @@ contains
          if (d3 == 1) write (lunrpt, 1022)
          if (d4 == 1) write (lunrpt, 1023)
          if (d4 == 2) write (lunrpt, 1024)
-         if (d5 == 1) then
-            write (lunrpt, 1031)
-         elseif (d5 == 2) then
-            write (lunrpt, 1032)
-         elseif (d5 == 3) then
-            write (lunrpt, 1033)
-         elseif (d5 == 4) then
-            write (lunrpt, 1034)
-         elseif (d5 <= 9) then
+         if (d5 >= 1 .and. d5 <= 4) then
+            write (lunrpt, 1030) d5, trim(reasons(d5))
+         else
             write (lunrpt, 1035) d5
          end if
       else
@@ -1221,52 +1060,56 @@ contains
       end if
 
       ! Print misc. stopping info
-      write (lunrpt, 1300) niter
-      write (lunrpt, 1310) nfev
-      if (anajac) write (lunrpt, 1320) njev
+      write (lunrpt, 1300) int_text(niter, 5)
+      write (lunrpt, 1310) int_text(nfev, 5)
+      if (opt%anajac) write (lunrpt, 1320) int_text(njev, 5)
       write (lunrpt, 1330) irank
       write (lunrpt, 1340) rcond
-      write (lunrpt, 1350) istop
+      write (lunrpt, 1350) int_text(istop, 5)
 
       ! Print final sum of squares
-      if (implicit) then
+      if (opt%implicit) then
          write (lunrpt, 2000) wssdel
-         if (isodr) then
+         if (opt%isodr) then
             write (lunrpt, 2010) wss, wsseps, penalty
          end if
       else
          write (lunrpt, 2100) wss
-         if (isodr) then
+         if (opt%isodr) then
             write (lunrpt, 2110) wssdel, wsseps
          end if
       end if
       if (didvcv) then
-         write (lunrpt, 2200) sqrt(rvar), idf
+         write (lunrpt, 2200) sqrt(rvar), int_text(idf, 5)
       end if
-
-      nplm1 = 3
 
       ! Print estimated BETA's, and, if, full rank, their standard errors
       write (lunrpt, 3000)
       if (didvcv) then
-         write (lunrpt, 7300)
+         if (idf >= 1) then
+            write (lunrpt, 7300)
+         else
+            write (lunrpt, 7305)
+         end if
          tval = ppf_tstudent(0.975E0_dp, idf)
          do j = 1, np
-            if (ifixb2(j) >= 1) then
+            if (ifixb2(j) >= 1 .and. idf < 1) then
+               ! Without degrees of freedom, there is no confidence interval
+               write (lunrpt, 8400) j, beta(j), lower(j), upper(j), sdbeta(j)
+            elseif (ifixb2(j) >= 1) then
                write (lunrpt, 8400) j, beta(j), &
                   lower(j), upper(j), &
                   sdbeta(j), &
                   beta(j) - tval*sdbeta(j), &
                   beta(j) + tval*sdbeta(j)
-            elseif (ifixb2(j) == 0) then
-               write (lunrpt, 8600) j, beta(j), lower(j), upper(j)
             else
-               write (lunrpt, 8700) j, beta(j), lower(j), upper(j)
+               write (lunrpt, 8500) j, beta(j), lower(j), upper(j), status(ifixb2(j))
             end if
          end do
-         if (.not. redoj) write (lunrpt, 7310)
+         if (idf < 1) write (lunrpt, 7320)
+         if (.not. opt%redoj) write (lunrpt, 7310)
       else
-         if (dovcv) then
+         if (opt%dovcv) then
             if (d1 <= 5) then
                write (lunrpt, 7410)
             else
@@ -1275,127 +1118,65 @@ contains
          end if
 
          if ((irank == 0 .and. npp == np) .or. niter == 0) then
-            if (np == 1) then
-               write (lunrpt, 7100)
-            else
-               write (lunrpt, 7200)
-            end if
-            do j = 1, np, nplm1 + 1
-               k = min(j + nplm1, np)
-               if (k == j) then
-                  write (lunrpt, 8100) j, beta(j)
-               else
-                  write (lunrpt, 8200) j, k, (beta(l), l=j, k)
-               end if
-            end do
+            call print_vector(beta)
             if (niter >= 1) then
                write (lunrpt, 8800)
-            else
+            elseif (info < 10000 .and. d5 == 4) then
+               ! No iterations were allowed
                write (lunrpt, 8900)
+            else
+               write (lunrpt, 8910)
             end if
          else
             write (lunrpt, 7500)
             do j = 1, np
-               if (ifixb2(j) >= 1) then
-                  write (lunrpt, 8500) j, beta(j), lower(j), upper(j)
-               elseif (ifixb2(j) == 0) then
-                  write (lunrpt, 8600) j, beta(j), lower(j), upper(j)
-               else
-                  write (lunrpt, 8700) j, beta(j), lower(j), upper(j)
-               end if
+               write (lunrpt, 8500) j, beta(j), lower(j), upper(j), status(ifixb2(j))
             end do
          end if
       end if
 
       if (ipr == 1) return
 
-      ! Print EPSILON's and DELTA's together in a column if the number of
-      ! columns of data in EPSILON and DELTA is less than or equal to three.
-      if (implicit .and. &
-          (m <= 4)) then
-         write (lunrpt, 4100)
-         write (fmt1, 9110) m
-         write (lunrpt, fmt1) (j, j=1, m)
+      neps = merge(0, q, opt%implicit)
+      ndelta = merge(m, 0, opt%isodr)
+
+      if (neps + ndelta <= 4 .and. (opt%isodr .or. q >= 2)) then
+
+         ! Print EPSILON's and DELTA's together in a table, as there are few columns
+         if (opt%implicit) then
+            write (lunrpt, 4100)
+         elseif (opt%isodr) then
+            write (lunrpt, 4110)
+         else
+            write (lunrpt, 4120)
+         end if
+         write (lunrpt, 4125) ('    EPSILON(I,', l, ')', l=1, neps), &
+            ('      DELTA(I,', j, ')', j=1, ndelta)
+         write (lunrpt, '()')
          do i = 1, n
-            write (lunrpt, 4130) i, (delta(i, j), j=1, m)
+            write (lunrpt, 4130) int_text(i, 5), f(i, 1:neps), delta(i, 1:ndelta)
          end do
 
-      elseif (isodr .and. &
-              (q + m <= 4)) then
-         write (lunrpt, 4110)
-         write (fmt1, 9120) q, m
-         write (lunrpt, fmt1) (l, l=1, q), (j, j=1, m)
-         do i = 1, n
-            write (lunrpt, 4130) i, (f(i, l), l=1, q), (delta(i, j), j=1, m)
-         end do
-
-      elseif (.not. isodr .and. &
-              ((q >= 2) .and. &
-               (q <= 4))) then
-         write (lunrpt, 4120)
-         write (fmt1, 9130) q
-         write (lunrpt, fmt1) (l, l=1, q)
-         do i = 1, n
-            write (lunrpt, 4130) i, (f(i, l), l=1, q)
-         end do
       else
 
          ! Print EPSILON's and DELTA's separately
-         if (.not. implicit) then
+         do l = 1, neps
+            write (lunrpt, 4200) int_text(l, 3)
+            call print_vector(f(:, l))
+         end do
+         do j = 1, ndelta
+            write (lunrpt, 4300) int_text(j, 3)
+            call print_vector(delta(:, j))
+         end do
 
-            ! Print EPSILON'S
-            do j = 1, q
-               write (lunrpt, 4200) j
-               if (n == 1) then
-                  write (lunrpt, 7100)
-               else
-                  write (lunrpt, 7200)
-               end if
-               do i = 1, n, nplm1 + 1
-                  k = min(i + nplm1, n)
-                  if (i == k) then
-                     write (lunrpt, 8100) i, f(i, j)
-                  else
-                     write (lunrpt, 8200) i, k, (f(l, j), l=i, k)
-                  end if
-               end do
-            end do
-         end if
-
-         ! Print DELTA'S
-         if (isodr) then
-            do j = 1, m
-               write (lunrpt, 4300) j
-               if (n == 1) then
-                  write (lunrpt, 7100)
-               else
-                  write (lunrpt, 7200)
-               end if
-               do i = 1, n, nplm1 + 1
-                  k = min(i + nplm1, n)
-                  if (i == k) then
-                     write (lunrpt, 8100) i, delta(i, j)
-                  else
-                     write (lunrpt, 8200) i, k, (delta(l, j), l=i, k)
-                  end if
-               end do
-            end do
-         end if
       end if
 
       ! Format statements
 
 1000  format &
          (/' --- Stopping Conditions:')
-1011  format &
-         ('         INFO = ', I5, ' ==> sum of squares convergence.')
-1012  format &
-         ('         INFO = ', I5, ' ==> parameter convergence.')
-1013  format &
-         ('         INFO = ', I5, ' ==> sum of squares convergence and', &
-          ' parameter convergence.')
-1014  format &
-         ('         INFO = ', I5, ' ==> iteration limit reached.')
+1010  format &
+         ('         INFO = ', I5, ' ==> ', A)
 1015  format &
          ('         INFO = ', I5, ' ==> unexpected value,', &
           ' probably indicating'/ &
@@ -1421,15 +1202,8 @@ contains
 1024  format &
          ('                       C=2 ==> derivatives are zero', &
           ' rank at the solution.')
-1031  format &
-         ('                       D=1 ==> sum of squares convergence.')
-1032  format &
-         ('                       D=2 ==> parameter convergence.')
-1033  format &
-         ('                       D=3 ==> sum of squares convergence', &
-          ' and parameter convergence.')
-1034  format &
-         ('                       D=4 ==> iteration limit reached.')
+1030  format &
+         ('                       D=', I1, ' ==> ', A)
 1035  format &
          ('                       D=', I1, ' ==> unexpected value,', &
           ' probably indicating'/ &
@@ -1465,7 +1239,7 @@ contains
           '                               possibly indicating', &
           ' a discontinuity in the'/ &
           '                               derivatives or a poor', &
-          ' poor choice of problem'/ &
+          ' choice of problem'/ &
           '                               scale or weights.')
 1060  format &
          ('                       A=', I1, ' ==> unexpected value,', &
@@ -1473,13 +1247,13 @@ contains
           '                               incorrectly specified', &
           ' user input.')
 1300  format &
-         ('        NITER = ', I5, &
+         ('        NITER = ', A, &
           '          (number of iterations)')
 1310  format &
-         ('         NFEV = ', I5, &
+         ('         NFEV = ', A, &
           '          (number of function evaluations)')
 1320  format &
-         ('         NJEV = ', I5, &
+         ('         NJEV = ', A, &
           '          (number of jacobian evaluations)')
 1330  format &
          ('        IRANK = ', I5, &
@@ -1487,13 +1261,8 @@ contains
 1340  format &
          ('        RCOND = ', 1P, E12.2, &
           '   (inverse condition number)')
-      !1341 FORMAT
-      !       +  ('                      ==> POSSIBLY FEWER THAN 2 SIGNIFICANT',
-      !       +                        ' DIGITS IN RESULTS;'/
-      !       +   '                          SEE ODRPACK95 REFERENCE',
-      !       +                        ' GUIDE, SECTION 4.C.')
 1350  format &
-         ('        ISTOP = ', I5, &
+         ('        ISTOP = ', A, &
           '          (returned by user from', &
           ' subroutine FCN)')
 2000  format &
@@ -1510,7 +1279,7 @@ contains
           '         Sum of Squared Weighted Epsilons = ', 1P, E17.8)
 2200  format &
          (/' --- Residual Standard Deviation          = ', 1P, E17.8/ &
-           '         Degrees of Freedom               =', I5)
+           '         Degrees of Freedom               =', A)
 3000  format &
          (/' --- Estimated BETA(J), J = 1, ..., NP:')
 4100  format &
@@ -1519,20 +1288,21 @@ contains
          (/' --- Estimated EPSILON(I) and DELTA(I,*), I = 1, ..., N:')
 4120  format &
          (/' --- Estimated EPSILON(I), I = 1, ..., N:')
-4130  format(5X, I5, 1P, 5E16.8)
+4125  format &
+         (/'         I', *(A, I1, A))
+4130  format(5X, A, 1P, 5E16.8)
 4200  format &
-         (/' --- Estimated EPSILON(I,', I3, '), I = 1, ..., N:')
+         (/' --- Estimated EPSILON(I,', A, '), I = 1, ..., N:')
 4300  format &
-         (/' --- Estimated DELTA(I,', I3, '), I = 1, ..., N:')
-7100  format &
-         (/'           Index           Value'/)
-7200  format &
-         (/'           Index           Value -------------->'/)
+         (/' --- Estimated DELTA(I,', A, '), I = 1, ..., N:')
 7300  format &
          (/'                     BETA      LOWER     UPPER      S.D. ', &
            ' ___ 95% Confidence ___'/ &
            '                                                    BETA ', &
            '        Interval'/)
+7305  format &
+         (/'                     BETA      LOWER     UPPER      S.D. '/ &
+           '                                                    BETA '/)
 7310  format &
          (/'     N.B. standard errors and confidence intervals are', &
            ' computed using'/ &
@@ -1540,6 +1310,10 @@ contains
            ' of the last iteration,'/ &
            '          and not using derivatives re-evaluated at the', &
            ' final solution.')
+7320  format &
+         (/'     N.B. confidence intervals were not computed because', &
+           ' there are no degrees of'/ &
+           '          freedom.')
 7410  format &
          (/'     N.B. the standard errors of the estimated betas were', &
            ' not computed because'/ &
@@ -1556,18 +1330,10 @@ contains
            '          (see info above.)')
 7500  format &
          (/'                     BETA         Status')
-8100  format &
-         (11X, I5, 1P, E16.8)
-8200  format &
-         (3X, I5, ' to', I5, 1P, 7E16.8)
 8400  format &
-         (3X, I5, 1X, 1P, E16.8, 1X, E10.2, E10.2, E10.2, 1X, E10.2, 1X, 'to', E10.2)
+         (3X, I5, 1X, 1P, E16.8, 1X, E10.2, E10.2, E10.2, :, 1X, E10.2, 1X, 'to', E10.2)
 8500  format &
-         (3X, I5, 1X, 1P, E16.8, 1X, E10.2, E10.2, 4X, 'Estimated')
-8600  format &
-         (3X, I5, 1X, 1P, E16.8, 1X, E10.2, E10.2, 4X, '    Fixed')
-8700  format &
-         (3X, I5, 1X, 1P, E16.8, 1X, E10.2, E10.2, 4X, '  Dropped')
+         (3X, I5, 1X, 1P, E16.8, 1X, E10.2, E10.2, 4X, A)
 8800  format &
          (/'     N.B. no parameters were fixed by the user or', &
            ' dropped at the last'/ &
@@ -1577,16 +1343,60 @@ contains
          (/'     N.B. no change was made to the user supplied parameter', &
            ' values because'/ &
            '          MAXIT=0.')
-9110  format &
-         ('(/''         I'',', &
-          I2, '(''      DELTA(I,'',I1,'')'')/)')
-9120  format &
-         ('(/''         I'',', &
-          I2, '(''    EPSILON(I,'',I1,'')''),', &
-          I2, '(''      DELTA(I,'',I1,'')'')/)')
-9130  format &
-         ('(/''         I'',', &
-          I2, '(''    EPSILON(I,'',I1,'')'')/)')
+8910  format &
+         (/'     N.B. no change was made to the user supplied parameter', &
+           ' values.')
+
+   contains
+
+      pure character(len=9) function status(ifix) result(res)
+      !! Text for the status of a parameter.
+
+         integer, intent(in) :: ifix
+            !! Element of `ifixb2`.
+
+         if (ifix >= 1) then
+            res = 'Estimated'
+         elseif (ifix == 0) then
+            res = '    Fixed'
+         else
+            res = '  Dropped'
+         end if
+
+      end function status
+
+      impure subroutine print_vector(v)
+      !! Print the elements of a vector, four per line.
+
+         real(dp), intent(in) :: v(:)
+            !! Vector.
+
+         integer :: i, k
+
+         if (size(v) == 1) then
+            write (lunrpt, 7100)
+         else
+            write (lunrpt, 7200)
+         end if
+         do i = 1, size(v), 4
+            k = min(i + 3, size(v))
+            if (i == k) then
+               write (lunrpt, 8100) int_text(i, 5), v(i)
+            else
+               write (lunrpt, 8200) int_text(i, 5), int_text(k, 5), v(i:k)
+            end if
+         end do
+
+7100     format &
+            (/'           Index           Value'/)
+7200     format &
+            (/'           Index           Value -------------->'/)
+8100     format &
+            (11X, A, 1P, E16.8)
+8200     format &
+            (3X, A, ' to', A, 1P, 4E16.8)
+
+      end subroutine print_vector
 
    end subroutine print_report_final
 
@@ -1594,13 +1404,12 @@ contains
       (info, lunerr, &
        n, m, np, q, &
        ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, &
-       lrwkmin, liwkmin, &
        fjacb, fjacd, &
        diff, msgb, isodr, msgd, &
        xplusd, nrow, neta, ntol)
    !! Controlling routine for printing error reports.
 
-      integer, intent(inout) :: info
+      integer, intent(in) :: info
          !! Variable designating why the computations were stopped.
       integer, intent(in) :: lunerr
          !! Logical unit number used for error messages.
@@ -1624,10 +1433,6 @@ contains
          !! Leading dimension of array `wd`.
       integer, intent(in) :: ld2wd
          !! Second dimension of array `wd`.
-      integer, intent(in) :: lrwkmin
-         !! Minimum acceptable length of array `rwork`.
-      integer, intent(in) :: liwkmin
-         !! Minimum acceptable length of array `iwork`.
       real(dp), intent(in) :: fjacb(n, np, q)
          !! Jacobian with respect to `beta`.
       real(dp), intent(in) :: fjacd(n, m, q)
@@ -1682,13 +1487,11 @@ contains
 
          ! Print appropriate messages for errors in
          !         problem specification parameters
-         !         dimension specification parameters
          !         number of good digits in X
          !         weights
          call print_error_inputs(lunerr, info, d1, d2, d3, d4, d5, &
                                  n, m, q, &
-                                 ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, &
-                                 lrwkmin, liwkmin)
+                                 ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd)
 
       elseif ((d1 == 4) .or. (msgb(1) >= 0)) then
 
@@ -1718,7 +1521,7 @@ contains
 1100  format &
          (//' The correct form of the call statement is '// &
            '       call odr'/ &
-           '      +     (fcn,'/ &
+           '      +     (model,'/ &
            '      +     n, m, q, np,'/ &
            '      +     beta,'/ &
            '      +     y, x,'/ &
@@ -1740,13 +1543,12 @@ contains
    impure subroutine print_error_inputs &
       (lunerr, info, d1, d2, d3, d4, d5, &
        n, m, q, &
-       ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, &
-       lrwkmin, liwkmin)
+       ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd)
    !! Print error reports.
 
       integer, intent(in) :: lunerr
          !! Logical unit number used for error messages.
-      integer, intent(inout) :: info
+      integer, intent(in) :: info
          !! Variable designating why the computations were stopped.
       integer, intent(in) :: d1
          !! 1st digit (from the left) of `info`.
@@ -1776,269 +1578,106 @@ contains
          !! Leading dimension of array `wd`.
       integer, intent(in) :: ld2wd
          !! Second dimension of array `wd`.
-      integer, intent(in) :: lrwkmin
-         !! Minimum acceptable length of array `rwork`.
-      integer, intent(in) :: liwkmin
-         !! Minimum acceptable length of array `iwork`.
 
-      ! Print appropriate messages for errors in problem specification parameters
+      ! Local scalars
+      integer :: i
 
-      if (d1 == 1) then
-         if (d2 /= 0) then
-            write (lunerr, 1100)
-         end if
-         if (d3 /= 0) then
-            write (lunerr, 1200)
-         end if
-         if (d4 /= 0) then
-            write (lunerr, 1300)
-         end if
-         if (d5 /= 0) then
-            write (lunerr, 1400)
-         end if
+      ! Messages in the order of the bits of `info - 100000`
+      character(len=*), parameter :: array_errors(0:15) = &
+         [character(len=25) :: "BETA has incorrect size", "Y has incorrect shape", &
+                               "X has incorrect shape", "DELTA has incorrect shape", &
+                               "WE has incorrect shape", "WD has incorrect shape", &
+                               "IFIXB has incorrect size", "IFIXX has incorrect shape", &
+                               "STPB has incorrect size", "STPD has incorrect shape", &
+                               "SCLB has incorrect size", "SCLD has incorrect shape", &
+                               "RWORK has incorrect size", "IWORK has incorrect size", &
+                               "UPPER has incorrect size", "LOWER has incorrect size"]
 
-         ! Print appropriate messages for errors in dimension specification parameters
+      select case (d1)
 
-      elseif (d1 == 2) then
+      case (1)
+         ! Errors in problem specification parameters
+         if (d2 /= 0) write (lunerr, 1100)
+         if (d3 /= 0) write (lunerr, 1200)
+         if (d4 /= 0) write (lunerr, 1300)
+         if (d5 /= 0) write (lunerr, 1400)
 
-         if (d2 /= 0) then
-            if (d2 == 1 .or. d2 == 3) then
-               write (lunerr, 2110)
-            end if
-            if (d2 == 2 .or. d2 == 3) then
-               write (lunerr, 2120)
-            end if
-         end if
-
-         if (d3 /= 0) then
-            if (d3 == 1 .or. d3 == 3 .or. d3 == 5 .or. d3 == 7) &
-               then
-               write (lunerr, 2210)
-            end if
-            if (d3 == 2 .or. d3 == 3 .or. d3 == 6 .or. d3 == 7) &
-               then
-               write (lunerr, 2220)
-            end if
-            if (d3 == 4 .or. d3 == 5 .or. d3 == 6 .or. d3 == 7) &
-               then
-               write (lunerr, 2230)
-            end if
-         end if
-
-         if (d4 /= 0) then
-            if (d4 == 1 .or. d4 == 3) then
-               write (lunerr, 2310)
-            end if
-            if (d4 == 2 .or. d4 == 3) then
-               write (lunerr, 2320)
-            end if
-         end if
-
-         if (d5 /= 0) then
-            if (d5 == 1 .or. d5 == 3) then
-               write (lunerr, 2410) lrwkmin
-            end if
-            if (d5 == 2 .or. d5 == 3) then
-               write (lunerr, 2420) liwkmin
-            end if
-         end if
-
-      elseif (d1 == 3) then
-
-         ! Print appropriate messages for errors in scale values
-
-         if (d3 /= 0) then
-            if (d3 == 2 .or. d3 == 3) then
-               if (ldscld >= n) then
-                  write (lunerr, 3110)
-               else
-                  write (lunerr, 3120)
-               end if
-            end if
-            if (d3 == 1 .or. d3 == 3) then
-               write (lunerr, 3130)
-            end if
-         end if
-
-         ! Print appropriate messages for errors in derivative step values
-
-         if (d2 /= 0) then
-            if (d2 == 2 .or. d2 == 3) then
-               if (ldstpd >= n) then
-                  write (lunerr, 3210)
-               else
-                  write (lunerr, 3220)
-               end if
-            end if
-            if (d2 == 1 .or. d2 == 3) then
-               write (lunerr, 3230)
-            end if
-         end if
-
-         ! Print appropriate messages for errors in observational error weights
-
-         if (d4 /= 0) then
-            if (d4 == 1) then
-               if (ldwe >= n) then
-                  if (ld2we >= q) then
-                     write (lunerr, 3310)
-                  else
-                     write (lunerr, 3320)
-                  end if
-               else
-                  if (ld2we >= q) then
-                     write (lunerr, 3410)
-                  else
-                     write (lunerr, 3420)
-                  end if
-               end if
-            end if
-            if (d4 == 2) then
-               write (lunerr, 3500)
-            end if
-         end if
-
-         ! Print appropriate messages for errors in DELTA weights
-
-         if (d5 /= 0) then
-            if (ldwd >= n) then
-               if (ld2wd >= m) then
-                  write (lunerr, 4310)
-               else
-                  write (lunerr, 4320)
-               end if
+      case (3)
+         ! Errors in scale values
+         if (any(d3 == [2, 3])) then
+            if (ldscld >= n) then
+               write (lunerr, 3110)
             else
-               if (ld2wd >= m) then
-                  write (lunerr, 4410)
-               else
-                  write (lunerr, 4420)
-               end if
+               write (lunerr, 3120)
+            end if
+         end if
+         if (any(d3 == [1, 3])) write (lunerr, 3130)
+
+         ! Errors in derivative step values
+         if (any(d2 == [2, 3])) then
+            if (ldstpd >= n) then
+               write (lunerr, 3210)
+            else
+               write (lunerr, 3220)
+            end if
+         end if
+         if (any(d2 == [1, 3])) write (lunerr, 3230)
+
+         ! Errors in observational error weights
+         if (d4 == 1) then
+            if (ldwe >= n .and. ld2we >= q) then
+               write (lunerr, 3310)
+            elseif (ldwe >= n) then
+               write (lunerr, 3320)
+            elseif (ld2we >= q) then
+               write (lunerr, 3410)
+            else
+               write (lunerr, 3420)
+            end if
+         elseif (d4 == 2) then
+            write (lunerr, 3500)
+         end if
+
+         ! Errors in DELTA weights
+         if (d5 /= 0) then
+            if (ldwd >= n .and. ld2wd >= m) then
+               write (lunerr, 4310)
+            elseif (ldwd >= n) then
+               write (lunerr, 4320)
+            elseif (ld2wd >= m) then
+               write (lunerr, 4410)
+            else
+               write (lunerr, 4420)
             end if
          end if
 
-      elseif (d1 == 7) then
+      case (7)
+         ! Missing arguments
+         if (d2 /= 0) write (lunerr, 5000)
+         if (d3 /= 0) write (lunerr, 5100)
+         if (d4 /= 0) write (lunerr, 5200)
+         if (d5 /= 0) write (lunerr, 5300)
 
-         ! Print the appropriate messages for errors in JOB
+      case (8)
+         ! Errors in array allocation
+         if (d2 /= 0) write (lunerr, 7200)
+         if (d3 /= 0) write (lunerr, 7300)
+         if (d4 /= 0) write (lunerr, 7400)
 
-         if (d2 /= 0) then
-            write (lunerr, 5000)
-         end if
+      case (9)
+         ! Errors in bounds
+         if (d2 /= 0) write (lunerr, 6000)
+         if (d3 /= 0) write (lunerr, 6100)
+         if (d4 == 1) write (lunerr, 6210)
+         if (d4 == 2) write (lunerr, 6220)
 
-         if (d3 /= 0) then
-            write (lunerr, 5100)
-         end if
+      end select
 
-         if (d4 /= 0) then
-            write (lunerr, 5200)
-         end if
-
-      elseif (d1 == 8) then
-
-         ! Print the appropriate messages for errors in array allocation
-
-         if (d2 /= 0) then
-            write (lunerr, 7200)
-         end if
-
-         if (d3 /= 0) then
-            write (lunerr, 7300)
-         end if
-
-         if (d4 /= 0) then
-            write (lunerr, 7400)
-         end if
-
-      elseif (d1 == 9) then
-
-         ! Print the appropriate messages for errors in bounds
-
-         if (d2 /= 0) then
-            write (lunerr, 6000)
-         end if
-
-         if (d3 /= 0) then
-            write (lunerr, 6100)
-         end if
-
-         if (d4 == 1) then
-            write (lunerr, 6210)
-         end if
-
-         if (d4 == 2) then
-            write (lunerr, 6220)
-         end if
-
-      end if
-
-      ! Print error messages for array sizes incorrect
-
+      ! Errors in array sizes
       if (info/100000 == 1) then
-         info = info - 100000
-         if (info >= 32768) then
-            info = info - 32768
-            write (lunerr, 8015)
-         end if
-         if (info >= 16384) then
-            info = info - 16384
-            write (lunerr, 8014)
-         end if
-         if (info >= 8192) then
-            info = info - 8192
-            write (lunerr, 8013)
-         end if
-         if (info >= 4096) then
-            info = info - 4096
-            write (lunerr, 8012)
-         end if
-         if (info >= 2048) then
-            info = info - 2048
-            write (lunerr, 8011)
-         end if
-         if (info >= 1024) then
-            info = info - 1024
-            write (lunerr, 8010)
-         end if
-         if (info >= 512) then
-            info = info - 512
-            write (lunerr, 8009)
-         end if
-         if (info >= 256) then
-            info = info - 256
-            write (lunerr, 8008)
-         end if
-         if (info >= 128) then
-            info = info - 128
-            write (lunerr, 8007)
-         end if
-         if (info >= 64) then
-            info = info - 64
-            write (lunerr, 8006)
-         end if
-         if (info >= 32) then
-            info = info - 32
-            write (lunerr, 8005)
-         end if
-         if (info >= 16) then
-            info = info - 16
-            write (lunerr, 8004)
-         end if
-         if (info >= 8) then
-            info = info - 8
-            write (lunerr, 8003)
-         end if
-         if (info >= 4) then
-            info = info - 4
-            write (lunerr, 8002)
-         end if
-         if (info >= 2) then
-            info = info - 2
-            write (lunerr, 8001)
-         end if
-         if (info >= 1) then
-            info = info - 1
-            write (lunerr, 8000)
-         end if
-         info = info + 100000
+         do i = ubound(array_errors, 1), 0, -1
+            if (btest(info - 100000, i)) write (lunerr, 8000) trim(array_errors(i))
+         end do
       end if
 
       ! Format statements
@@ -2051,27 +1690,6 @@ contains
          (/' ERROR :  NP is less than one or NP is greater than N.')
 1400  format &
          (/' ERROR :  Q is less than one.')
-2110  format &
-         (/' ERROR :  SIZE(X, 1) is different from N.')
-2120  format &
-         (/' ERROR :  SIZE(Y, 1) is different from N.')
-2210  format &
-         (/' ERROR :  LDIFX is less than N and LDIFX is not equal to one.')
-2220  format &
-         (/' ERROR :  LDSCLD is less than N and LDSCLD is not equal to one.')
-2230  format &
-         (/' ERROR :  LDSTPD is less than N and LDSTPD is not equal to one.')
-2310  format &
-         (/' ERROR :  LDWE is less than N and LDWE is not equal to one or'/ &
-           '          or LD2WE is less than Q and LD2WE is not equal to one.')
-2320  format &
-         (/' ERROR :  LDWD is less than N and LDWD is not equal to one.')
-2410  format &
-         (/' ERROR :  LRWORK is less than ', I7, ','/ &
-           '          the smallest acceptable dimension of array RWORK.')
-2420  format &
-         (/' ERROR :  LIWORK is less than ', I7, ','/ &
-           '          the smallest acceptable dimension of array IWORK.')
 3110  format &
          (/' ERROR :  SCLD(I,J) <= 0 for some I = 1, ..., N and J = 1, ..., M.'/ &
            '          When SCLD(1,1) > 0 and LDSCLD = N then each of'/ &
@@ -2084,7 +1702,7 @@ contains
          (/' ERROR :  SCLB(K) <= 0 for some K = 1, ..., NP.'/ &
            '          All NP elements of SCLB must be greater than zero.')
 3210  format &
-         (/' ERROR :  STPD(I,J) < = 0 for some I = 1, ..., N and J = 1, ..., M.'/ &
+         (/' ERROR :  STPD(I,J) <= 0 for some I = 1, ..., N and J = 1, ..., M.'/ &
            '          When STPD(1,1) > 0 and LDSTPD = N then each of'/ &
            '          the N by M elements of STPD must be greater than zero.')
 3220  format &
@@ -2138,6 +1756,8 @@ contains
          (/' ERROR :  JOB requires the optional argument RWORK and RWORK is not present.')
 5200  format &
          (/' ERROR :  JOB requires the optional argument IWORK and IWORK is not present.')
+5300  format &
+         (/' ERROR :  The model function MODEL%FCN is not given.')
 6000  format &
          (/' ERROR :  LOWER(K) > UPPER(K) for some K.'/ &
            '          Adjust the bounds so that LOWER(K) <= UPPER(K) holds for all K.')
@@ -2155,43 +1775,13 @@ contains
            '          for numeric derivatives.'/ &
            '          Widen the bounds or supply an analytic jacobian.')
 7200  format &
-         (/' ERROR :  DELTA could not be allocated. ')
+         (/' ERROR :  TEMPRET could not be allocated. ')
 7300  format &
          (/' ERROR :  RWORK could not be allocated. ')
 7400  format &
          (/' ERROR :  IWORK could not be allocated. ')
 8000  format &
-         (/' ERROR :  BETA has incorrect size. ')
-8001  format &
-         (/' ERROR :  Y has incorrect shape. ')
-8002  format &
-         (/' ERROR :  X has incorrect shape. ')
-8003  format &
-         (/' ERROR :  DELTA has incorrect shape. ')
-8004  format &
-         (/' ERROR :  WE has incorrect shape. ')
-8005  format &
-         (/' ERROR :  WD has incorrect shape. ')
-8006  format &
-         (/' ERROR :  IFIXB has incorrect size. ')
-8007  format &
-         (/' ERROR :  IFIXX has incorrect shape. ')
-8008  format &
-         (/' ERROR :  STPB has incorrect size. ')
-8009  format &
-         (/' ERROR :  STPD has incorrect shape. ')
-8010  format &
-         (/' ERROR :  SCLB has incorrect size. ')
-8011  format &
-         (/' ERROR :  SCLD has incorrect shape. ')
-8012  format &
-         (/' ERROR :  RWORK has incorrect size. ')
-8013  format &
-         (/' ERROR :  IWORK has incorrect size. ')
-8014  format &
-         (/' ERROR :  UPPER has incorrect size. ')
-8015  format &
-         (/' ERROR :  LOWER has incorrect size. ')
+         (/' ERROR :  ', A, '. ')
 
    end subroutine print_error_inputs
 
@@ -2246,17 +1836,17 @@ contains
       integer :: i, j, k, l
       character(len=1) :: flag
       character(len=3) :: typ
+      character(len=10) :: resp
+      character(len=22) :: label
 
       ! Local arrays
       logical :: ftnote(0:9)
 
       ! Variable Definitions (alphabetically)
       !  FLAG:    The character string indicating highly questionable results.
-      !  FTNOTE:  The array controling footnotes.
-      !  I:       An index variable.
-      !  J:       An index variable.
-      !  K:       An index variable.
-      !  L:       An index variable.
+      !  FTNOTE:  The array controlling footnotes.
+      !  LABEL:   The name of an element of DELTA or X.
+      !  RESP:    The number of the current response as text.
       !  TYP:     The character string indicating solution type, ODR or OLS.
 
       ! Set up for footnotes
@@ -2294,7 +1884,8 @@ contains
 
       do l = 1, q
 
-         write (lunerr, 2100) l, nrow
+         write (resp, merge('(I2)', '(I0)', l <= 99)) l
+         write (lunerr, 2100) trim(resp), int_text(nrow, 5)
          write (lunerr, 2200)
 
          do i = 1, np
@@ -2305,20 +1896,21 @@ contains
                flag = ' '
             end if
             if (k <= -1) then
-               write (lunerr, 3100) i
+               write (lunerr, 3100) int_text(i, 3)
             elseif (k == 0) then
-               write (lunerr, 3200) i, fjacb(nrow, i, l), diff(l, i), flag
+               write (lunerr, 3200) int_text(i, 3), fjacb(nrow, i, l), diff(l, i), flag
             elseif (k == 8) then
-               write (lunerr, 3400) i, fjacb(nrow, i, l), flag, k
+               write (lunerr, 3400) int_text(i, 3), fjacb(nrow, i, l), flag, k
             elseif (k == 9) then
-               write (lunerr, 3500) i, flag, k
+               write (lunerr, 3500) int_text(i, 3), flag, k
             elseif (k >= 1) then
-               write (lunerr, 3300) i, fjacb(nrow, i, l), diff(l, i), flag, &
+               write (lunerr, 3300) int_text(i, 3), fjacb(nrow, i, l), diff(l, i), flag, &
                   k
             end if
          end do
          if (isodr) then
             do i = 1, m
+               label = element('DELTA(', i)
                k = msgd(l, i)
                if (k == 7) then
                   flag = '*'
@@ -2326,11 +1918,11 @@ contains
                   flag = ' '
                end if
                if (k <= -1) then
-                  write (lunerr, 4100) nrow, i
+                  write (lunerr, 4100) label
                elseif (k == 0) then
-                  write (lunerr, 4200) nrow, i, fjacd(nrow, i, l), diff(l, np + i), flag
+                  write (lunerr, 4200) label, fjacd(nrow, i, l), diff(l, np + i), flag
                elseif (k >= 1) then
-                  write (lunerr, 4300) nrow, i, fjacd(nrow, i, l), diff(l, np + i), flag, k
+                  write (lunerr, 4300) label, fjacd(nrow, i, l), diff(l, np + i), flag, k
                end if
             end do
          end if
@@ -2361,10 +1953,11 @@ contains
 
       ! Print out row of explanatory variable which was checked.
 
-      write (lunerr, 8100) nrow
+      write (lunerr, 8100) int_text(nrow, 5)
 
       do j = 1, m
-         write (lunerr, 8110) nrow, j, xplusd(nrow, j)
+         label = element('X(', j)
+         write (lunerr, 8110) trim(label), xplusd(nrow, j)
       end do
 
       ! Format statements
@@ -2372,28 +1965,28 @@ contains
 1000  format &
          (//' *** Derivative checking report for fit by method of ', A3, &
            ' ***'/)
-2100  format(/'     For response ', I2, ' of observation ', I5/)
+2100  format(/'     For response ', A, ' of observation ', A/)
 2200  format('                      ', '         User', &
              '               ', '                '/ &
              '                      ', '     Supplied', &
              '     Relative', '    Derivative '/ &
              '        Derivative WRT', '        Value', &
              '   Difference', '    Assessment '/)
-3100  format('             BETA(', I3, ')', '       ---   ', &
+3100  format('             BETA(', A, ')', '       ---   ', &
              '       ---   ', '    Unchecked')
-3200  format('             BETA(', I3, ')', 1P, 2E13.2, 3X, A1, &
+3200  format('             BETA(', A, ')', 1P, 2E13.2, 3X, A1, &
              'Verified')
-3300  format('             BETA(', I3, ')', 1P, 2E13.2, 3X, A1, &
+3300  format('             BETA(', A, ')', 1P, 2E13.2, 3X, A1, &
              'Questionable (see note ', I1, ')')
-3400  format('             BETA(', I3, ')', 1P, 1E13.2, 13X, 3X, A1, &
+3400  format('             BETA(', A, ')', 1P, 1E13.2, 13X, 3X, A1, &
              'Questionable (see note ', I1, ')')
-3500  format('             BETA(', I3, ')', 1P, 13X, 13X, 3X, A1, &
+3500  format('             BETA(', A, ')', 1P, 13X, 13X, 3X, A1, &
              'Small bounds (see note ', I1, ')')
-4100  format('          DELTA(', I2, ',', I2, ')', '       ---   ', &
+4100  format(A, '       ---   ', &
              '       ---   ', '    Unchecked')
-4200  format('          DELTA(', I2, ',', I2, ')', 1P, 2E13.2, 3X, A1, &
+4200  format(A, 1P, 2E13.2, 3X, A1, &
              'Verified')
-4300  format('          DELTA(', I2, ',', I2, ')', 1P, 2E13.2, 3X, A1, &
+4300  format(A, 1P, 2E13.2, 3X, A1, &
              'Questionable (see note ', I1, ')')
 5000  format &
          (/'     NOTES:')
@@ -2461,10 +2054,28 @@ contains
            I5)
 8100  format &
          (/'     Row number at which derivatives were checked        ', &
-           I5// &
+           A// &
            '       -values of the explanatory variables at this row'/)
 8110  format &
-         (10X, 'X(', I2, ',', I2, ')', 1X, 1P, 3E16.8)
+         (A, 1X, 1P, 3E16.8)
+
+   contains
+
+      pure function element(name, j) result(res)
+      !! Name of the element `(nrow, j)` of an array, aligned to the right. Numbers with more than
+      !! two digits take the place of leading blanks.
+
+         character(len=*), intent(in) :: name
+            !! Name of the array, with the opening parenthesis.
+         integer, intent(in) :: j
+            !! Column.
+         character(len=len(name) + 16) :: res
+
+         write (res, '(A, A, ",", A, ")")') name, int_text(nrow, merge(2, 5, nrow <= 99)), &
+            int_text(j, 2)
+         res = adjustr(res)
+
+      end function element
 
    end subroutine print_error_derivative
 
@@ -2538,5 +2149,162 @@ contains
            ' continue.')
 
    end subroutine print_error_fcn
+
+   pure function stop_message(info) result(res)
+   !! Get a message corresponding to a given `info` code. If the code combines several
+   !! conditions, all of them are listed.
+      integer, intent(in) :: info
+         !! Variable designating why the computations were stopped.
+      character(len=:), allocatable :: res
+         !! Message corresponding to `info`.
+
+      ! Arrays in the order of the bits of `info - 100000`
+      character(len=*), parameter :: arrays(0:15) = &
+         [character(len=5) :: "beta", "y", "x", "delta", "we", "wd", "ifixb", "ifixx", &
+                              "stpb", "stpd", "sclb", "scld", "rwork", "iwork", "upper", "lower"]
+
+      character(len=:), allocatable :: causes, names, stopcond
+      integer :: i
+      integer :: digits(5)
+
+      do i = 1, size(digits)
+         digits(i) = get_digit(info, i)
+      end do
+
+      causes = ""
+      names = ""
+      stopcond = ""
+
+      if (info > 0 .and. info < 100000) then
+
+         select case (digits(5))
+         case (0)
+            call add_questionable(causes)
+            select case (digits(1))
+            case (1)
+               stopcond = "Sum of squares convergence."
+            case (2)
+               stopcond = "Parameter convergence."
+            case (3)
+               stopcond = "Sum of squares and parameter convergence."
+            case (4)
+               stopcond = "Iteration limit reached."
+            end select
+         case (1)
+            if (digits(4) /= 0) call add(causes, "`n < 1`")
+            if (digits(3) /= 0) call add(causes, "`m < 1`")
+            if (digits(2) /= 0) call add(causes, "`np < 1` or `np > n`")
+            if (digits(1) /= 0) call add(causes, "`q < 1`")
+         case (2)
+            if (digits(4) /= 0) call add(causes, "`x` and/or `y` dimensions too small")
+            if (digits(3) /= 0) call add(causes, "`we` and/or `wd` dimensions too small")
+            if (digits(2) /= 0) call add(causes, "`ifixx`, `stpd` and/or `scld` dimensions too small")
+            if (digits(1) /= 0) call add(causes, "`rwork` and/or `iwork` dimensions too small")
+         case (3)
+            if (digits(4) /= 0) call add(causes, "`stpb` and/or `stpd` incorrect")
+            if (digits(3) /= 0) call add(causes, "`sclb` and/or `scld` incorrect")
+            if (digits(2) == 2) then
+               call add(causes, "number of nonzero weights in `we` less than number of estimated parameters")
+            else if (digits(2) /= 0) then
+               call add(causes, "`we` incorrect")
+            end if
+            if (digits(1) /= 0) call add(causes, "`wd` incorrect")
+         case (4)
+            call add(causes, "error in derivatives")
+         case (5)
+            if (digits(3) == 3) then
+               call add(causes, "derivatives with respect to `delta` computed by model function when fit is OLS")
+            else
+               call add(causes, "`istop != 0` at last function call")
+            end if
+         case (6)
+            call add(causes, "numerical error, possibly caused by incorrectly specified user input, "// &
+                     "and more commonly by a poor choice of scale or weights, "// &
+                     "or a discontinuity in the derivatives")
+            call add_questionable(causes)
+         case (7)
+            if (digits(1) == 0 .or. any(digits(2:4) /= 0)) then
+               call add(causes, "`job` inconsistent with passed arguments")
+            end if
+            if (digits(4) /= 0) call add(causes, "`delta` not present")
+            if (digits(3) /= 0) call add(causes, "`rwork` not present")
+            if (digits(2) /= 0) call add(causes, "`iwork` not present")
+            if (digits(1) /= 0) call add(causes, "model function not given")
+         case (8)
+            if (digits(4) /= 0) call add(causes, "array allocation failed for `tempret`")
+            if (digits(3) /= 0) call add(causes, "array allocation failed for `rwork`")
+            if (digits(2) /= 0) call add(causes, "array allocation failed for `iwork`")
+         case (9)
+            if (digits(4) == 1) call add(causes, "`upper(i) < lower(i)` for some `i`")
+            if (digits(3) == 1) call add(causes, "initial `beta` outside of bounds")
+            if (digits(2) == 1) then
+               call add(causes, "bounds too small for calculating the number of reliable digits `ndigit`")
+            else if (digits(2) == 2) then
+               call add(causes, "bounds too small for derivative calculations")
+            end if
+         end select
+
+      else if (info > 100000 .and. info < 100000 + 2**size(arrays)) then
+
+         do i = 0, ubound(arrays, 1)
+            if (btest(info - 100000, i)) then
+               if (len(names) > 0) names = names//", "
+               names = names//"`"//trim(arrays(i))//"`"
+            end if
+         end do
+         call add(causes, "incorrect dimensions of "//names)
+
+      end if
+
+      if (len(causes) > 0) then
+         if (info < 10000) then
+            res = "Questionable results detected: "//causes//"."
+         else
+            res = "Fatal errors detected: "//causes//"."
+         end if
+         if (len(stopcond) > 0) res = res//" "//stopcond
+      else if (len(stopcond) > 0) then
+         res = stopcond
+      else
+         res = "Unknown `info` code."
+      end if
+
+   contains
+
+      pure subroutine add_questionable(list)
+      !! Append the conditions that make the results questionable to `list`.
+         character(len=:), allocatable, intent(inout) :: list
+            !! List of conditions.
+
+         if (digits(4) /= 0) call add(list, "user-supplied derivatives possibly not correct")
+         if (digits(3) /= 0) call add(list, "`istop != 0` at last function call")
+         if (digits(2) /= 0) call add(list, "problem is not full rank at solution")
+
+      end subroutine add_questionable
+
+      pure subroutine add(list, item)
+      !! Append `item` to `list`, separated by a semicolon.
+         character(len=:), allocatable, intent(inout) :: list
+            !! List of conditions.
+         character(len=*), intent(in) :: item
+            !! Condition to be appended.
+
+         if (len(list) > 0) list = list//"; "
+         list = list//item
+
+      end subroutine add
+
+      integer pure function get_digit(number, position) result(res)
+      !! Get the `i`-th digit of an integer `number`, counting from the right and starting at 1.
+         integer, intent(in) :: number
+            !! The integer whose digit is to be extracted.
+         integer, intent(in) :: position
+            !! The position of the digit to extract, counting from the right and starting at 1.
+
+         res = mod(abs(number)/(10**(position - 1)), 10)
+
+      end function get_digit
+
+   end function stop_message
 
 end module odrpack_reports

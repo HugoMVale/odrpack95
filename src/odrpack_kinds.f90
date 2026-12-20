@@ -5,22 +5,18 @@ module odrpack_kinds
    implicit none
    private
 
-   public :: dp
-   public :: negone, zero, half, one, two, three, eight, ten, fiftn, hundred
-   public :: pi
+   integer, parameter, public :: dp = real64
 
-   integer, parameter :: dp = real64
-
-   real(dp), parameter :: negone = -1.0_dp
-   real(dp), parameter :: zero = 0.0_dp
-   real(dp), parameter :: half = 0.5_dp
-   real(dp), parameter :: one = 1.0_dp
-   real(dp), parameter :: two = 2.0_dp
-   real(dp), parameter :: three = 3.0_dp
-   real(dp), parameter :: eight = 8.0_dp
-   real(dp), parameter :: ten = 10.0_dp
-   real(dp), parameter :: fiftn = 15.0_dp
-   real(dp), parameter :: hundred = 100.0_dp
-   real(dp), parameter :: pi = 4*atan(one)
+   real(dp), parameter, public :: negone = -1.0_dp
+   real(dp), parameter, public :: zero = 0.0_dp
+   real(dp), parameter, public :: half = 0.5_dp
+   real(dp), parameter, public :: one = 1.0_dp
+   real(dp), parameter, public :: two = 2.0_dp
+   real(dp), parameter, public :: three = 3.0_dp
+   real(dp), parameter, public :: eight = 8.0_dp
+   real(dp), parameter, public :: ten = 10.0_dp
+   real(dp), parameter, public :: fiftn = 15.0_dp
+   real(dp), parameter, public :: hundred = 100.0_dp
+   real(dp), parameter, public :: pi = 4*atan(one)
 
 end module odrpack_kinds

@@ -8,4 +8,12 @@ foreach(example IN LISTS examples)
 
     add_executable(${exename} ${sourcefile})
     target_link_libraries(${exename} PRIVATE odrpack95)
+
+    # The examples read and write files in `./example`, relative to the working directory.
+    # Work on copies, to keep the tracked reports untouched.
+    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/data${example}.dat)
+        configure_file(data${example}.dat data${example}.dat COPYONLY)
+    endif()
+    add_test(NAME example${example} COMMAND ${exename})
+    set_tests_properties(example${example} PROPERTIES WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endforeach()

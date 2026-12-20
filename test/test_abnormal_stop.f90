@@ -83,10 +83,11 @@ program test_abnormal_stop
    !! model asks to stop at each of its calls in turn, so that all stages are covered.
 
    use iso_fortran_env, only: dp => real64
+   use, intrinsic :: ieee_exceptions, only: ieee_get_flag, ieee_overflow, ieee_set_flag
    use odrpack, only: odr, odrpack_model, workspace_dimensions
-   use odrpack_core, only: loc_rwork
    use test_abnormal_stop_m, only: fcn, fcn_implicit, ncalls, stop_at, reject_from, &
                                     reject_to, deficient
+   use test_utils, only: check, converged, count_lines, rwork_locations, pos_lrwkmin, pos_sd, pos_wss
    implicit none
 
    integer, parameter :: n = 12, m = 1, q = 1, np = 2
@@ -98,7 +99,7 @@ program test_abnormal_stop
    real(dp) :: ss, ss_best, ss_start, wss
    real(dp), allocatable :: rwork(:)
    integer, allocatable :: iwork(:)
-   integer :: i, j, info, lrwork, liwork, nstops
+   integer :: i, j, info, lrwork, liwork, nstops, idx(pos_lrwkmin)
    logical :: isodr
 
    model%fcn => fcn
@@ -115,6 +116,8 @@ program test_abnormal_stop
       call workspace_dimensions(n, m, q, np, isodr, lrwork, liwork)
       if (allocated(rwork)) deallocate (rwork, iwork)
       allocate (rwork(lrwork), iwork(liwork))
+
+      idx = rwork_locations(n, m, q, np, n, 1, isodr)
 
       nstops = 0
       ss_best = ss_start
@@ -133,24 +136,24 @@ program test_abnormal_stop
 
          ! EPS is stored after DELTA
          eps = rwork(n*m + 1:n*m + n)
-         call check(all(abs(beta(1)*exp(beta(2)*(x(:, 1) + delta(:, 1))) - y(:, 1) - eps) &
-                        <= tol), 'beta, delta and eps')
+         call check_stop(all(abs(beta(1)*exp(beta(2)*(x(:, 1) + delta(:, 1))) - y(:, 1) - eps) &
+                             <= tol), 'beta, delta and eps', jobs(j), info)
          ! The predicted values, needed for a restart, are stored after X+DELTA
-         call check(all(abs(rwork(2*n*m + n + 1:2*n*m + 2*n) - y(:, 1) - eps) <= tol), &
-                    'predicted values')
+         call check_stop(all(abs(rwork(2*n*m + n + 1:2*n*m + 2*n) - y(:, 1) - eps) <= tol), &
+                         'predicted values', jobs(j), info)
 
          ss = sum(we(:, 1, 1)*eps**2)
          if (isodr) ss = ss + sum(wd(:, 1, 1)*delta(:, 1)**2)
-         wss = rwork(loc_wss())
-         call check(abs(wss - ss) <= tol*ss, 'sum of squares')
+         wss = rwork(idx(pos_wss))
+         call check_stop(abs(wss - ss) <= tol*ss, 'sum of squares', jobs(j), info)
 
          ! The best point found so far is returned
-         call check(ss <= ss_best*(1.0_dp + tol), 'best point')
+         call check_stop(ss <= ss_best*(1.0_dp + tol), 'best point', jobs(j), info)
          ss_best = ss
       end do
 
-      call check(info >= 1 .and. info <= 3, 'convergence')
-      call check(nstops > 0 .and. ss_best < 0.1_dp*ss_start, 'coverage')
+      call check_stop(converged(info), 'convergence', jobs(j), info)
+      call check_stop(nstops > 0 .and. ss_best < 0.1_dp*ss_start, 'coverage', jobs(j), info)
    end do
 
    call test_implicit()
@@ -171,7 +174,9 @@ contains
       real(dp) :: x(n, m), y(n, q), delta(n, m), eps(n), beta(np), lower(np), t
       real(dp), allocatable :: rwork(:)
       integer, allocatable :: iwork(:)
-      integer :: i, j, info, lrwork, liwork, lunrpt, nstops
+      real(dp) :: sd(np, 2)
+      logical :: overflow
+      integer :: i, j, info, lrwork, liwork, lunrpt, nstops, idx(pos_lrwkmin)
 
       model%fcn => fcn_implicit
       do i = 1, n
@@ -197,32 +202,32 @@ contains
                      job=jobs(j), iprint=0001, lunrpt=lunrpt, lunerr=0, info=info, &
                      rwork=rwork, iwork=iwork)
             if (ncalls < stop_at) exit
-            call check_implicit(ncalls == stop_at, 'calls after the stop', jobs(j), info)
+            call check_stop(ncalls == stop_at, 'calls after the stop', jobs(j), info)
 
             if (nstops == 0 .and. info /= 51000) then
                ! Stopped before the iterations start
-               call check_implicit(any(info == [52000, 53000, 54000]), 'info', jobs(j), info)
+               call check_stop(any(info == [52000, 53000, 54000]), 'info', jobs(j), info)
             else
                nstops = nstops + 1
-               call check_implicit(info == 51000, 'info', jobs(j), info)
-               call check_implicit(count_summaries(lunrpt) == 1, 'final summary', jobs(j), info)
+               call check_stop(info == 51000, 'info', jobs(j), info)
+               call check_stop(count_lines(lunrpt, 'Final summary') == 1, 'final summary', jobs(j), info)
                ! EPS is stored after DELTA
                eps = rwork(n*m + 1:n*m + n)
-               call check_implicit( &
+               call check_stop( &
                   all(abs((x(:, 1) + delta(:, 1) - beta(1))**2 &
                           + (x(:, 2) + delta(:, 2) - beta(2))**2 - beta(3)**2 - eps) <= tol), &
                   'beta, delta and eps', jobs(j), info)
                ! The predicted values are stored after X+DELTA
-               call check_implicit( &
+               call check_stop( &
                   all(abs(rwork(2*n*m + n + 1:2*n*m + 2*n) - eps) <= tol), &
                   'predicted values', jobs(j), info)
             end if
             close (lunrpt)
          end do
 
-         call check_implicit(info == 2, 'convergence', jobs(j), info)
-         call check_implicit(count_summaries(lunrpt) == 1, 'final summary', jobs(j), info)
-         call check_implicit(nstops > 0, 'coverage', jobs(j), info)
+         call check_stop(info == 2, 'convergence', jobs(j), info)
+         call check_stop(count_lines(lunrpt, 'Final summary') == 1, 'final summary', jobs(j), info)
+         call check_stop(nstops > 0, 'coverage', jobs(j), info)
          close (lunrpt)
       end do
 
@@ -232,10 +237,10 @@ contains
       beta = start
       lower = start + 0.1_dp
       call odr(model, n, m, q, np, beta, y, x, job=01, iprint=0, info=info, lower=lower)
-      call check_implicit(info == 90100 .and. ncalls == 0, 'input error', 01, info)
+      call check_stop(info == 90100 .and. ncalls == 0, 'input error', 01, info)
 
       ! Numerical errors, caused by rejecting all steps. The error code must be kept, without
-      ! adding the details twice.
+      ! adding the details twice. The trust region gets very small, but nothing must overflow.
       stop_at = 0
       do i = 1, 2
          deficient = i == 2
@@ -243,80 +248,48 @@ contains
          reject_to = huge(1)
          ncalls = 0
          beta = start
+         call ieee_set_flag(ieee_overflow, .false.)
          call odr(model, n, m, q, np, beta, y, x, job=31, iprint=0, info=info)
-         call check_implicit(info == merge(60110, 60100, deficient), 'numerical error', 31, info)
+         call ieee_get_flag(ieee_overflow, overflow)
+         call check_stop(info == merge(60110, 60100, deficient), 'numerical error', 31, info)
+         call check_stop(.not. overflow, 'overflow', 31, info)
       end do
       deficient = .false.
+
+      ! The standard deviations after such an error are nearly the same with a new Jacobian (1) and with
+      ! the last one (2)
+      do i = 1, 2
+         ncalls = 0
+         beta = start
+         call odr(model, n, m, q, np, beta, y, x, job=31 + 100*(i - 1), iprint=0, info=info, &
+                  rwork=rwork, iwork=iwork)
+         call check_stop(info == 60100, 'standard deviations, info', 31 + 100*(i - 1), info)
+         idx = rwork_locations(n, m, q, np, 1, 1, .true.)
+         sd(:, i) = rwork(idx(pos_sd):idx(pos_sd) + np - 1)
+      end do
+      call check_stop(all(abs(sd(:, 1) - sd(:, 2)) <= 5.0e-3_dp*sd(:, 2)), 'standard deviations', 31, info)
 
       ! The computations may recover from a numerical error with the next penalty value
       reject_to = reject_from + 110
       ncalls = 0
       beta = start
       call odr(model, n, m, q, np, beta, y, x, job=31, iprint=0, info=info)
-      call check_implicit(info == 2 .and. ncalls > reject_to, 'recovery', 31, info)
+      call check_stop(info == 2 .and. ncalls > reject_to, 'recovery', 31, info)
       reject_from = huge(1)
       reject_to = huge(1)
 
    end subroutine test_implicit
 
-   subroutine check_implicit(passed, label, job, info)
-   !! Report a failed check for an implicit model and stop.
+   subroutine check_stop(passed, label, job, info)
+   !! Like `check`, but also report the circumstances of the failure.
 
       logical, intent(in) :: passed
       character(len=*), intent(in) :: label
       integer, intent(in) :: job, info
 
-      if (.not. passed) then
-         write (*, *) 'failed: ', label, ', job: ', job, ', stop at: ', stop_at, &
-            ', calls: ', ncalls, ', info: ', info
-         error stop 'Abnormal stop regression failed (implicit)'
-      end if
+      if (.not. passed) write (*, *) 'job: ', job, ', stop at: ', stop_at, ', calls: ', ncalls
+      call check(passed, label, info)
 
-   end subroutine check_implicit
-
-   integer function count_summaries(lun)
-   !! Number of final summaries in a report.
-
-      integer, intent(in) :: lun
-      character(len=132) :: line
-      integer :: ios
-
-      count_summaries = 0
-      rewind (lun)
-      do
-         read (lun, '(a)', iostat=ios) line
-         if (ios /= 0) exit
-         if (index(line, 'Final summary') > 0) count_summaries = count_summaries + 1
-      end do
-
-   end function count_summaries
-
-   subroutine check(passed, label)
-   !! Report a failed check and stop.
-
-      logical, intent(in) :: passed
-      character(len=*), intent(in) :: label
-
-      if (.not. passed) then
-         write (*, *) 'failed: ', label, ', job: ', jobs(j), ', call: ', stop_at, ', info: ', info
-         error stop 'Abnormal stop regression failed'
-      end if
-
-   end subroutine check
-
-   integer function loc_wss()
-   !! Location of the weighted sum of squares in `rwork`.
-
-      integer :: l(51)
-
-      call loc_rwork(n, m, q, np, n, 1, isodr, &
-                     l(1), l(2), l(3), l(4), l(5), l(6), l(7), loc_wss, l(8), l(9), l(10), &
-                     l(11), l(12), l(13), l(14), l(15), l(16), l(17), l(18), l(19), l(20), &
-                     l(21), l(22), l(23), l(24), l(25), l(26), l(27), l(28), l(29), l(30), &
-                     l(31), l(32), l(33), l(34), l(35), l(36), l(37), l(38), l(39), l(40), &
-                     l(41), l(42), l(43), l(44), l(45), l(46), l(47), l(48), l(49), l(50), &
-                     l(51))
-
-   end function loc_wss
+   end subroutine check_stop
 
 end program test_abnormal_stop
