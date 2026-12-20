@@ -5,10 +5,18 @@ program test_stop_message
    implicit none
 
    call check(1, "Sum of squares convergence.")
+   call check(2, "Parameter convergence.")
+   call check(3, "Sum of squares and parameter convergence.")
    call check(4, "Iteration limit reached.")
+   call check(20, "Questionable results detected: problem is not full rank at solution.")
    call check(21, "Questionable results detected: problem is not full rank at solution. "// &
               "Sum of squares convergence.")
+   call check(300, "Questionable results detected: `istop != 0` at last function call.")
+   call check(4000, "Questionable results detected: user-supplied derivatives possibly not correct.")
+   call check(40000, "Fatal errors detected: error in derivatives.")
    call check(50000, "Fatal errors detected: `istop != 0` at last function call.")
+   call check(70000, "Fatal errors detected: `job` inconsistent with passed arguments.")
+   call check(80100, "Fatal errors detected: array allocation failed for `rwork`.")
    call check(90100, "Fatal errors detected: initial `beta` outside of bounds.")
 
    ! Several conditions

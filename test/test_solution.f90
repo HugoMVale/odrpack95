@@ -417,7 +417,7 @@ program test_solution
                           90010, 90020, 90010, 1, 1]
 
    type(odrpack_model) :: model
-   real(dp), allocatable :: rwork(:), beta_last(:)
+   real(dp), allocatable :: rwork(:), beta_last(:), beta_start(:)
    integer, allocatable :: iwork(:)
    real(dp) :: taufac, sstol, partol
    integer :: i, icase, job, maxit, iprint, info, lun, lrwork, liwork, idx(pos_lrwkmin)
@@ -636,6 +636,7 @@ program test_solution
          allocate (rwork(lrwork), iwork(liwork))
       end if
 
+      beta_start = beta
       if (short) then
          call odr(model, n, m, q, np, beta, y, x, delta=delta, job=job, iprint=iprint, &
                   lunerr=lun, lunrpt=lun, rwork=rwork, iwork=iwork, info=info)
@@ -655,12 +656,14 @@ program test_solution
 contains
 
    subroutine check_case()
-   !! Compare the results with the reference, to within the stopping tolerances.
+   !! Compare the results with the reference, to within the stopping tolerances. After an error, the
+   !! starting values must be returned.
 
       integer :: last, last_reference
 
       if (info_reference(icase) >= 10000) then
          call check(info == info_reference(icase), label('info'), info)
+         call check(all(abs(beta - beta_start) <= 0.0_dp), label('starting values unchanged'), info)
          return
       end if
 
@@ -671,7 +674,7 @@ contains
       call check(info/10 == info_reference(icase)/10 .and. last >= 1 .and. last <= 4 .and. &
                  ((last == 4) .eqv. (last_reference == 4)), label('info'), info)
 
-      ! Compare the quantity that converged
+      ! Compare the quantity that converged or, at the iteration limit, both quantities
       idx = rwork_locations(n, m, q, np, size(we, 1), size(we, 2), isodr)
       if (last == 1 .or. last == 3) then
          call compare('sum of squares', rwork(idx(pos_wss)), reference(2, icase), &
@@ -680,6 +683,10 @@ contains
       if (last == 2 .or. last == 3) then
          call compare('norm of beta', norm2(beta), reference(1, icase), &
                       merge(eps**(2.0_dp/3.0_dp), partol, partol < 0.0_dp))
+      end if
+      if (last == 4) then
+         call compare('sum of squares', rwork(idx(pos_wss)), reference(2, icase), sqrt(eps))
+         call compare('norm of beta', norm2(beta), reference(1, icase), sqrt(eps))
       end if
 
    end subroutine check_case

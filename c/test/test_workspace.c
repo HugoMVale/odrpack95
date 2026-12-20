@@ -14,7 +14,7 @@ _Static_assert(sizeof(rworkidx_t) == 52 * sizeof(int), "unexpected layout of rwo
 
 static void check_case(int n, int m, int q, int np, bool isodr) {
     int lrwork = 0, liwork = 0;
-    int ldwe = n, ld2we = q;   // the largest case; the minimum length does not depend on them
+    int ldwe = n, ld2we = q;   // the largest case, for which the dimensions are calculated
     iworkidx_t iwi;
     rworkidx_t rwi;
 
@@ -26,7 +26,7 @@ static void check_case(int n, int m, int q, int np, bool isodr) {
 
     // The dimensions are consistent with the minimum lengths reported by the locators
     CHECK(liwork == iwi.liwkmin);
-    CHECK(lrwork >= rwi.lrwkmin || lrwork == rwi.lrwkmin);
+    CHECK(lrwork == rwi.lrwkmin);
 
     // Blocks are laid out in increasing order, and fit in the arrays
     CHECK(iwi.msgb == 0);
