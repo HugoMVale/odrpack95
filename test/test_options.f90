@@ -181,6 +181,7 @@ program test_options
    call test_restart()
    call test_implicit()
    call test_implicit_responses()
+   call test_default_scales()
    call test_weights()
    call test_many_responses()
    call test_negative_ifixb()
@@ -495,6 +496,27 @@ contains
       call check(all(abs(beta - ref) <= 1.0e-4_dp), 'implicit, responses, restart, solution')
 
    end subroutine test_implicit_responses
+
+   subroutine test_default_scales()
+   !! If the first scale or step is not positive, the default values are used for all elements.
+
+      real(dp), parameter :: first(2) = [0.0_dp, -1.0_dp]
+      real(dp) :: beta(np), ref(np), unset(np)
+      integer :: k, info
+
+      ref = start
+      call odr(model, n, m, q, np, ref, y, x, iprint=0, info=info)
+      call check(converged(info), 'default scales, reference', info)
+      do k = 1, size(first)
+         unset = [first(k), -2.0_dp]
+         beta = start
+         call odr(model, n, m, q, np, beta, y, x, sclb=unset, stpb=unset, &
+                  scld=reshape(unset, [1, m]), stpd=reshape(unset, [1, m]), iprint=0, info=info)
+         call check(converged(info), 'default scales, info', info)
+         call check(all(abs(beta - ref) <= 0.0_dp), 'default scales, solution')
+      end do
+
+   end subroutine test_default_scales
 
    subroutine test_weights()
    !! All ways of storing the same weights and scales give the same solution.
@@ -902,6 +924,9 @@ contains
       ! Scales
       call odr(model, n, m, q, np, beta, y, x, sclb=bad, iprint=1, lunrpt=lun, lunerr=lun, info=info)
       call check(info == 30100, 'sclb')
+      call odr(model, n, m, q, np, beta, y, x, sclb=[1.0_dp, 0.0_dp], iprint=1, lunrpt=lun, &
+               lunerr=lun, info=info)
+      call check(info == 30100, 'sclb, zero')
       call odr(model, n, m, q, np, beta, y, x, scld=bad_d, iprint=1, lunrpt=lun, lunerr=lun, info=info)
       call check(info == 30200, 'scld')
       ! Zero is not allowed either, in any row
@@ -916,6 +941,9 @@ contains
       ! Steps
       call odr(model, n, m, q, np, beta, y, x, stpb=bad, iprint=1, lunrpt=lun, lunerr=lun, info=info)
       call check(info == 31000, 'stpb')
+      call odr(model, n, m, q, np, beta, y, x, stpb=[1.0_dp, 0.0_dp], iprint=1, lunrpt=lun, &
+               lunerr=lun, info=info)
+      call check(info == 31000, 'stpb, zero')
       call odr(model, n, m, q, np, beta, y, x, stpd=bad_d, iprint=1, lunrpt=lun, lunerr=lun, info=info)
       call check(info == 32000, 'stpd')
       call odr(model, n, m, q, np, beta, y, x, stpd=ones, iprint=1, lunrpt=lun, lunerr=lun, info=info)
@@ -1108,8 +1136,8 @@ contains
    subroutine test_shape_errors()
    !! The code identifies the arrays with incorrect shape, whether or not messages are printed.
 
-      ! All dimensions are wrong for every argument
-      real(dp) :: beta(np), a1(np + 1), a2(n + 1, m + 1), a3(n + 1, m + 1, m + 1)
+      ! All dimensions are wrong for every argument, unless a section is used
+      real(dp) :: beta(np), a1(np + 1), a2(n + 1, m + 1), a3(n + 1, m + 1, m + 1), delta(n + 1, m + 1)
       integer :: i1(np + 1), i2(n + 1, m + 1)
       integer :: iprint, k, info, unit, nlines
 
@@ -1170,11 +1198,20 @@ contains
          call check(info == 100000 + 1 + 4 + 16 + 32768, 'shapes, info')
          close (unit)
 
-         ! Only the last dimension is wrong
+         ! Only the first, the second, or the third dimension is wrong
          open (newunit=unit, status='scratch')
+         delta = 0.0_dp
+         call odr(model, n, m, q, np, beta, a2(:, :q), a2(:, :m), delta=delta(:, :m), we=a3(:, :q, :q), &
+                  wd=a3(:, :m, :m), ifixx=i2(:, :m), stpd=a2(:, :m), scld=a2(:, :m), &
+                  iprint=iprint, lunerr=unit, info=info)
+         call check(info == 100000 + 2 + 4 + 8 + 16 + 32 + 128 + 512 + 2048, 'shapes, first dimension')
+         call odr(model, n, m, q, np, beta, a2(:n, :), a2(:n, :), delta=delta(:n, :), we=a3(:n, :, :q), &
+                  wd=a3(:n, :, :m), ifixx=i2(:n, :), stpd=a2(:n, :), scld=a2(:n, :), &
+                  iprint=iprint, lunerr=unit, info=info)
+         call check(info == 100000 + 2 + 4 + 8 + 16 + 32 + 128 + 512 + 2048, 'shapes, second dimension')
          call odr(model, n, m, q, np, beta, y, x, we=a3(1:1, 1:1, 1:1), wd=a3(1:1, 1:1, 1:1), &
                   iprint=iprint, lunerr=unit, info=info)
-         call check(info == 100000 + 16 + 32, 'shapes, last dimension')
+         call check(info == 100000 + 16 + 32, 'shapes, third dimension')
          close (unit)
       end do
 
