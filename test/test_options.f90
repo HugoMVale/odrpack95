@@ -198,6 +198,7 @@ program test_options
    call test_report_large_numbers()
    call test_report_many_rows()
    call test_report_no_change()
+   call test_report_no_freedom()
    call test_report_many_columns()
 
    close (lun)
@@ -1156,6 +1157,30 @@ contains
       end do
 
    end function has_line
+
+   subroutine test_report_no_freedom()
+   !! Confidence intervals are only printed if there are degrees of freedom.
+
+      type(odrpack_model) :: line
+      real(dp) :: beta(1)
+      integer :: k, info, unit
+      logical :: freedom
+
+      line%fcn => fcn_line
+      do k = 1, 2
+         freedom = k == 2
+         open (newunit=unit, status='scratch')
+         beta = 1.0_dp
+         call odr(line, k, 1, 1, 1, beta, y(:k, 1:1), x(:k, 1:1), job=2, iprint=1, lunrpt=unit, info=info)
+         call check(info >= 1 .and. info <= 3, 'no degrees of freedom, info')
+         call check(has_line(unit, '95% Confidence') .eqv. freedom, 'no degrees of freedom, heading')
+         call check(has_line(unit, ' to ') .eqv. freedom, 'no degrees of freedom, interval')
+         call check(has_line(unit, 'confidence intervals were not computed') .neqv. freedom, &
+                    'no degrees of freedom, note')
+         close (unit)
+      end do
+
+   end subroutine test_report_no_freedom
 
    subroutine test_print_levels()
    !! The reports do not affect the results. From level 3, they are also written to standard output.

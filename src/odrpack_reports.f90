@@ -1086,10 +1086,17 @@ contains
       ! Print estimated BETA's, and, if, full rank, their standard errors
       write (lunrpt, 3000)
       if (didvcv) then
-         write (lunrpt, 7300)
+         if (idf >= 1) then
+            write (lunrpt, 7300)
+         else
+            write (lunrpt, 7305)
+         end if
          tval = ppf_tstudent(0.975E0_dp, idf)
          do j = 1, np
-            if (ifixb2(j) >= 1) then
+            if (ifixb2(j) >= 1 .and. idf < 1) then
+               ! Without degrees of freedom, there is no confidence interval
+               write (lunrpt, 8400) j, beta(j), lower(j), upper(j), sdbeta(j)
+            elseif (ifixb2(j) >= 1) then
                write (lunrpt, 8400) j, beta(j), &
                   lower(j), upper(j), &
                   sdbeta(j), &
@@ -1099,6 +1106,7 @@ contains
                write (lunrpt, 8500) j, beta(j), lower(j), upper(j), status(ifixb2(j))
             end if
          end do
+         if (idf < 1) write (lunrpt, 7320)
          if (.not. opt%redoj) write (lunrpt, 7310)
       else
          if (opt%dovcv) then
@@ -1292,6 +1300,9 @@ contains
            ' ___ 95% Confidence ___'/ &
            '                                                    BETA ', &
            '        Interval'/)
+7305  format &
+         (/'                     BETA      LOWER     UPPER      S.D. '/ &
+           '                                                    BETA '/)
 7310  format &
          (/'     N.B. standard errors and confidence intervals are', &
            ' computed using'/ &
@@ -1299,6 +1310,10 @@ contains
            ' of the last iteration,'/ &
            '          and not using derivatives re-evaluated at the', &
            ' final solution.')
+7320  format &
+         (/'     N.B. confidence intervals were not computed because', &
+           ' there are no degrees of'/ &
+           '          freedom.')
 7410  format &
          (/'     N.B. the standard errors of the estimated betas were', &
            ' not computed because'/ &
@@ -1316,7 +1331,7 @@ contains
 7500  format &
          (/'                     BETA         Status')
 8400  format &
-         (3X, I5, 1X, 1P, E16.8, 1X, E10.2, E10.2, E10.2, 1X, E10.2, 1X, 'to', E10.2)
+         (3X, I5, 1X, 1P, E16.8, 1X, E10.2, E10.2, E10.2, :, 1X, E10.2, 1X, 'to', E10.2)
 8500  format &
          (3X, I5, 1X, 1P, E16.8, 1X, E10.2, E10.2, 4X, A)
 8800  format &
