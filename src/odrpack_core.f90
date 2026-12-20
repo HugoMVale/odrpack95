@@ -1155,6 +1155,81 @@ contains
 
    end subroutine fctr
 
+   pure subroutine fctr_semidefinite(a, n, info)
+   !! Factor the positive semidefinite matrix `a`. In contrast to `fctr`, singular matrices are
+   !! not rejected because of rounding errors, since the rows are selected by diagonal pivoting.
+
+      use odrpack_kinds, only: zero, hundred
+      use linpack, only: dqrdc
+
+      real(dp), intent(inout) :: a(n, n)
+         !! Array to be factored, of which only the upper triangle is used. Upon return, `a`
+         !! contains the upper triangular matrix `r` so that `a = trans(r)*r`, with zeros below
+         !! the diagonal. If `info /= 0`, the factorization is not complete.
+      integer, intent(in) :: n
+         !! Number of rows and columns of data in array `a`.
+      integer, intent(out) :: info
+         !! Output flag.
+         !! `0`: Factorization was completed.
+         !! `1`: The matrix is not positive semidefinite.
+
+      ! Local scalars
+      real(dp) :: tol
+      integer :: i, j, k
+
+      ! Local arrays
+      real(dp) :: d(n), ratio(n), r(n, n), qraux(n), work(n)
+      integer :: jpvt(n)
+
+      ! Variable Definitions (alphabetically)
+      !  D:       The square roots of the diagonal elements of A.
+      !  RATIO:   The remainders of the diagonal elements, relative to their original values.
+      !  TOL:     The relative size of the remainders that are considered to be zero.
+
+      info = 1
+      tol = hundred*epsilon(zero)
+      do j = 1, n
+         a(j, 1:j - 1) = a(1:j - 1, j)
+         if (.not. a(j, j) >= zero) return
+         d(j) = sqrt(a(j, j))
+      end do
+
+      ! Subtract the contribution of one row of R at a time from A
+      r = zero
+      do i = 1, n
+         ratio = zero
+         do j = 1, n
+            if (d(j) > zero) ratio(j) = a(j, j)/d(j)**2
+         end do
+         k = maxloc(ratio, dim=1)
+         if (ratio(k) <= tol) exit
+         r(i, :) = a(k, :)/sqrt(a(k, k))
+         do j = 1, n
+            a(:, j) = a(:, j) - r(i, :)*r(i, j)
+         end do
+         a(k, :) = zero
+         a(:, k) = zero
+      end do
+
+      ! Nothing is left of a semidefinite matrix
+      do j = 1, n
+         if (.not. all(abs(a(:, j)) <= tol*d*d(j))) return
+      end do
+      info = 0
+
+      ! Make R upper triangular, with a nonnegative diagonal
+      call dqrdc(r, n, n, n, qraux, jpvt, work, 0)
+      a = zero
+      do i = 1, n
+         if (r(i, i) < zero) then
+            a(i, i:n) = -r(i, i:n)
+         else
+            a(i, i:n) = r(i, i:n)
+         end if
+      end do
+
+   end subroutine fctr_semidefinite
+
    pure subroutine fctrw &
       (n, m, q, npp, &
        isodr, &
@@ -1241,11 +1316,18 @@ contains
                end do
                call fctr(.true., wrk0, q, q, finfo)
                if (finfo /= 0) then
+                  ! The matrix is not semidefinite, or it is singular
+                  do j = 1, q
+                     wrk0(1:j, j) = we(i, 1:j, j)
+                  end do
+                  call fctr_semidefinite(wrk0, q, finfo)
+               end if
+               if (finfo /= 0) then
                   info = 30010
                else
                   do j = 1, q
                      we1(i, :, j) = wrk0(:, j)
-                     if (wrk0(j, j) /= zero) notzero = .true.
+                     if (any(wrk0(:, j) /= zero)) notzero = .true.
                   end do
                end if
             end if

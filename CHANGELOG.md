@@ -43,6 +43,8 @@ parameter is not fixed, as documented.
 the derivatives are questionable (e.g. 102 instead of 112, or instead of 1102).
 * **Weights**: Matrices in `we` that are not positive semidefinite were accepted if a diagonal element of the factorization was zero (e.g.
 `[0, 1; 1, 1]`), and the fit used other weights than those given. They are now rejected (`info = 30010`).
+* **Weights**: Singular matrices in `we` with at least three rows and rank 2 or higher could be rejected (`info = 30010`) because of rounding
+errors, although they are positive semidefinite. They are now accepted.
 * **C API**: `stop_message_c` did not null-terminate the message if the buffer was too small.
 * **Status variables**: Several internal status variables were read before being set. Depending on the compiler, valid inputs or
 correct derivatives could have been rejected, or the reason for convergence lost. No such case is known.

@@ -38,6 +38,7 @@ program test_core
    call test_solve_trl()
    call test_esubi()
    call test_fctr()
+   call test_singular_weights()
    call test_scaling()
    call test_set_ifix()
    call test_move_beta()
@@ -250,6 +251,51 @@ contains
       call check(info == 3, 'fctr, remainder')
 
    end subroutine test_fctr
+
+   subroutine test_singular_weights()
+   !! Semidefinite matrices of any rank and scale are valid weights, but not if a diagonal element
+   !! is slightly smaller. The factors are upper triangular, with a nonnegative first element.
+
+      use odrpack_core, only: fctrw
+      integer, parameter :: n = 1, m = 1, nq = 6
+      real(dp) :: b(nq, nq), s(nq), wd(1, 1, m), wrk(m, m)
+      real(dp), allocatable :: we(:, :, :), we1(:, :, :), wrk0(:, :)
+      integer :: i, info, j, k, nnzw, nrank, q
+
+      wd = 1.0_dp
+      do k = 1, 2000
+         q = 2 + mod(k, nq - 1)
+         nrank = 1 + mod(k/(nq - 1), q)
+         do j = 1, q
+            s(j) = 10.0_dp**(mod(j*k, 7) - 3)
+            do i = 1, nrank
+               b(i, j) = s(j)*sin(1.0_dp*i*(j + k) + k*j)
+            end do
+         end do
+         allocate (we(1, q, q), we1(1, q, q), wrk0(q, q))
+         we(1, :, :) = matmul(transpose(b(1:nrank, 1:q)), b(1:nrank, 1:q))
+         call fctrw(n, m, q, 1, .true., we, 1, q, wd, 1, 1, wrk0, wrk, we1, nnzw, info)
+         call check(info == 0 .and. nnzw == n .and. we1(1, 1, 1) >= 0.0_dp, 'singular weights, status')
+         do j = 1, q
+            call check(all(abs(we1(1, j + 1:q, j)) <= 0.0_dp), 'singular weights, upper triangular')
+            do i = 1, q
+               call check(abs(dot_product(we1(1, :, i), we1(1, :, j)) - we(1, i, j)) <= tol*s(i)*s(j), &
+                          'singular weights, factors')
+            end do
+         end do
+
+         if (nrank < q) then
+            ! The smallest eigenvalue is now negative
+            do j = 1, q
+               we(1, j, j) = we(1, j, j)*(1.0_dp - 1.0e-9_dp)
+            end do
+            call fctrw(n, m, q, 1, .true., we, 1, q, wd, 1, 1, wrk0, wrk, we1, nnzw, info)
+            call check(info == 30010, 'singular weights, indefinite')
+         end if
+         deallocate (we, we1, wrk0)
+      end do
+
+   end subroutine test_singular_weights
 
    subroutine test_scaling()
    !! A negative first scale means that its absolute value applies to all elements.
