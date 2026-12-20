@@ -39,9 +39,9 @@ ODRPACK_EXTERN void close_file(
  * @param m       `==>` Number of columns of data in the independent variable.
  * @param q       `==>` Number of responses per observation.
  * @param np      `==>` Number of function parameters.
- * @param ldifx   `==>` Leading dimension of array `ifixx`, `ifixx ∈ {1, n}`
+ * @param ldifx   `==>` Leading dimension of array `ifixx`, `ldifx ∈ {1, n}`.
  * @param beta    `==>` Array [np] of current parameter values.
- * @param xplusd  `==>` Array [m][ldn] of current explanatory variable values, i.e., `x + delta`.
+ * @param xplusd  `==>` Array [m][n] of current explanatory variable values, i.e., `x + delta`.
  * @param ifixb   `==>` Array [np] of indicators for fixing parameters `beta`.
  * @param ifixx   `==>` Array [m][ldifx] of indicators for fixing explanatory variable `x`.
  * @param ideval  `==>` Indicator for selecting computation to be performed.
@@ -248,7 +248,7 @@ typedef struct
     int rvar;    /**< Location of variable `rvar`. */
     int wss;     /**< Location of variable `wss`. */
     int wssdel;  /**< Location of variable `wssdel`. */
-    int wsseps;  /**< Location of variable `wsep`. */
+    int wsseps;  /**< Location of variable `wsseps`. */
     int rcond;   /**< Location of variable `rcond`. */
     int eta;     /**< Location of variable `eta`. */
     int olmavg;  /**< Location of variable `olmavg`. */

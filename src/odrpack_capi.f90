@@ -6,9 +6,9 @@ module odrpack_capi
    implicit none
 
    interface
-      integer(c_int) function strlen(string) bind(C)
+      integer(c_size_t) function strlen(string) bind(C)
       !! Length of a C-string.
-         import :: c_int, c_ptr
+         import :: c_size_t, c_ptr
          type(c_ptr), intent(in), value :: string
       end function
    end interface
@@ -304,7 +304,7 @@ contains
       character(len=256) :: errmsg
       integer :: length, i
 
-      length = strlen(filename_cptr)
+      length = int(strlen(filename_cptr))
       call c_f_pointer(cptr=filename_cptr, fptr=filename_fptr, shape=[length])
 
       allocate (character(len=length) :: filename)

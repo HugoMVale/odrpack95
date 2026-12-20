@@ -33,7 +33,6 @@ set(REF_BLAS_SOURCE
     ${CMAKE_CURRENT_SOURCE_DIR}/external/blas/drotg.f90
     ${CMAKE_CURRENT_SOURCE_DIR}/external/blas/dscal.f
     ${CMAKE_CURRENT_SOURCE_DIR}/external/blas/dswap.f
-    ${CMAKE_CURRENT_SOURCE_DIR}/external/blas/idamax.f
 )
 
 if(BLAS_OPTION STREQUAL "refblas")

@@ -94,14 +94,6 @@ module blas_interfaces
          integer, intent(in) :: incy
       end subroutine dswap
 
-      pure integer function idamax(n, x, incx)
-      !! Find largest component of vector.
-         import :: dp
-         integer, intent(in) :: n
-         real(dp), intent(in) :: x(*)
-         integer, intent(in) :: incx
-      end function idamax
-
    end interface
 
 end module blas_interfaces

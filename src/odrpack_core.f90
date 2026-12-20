@@ -216,7 +216,8 @@ contains
          wrk(k) = sum(tfjacb(:, :, k)*f)
       end do
 
-      call scale_vec(npp, 1, ss, npp, wrk, npp, wrk, npp) ! work is input (as t) and output (as sclt)
+      ! The parentheses make a copy, because the input must not be the same array as the output
+      call scale_vec(npp, 1, ss, npp, (wrk(1:npp)), npp, wrk, npp)
 
       if (isodr) then
          call scale_mat(n, m, wd, ldwd, ld2wd, delta, wrk(npp + 1:npp + 1 + n*m - 1))
@@ -227,7 +228,7 @@ contains
                wrk(iwrk) = wrk(iwrk) + dot_product(fjacd(i, j, :), f(i, :))
             end do
          end do
-         call scale_vec(n, m, tt, ldtt, wrk(npp + 1), n, wrk(npp + 1), n)
+         call scale_vec(n, m, tt, ldtt, (wrk(npp + 1:npp + n*m)), n, wrk(npp + 1), n)
          top = norm2(wrk(1:npp + n*m))/tau
       else
          top = norm2(wrk(1:npp))/tau
@@ -1019,7 +1020,7 @@ contains
          ! Make sure fixed elements of FJACD are zero
          if (isodr) then
             do j = 1, q
-               call set_ifix(n, m, ifixx, ldifx, fjacd(1, 1, j), n, fjacd(1, 1, j), n)
+               call set_ifix(n, m, ifixx, ldifx, (fjacd(:, :, j)), n, fjacd(1, 1, j), n)
             end do
          end if
       elseif (cdjac) then
@@ -1523,6 +1524,9 @@ contains
                end if
             end do
          end if
+      else
+         ! No elements are fixed
+         tfix(1:n, :) = t(1:n, :)
       end if
 
    end subroutine set_ifix

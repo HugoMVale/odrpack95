@@ -37,7 +37,6 @@ ref_blas_sources = files(
   'external/blas/drotg.f90',
   'external/blas/dscal.f',
   'external/blas/dswap.f',
-  'external/blas/idamax.f',
 )
 
 if blas_option == 'refblas'

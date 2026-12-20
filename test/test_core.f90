@@ -319,6 +319,8 @@ contains
       call check(all(abs(s - t*ifix) <= 0.0_dp), 'set_ifix, per element')
       call set_ifix(n, m, [0, 1], 1, t, n, s, n)
       call check(all(abs(s(:, 1)) <= 0.0_dp) .and. all(abs(s(:, 2) - t(:, 2)) <= 0.0_dp), 'set_ifix, per column')
+      call set_ifix(n, m, [-1, 0], 1, t, n, s, n)
+      call check(all(abs(s - t) <= 0.0_dp), 'set_ifix, none')
 
    end subroutine test_set_ifix
 

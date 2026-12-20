@@ -198,14 +198,14 @@ gcc -c -I/usr/local/include program.c && gfortran program.o -L/usr/local/lib -lo
 
 ## Licence
 
-* The original ODERPACK95 code is [public domain](https://github.com/scipy/scipy/issues/7107#issuecomment-307378785).
+* The original ODRPACK95 code is [public domain](https://github.com/scipy/scipy/issues/7107#issuecomment-307378785).
 * Modifications introduced in this project are covered under the MIT license.
 * The BLAS routines in [external/blas](/external/blas) are taken from the Reference BLAS, which is covered under a modified BSD
 license; see [external/LICENSE](/external/LICENSE).
 
 ### References
 
-[^1]: Paul T. Boggs, Janet R. Donaldson, Richaard h. Byrd, and Robert B. Schnabel. 1989. Algorithm 676: ODRPACK: software for weighted orthogonal distance regression. ACM Trans. Math. Softw. 15, 4 (Dec. 1989), 348–364. https://doi.org/10.1145/76909.76913
+[^1]: Paul T. Boggs, Janet R. Donaldson, Richard H. Byrd, and Robert B. Schnabel. 1989. Algorithm 676: ODRPACK: software for weighted orthogonal distance regression. ACM Trans. Math. Softw. 15, 4 (Dec. 1989), 348–364. https://doi.org/10.1145/76909.76913
 
 [^2]: Jason W. Zwolak, Paul T. Boggs, and Layne T. Watson. 2007. Algorithm 869: ODRPACK95: A weighted orthogonal distance regression code with bound constraints. ACM Trans. Math. Softw. 33, 4 (August 2007), 27–es. https://doi.org/10.1145/1268776.1268782
 
