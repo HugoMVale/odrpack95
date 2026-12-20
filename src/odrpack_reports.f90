@@ -5,24 +5,38 @@ module odrpack_reports
    implicit none
    private
 
-   public :: print_error_inputs, print_errors, print_header, print_reports, stop_message
+   public :: print_error_inputs, print_errors, print_header, print_reports, stop_message, stop_message_sub
 
 contains
 
    pure function int_text(i, width) result(res)
    !! Text for an integer, aligned to the right. Longer numbers take more space than `width`.
+   !! The result has a length known to the caller (not deferred), because gfortran keeps the
+   !! length of a deferred-length result in a static variable that is shared by all threads.
 
       integer, intent(in) :: i
          !! Integer.
       integer, intent(in) :: width
          !! Minimum width.
-      character(len=:), allocatable :: res
+      character(len=max(width, int_length(i))) :: res
+
+      write (res, '(I0)') i
+      res = adjustr(res)
+
+   end function int_text
+
+   pure function int_length(i) result(res)
+   !! Number of characters needed to write an integer.
+
+      integer, intent(in) :: i
+         !! Integer.
+      integer :: res
       character(len=11) :: digits
 
       write (digits, '(I0)') i
-      res = repeat(' ', max(width - len_trim(digits), 0))//trim(digits)
+      res = len_trim(digits)
 
-   end function int_text
+   end function int_length
 
    impure subroutine print_header(head, lunit)
    !! Print report heading.
@@ -2151,11 +2165,24 @@ contains
    end subroutine print_error_fcn
 
    pure function stop_message(info) result(res)
-   !! Get a message corresponding to a given `info` code. If the code combines several
-   !! conditions, all of them are listed.
+   !! Get a message corresponding to a given `info` code. See `stop_message_sub`.
       integer, intent(in) :: info
          !! Variable designating why the computations were stopped.
       character(len=:), allocatable :: res
+         !! Message corresponding to `info`.
+
+      call stop_message_sub(info, res)
+
+   end function stop_message
+
+   pure subroutine stop_message_sub(info, res)
+   !! Get a message corresponding to a given `info` code. If the code combines several
+   !! conditions, all of them are listed. Unlike the function `stop_message`, it is thread-safe
+   !! when called from a `bind(C)` routine: gfortran keeps the length of a deferred-length
+   !! function result in a static variable shared by all threads.
+      integer, intent(in) :: info
+         !! Variable designating why the computations were stopped.
+      character(len=:), allocatable, intent(out) :: res
          !! Message corresponding to `info`.
 
       ! Arrays in the order of the bits of `info - 100000`
@@ -2305,6 +2332,6 @@ contains
 
       end function get_digit
 
-   end function stop_message
+   end subroutine stop_message_sub
 
 end module odrpack_reports

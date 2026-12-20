@@ -515,7 +515,7 @@ contains
    pure subroutine stop_message_c(info, message_size, message) bind(C)
    !! Get a message corresponding to a given `info` code.
 
-      use odrpack_reports, only: stop_message
+      use odrpack_reports, only: stop_message_sub
 
       integer(c_int), intent(in), value :: info
          !! Variable designating why the computations were stopped.
@@ -530,7 +530,7 @@ contains
 
       if (message_size < 1) return
 
-      msg = stop_message(info)
+      call stop_message_sub(info, msg)
       length = min(message_size - 1, int(len(msg), c_size_t))
 
       do j = 1, length
