@@ -1,5 +1,8 @@
+find_package(Threads REQUIRED)
+
 set(tests
     stop_message
+    stop_message_threads
     solution
     workspace
     files
@@ -12,7 +15,7 @@ foreach(t IN LISTS tests)
     set(sourcefile "test_${t}.c")
 
     add_executable(${testname} ${sourcefile})
-    target_link_libraries(${testname} PRIVATE odrpack95)
+    target_link_libraries(${testname} PRIVATE odrpack95 Threads::Threads)
     set_target_properties(${testname} PROPERTIES LINKER_LANGUAGE Fortran)
 
     add_test(NAME c_${t} COMMAND ${testname})

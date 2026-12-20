@@ -3,6 +3,14 @@
 Notable changes in each release, most recent first. For older releases, see the
 [release page](https://github.com/HugoMVale/odrpack95/releases).
 
+## 3.5.1 (2026-12-20)
+
+### Fixed
+
+* **Thread safety**: Fix data race in `stop_message_c` and in the report routines, caused by gfortran's static string-length
+temporaries for deferred-length function results. Concurrent calls could return empty or truncated messages, or garbled reports. The C
+API is now thread-safe. The new procedure `stop_message_sub` returns the message as an `intent(out)` argument; `stop_message` is unchanged.
+
 ## 3.5.0 (2026-12-20)
 
 Fits that ended normally with 3.4.0 give the same parameters, unless a case listed below applies. However, `info`, the standard
