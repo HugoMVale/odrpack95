@@ -652,6 +652,8 @@ program test_solution
    end do
 
    close (lun)
+   ! Not freed automatically at the end of a main program, which Valgrind would report
+   deallocate (rwork, iwork, beta_last, beta_start)
 
 contains
 
