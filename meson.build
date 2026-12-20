@@ -18,7 +18,8 @@ os = host_machine.system()
 if fc.get_id() == 'gcc'
   add_project_arguments('-Wno-compare-reals', '-Wno-unused-dummy-argument', language: ['fortran'])
 elif fc.get_id() == 'llvm-flang'
-  add_project_arguments('', language: ['fortran'])
+  # Meson passes `-Wall`, which flang ignores with a warning
+  add_project_arguments('-Qunused-arguments', language: ['fortran'])
 else
   warning('Compiler is @0@. If the build fails, try using the GCC compiler.'.format(fc.get_id()))
 endif

@@ -2,6 +2,11 @@
 This is a translation of example 3 from the ODRPACK95 documentation.
 */
 
+// Silence the MSVC deprecation warnings for `fopen` and `fscanf`
+#if defined(_MSC_VER) && !defined(_CRT_SECURE_NO_WARNINGS)
+#define _CRT_SECURE_NO_WARNINGS
+#endif
+
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

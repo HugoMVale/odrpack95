@@ -354,24 +354,26 @@ contains
 
       use odrpack_core, only: workspace_dimensions
       integer, parameter :: sizes(5) = [1, 2, 3, 4, 17]
-      integer :: i, j, k, l, n, m, q, np, lrwork, liwork, iloc(pos_liwkmin), rloc(pos_lrwkmin)
+      integer :: i, j, k, l, n, m, q, np, lrwork, liwork, iloc(pos_liwkmin), rloc(pos_lrwkmin), iodr
       logical :: isodr, equal
 
       equal = .true.
-      do i = 1, 2*size(sizes)
-         n = sizes((i + 1)/2)
-         isodr = mod(i, 2) == 0
-         do j = 1, size(sizes)
-            m = sizes(j)
-            do k = 1, size(sizes)
-               q = sizes(k)
-               do l = 1, size(sizes)
-                  np = sizes(l)
-                  call workspace_dimensions(n, m, q, np, isodr, lrwork, liwork)
-                  ! The last location is the smallest acceptable length
-                  iloc = iwork_locations(m, q, np)
-                  rloc = rwork_locations(n, m, q, np, n, q, isodr)
-                  equal = equal .and. liwork == iloc(pos_liwkmin) .and. lrwork == rloc(pos_lrwkmin)
+      do i = 1, size(sizes)
+         n = sizes(i)
+         do iodr = 0, 1
+            isodr = iodr == 1
+            do j = 1, size(sizes)
+               m = sizes(j)
+               do k = 1, size(sizes)
+                  q = sizes(k)
+                  do l = 1, size(sizes)
+                     np = sizes(l)
+                     call workspace_dimensions(n, m, q, np, isodr, lrwork, liwork)
+                     ! The last location is the smallest acceptable length
+                     iloc = iwork_locations(m, q, np)
+                     rloc = rwork_locations(n, m, q, np, n, q, isodr)
+                     equal = equal .and. liwork == iloc(pos_liwkmin) .and. lrwork == rloc(pos_lrwkmin)
+                  end do
                end do
             end do
          end do

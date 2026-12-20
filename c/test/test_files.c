@@ -2,6 +2,11 @@
 File helpers `open_file` and `close_file`, and the report written through them.
 */
 
+// Silence the MSVC deprecation warnings for `fopen` and `fscanf`
+#if defined(_MSC_VER) && !defined(_CRT_SECURE_NO_WARNINGS)
+#define _CRT_SECURE_NO_WARNINGS
+#endif
+
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
