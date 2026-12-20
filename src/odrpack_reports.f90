@@ -2198,7 +2198,7 @@ contains
          digits(i) = get_digit(info, i)
       end do
 
-      causes = ""
+      allocate (character(len=0) :: causes)
       names = ""
       stopcond = ""
 
