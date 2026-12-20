@@ -445,7 +445,7 @@ contains
       ! Local scalars
       real(dp), parameter :: p1 = 0.1_dp
       real(dp) :: grad, gradmax, snorm, taur, theta
-      integer :: i, k, krel, l, nfree, nrel, rank
+      integer :: i, k, kmin, krel, l, nfree, nrel, rank
 
       ! Local arrays
       real(dp) :: ratio(np), scl(np), sfree(np), spath(np), ssfree(np)
@@ -459,6 +459,7 @@ contains
       !  GRAD:      The rate at which releasing a held BETA improves the model.
       !  GRADMAX:   The largest slope found, or the smallest slope considered significant.
       !  JPVTFREE:  The pivot vector for the free BETAs.
+      !  KMIN:      The index of the BETA that reaches a bound first.
       !  KREL:      The index of the BETA to be released.
       !  NFREE:     The number of free BETAs.
       !  NREL:      The number of releases.
@@ -590,7 +591,6 @@ contains
          end if
 
          ! Find the first bounds reached when moving from the previous step to the new one
-         theta = one
          ratio = 2*one
          do k = 1, npp
             if (bound(k) /= 0) cycle
@@ -599,15 +599,18 @@ contains
             elseif (betac(k) + s(k) > upper(k)) then
                ratio(k) = (upper(k) - betac(k) - spath(k))/(s(k) - spath(k))
             end if
-            theta = min(theta, ratio(k))
          end do
 
          if (any(ratio(1:npp) <= one)) then
 
-            ! Move until there, and hold the parameters that reached a bound
+            ! Move until there, and hold the parameters that reached a bound. The first one is
+            ! always held, even if THETA has excess precision (x87); otherwise, the loop might
+            ! never end.
+            kmin = minloc(ratio(1:npp), dim=1)
+            theta = ratio(kmin)
             do k = 1, npp
                if (bound(k) /= 0) cycle
-               if (ratio(k) > theta) then
+               if (ratio(k) > theta .and. k /= kmin) then
                   spath(k) = spath(k) + theta*(s(k) - spath(k))
                elseif (betac(k) + s(k) < lower(k)) then
                   bound(k) = 2
