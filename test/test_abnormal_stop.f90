@@ -176,7 +176,7 @@ contains
       integer, allocatable :: iwork(:)
       real(dp) :: sd(np, 2)
       logical :: overflow
-      integer :: i, j, info, lrwork, liwork, lunrpt, nstops
+      integer :: i, j, info, lrwork, liwork, lunrpt, nstops, idx(pos_lrwkmin)
 
       model%fcn => fcn_implicit
       do i = 1, n

@@ -182,6 +182,7 @@ program test_options
    call test_implicit()
    call test_implicit_responses()
    call test_default_scales()
+   call test_unused_scales()
    call test_weights()
    call test_many_responses()
    call test_negative_ifixb()
@@ -460,7 +461,8 @@ contains
       type(odrpack_model) :: helix
       real(dp), allocatable :: rwork(:)
       integer, allocatable :: iwork(:)
-      real(dp) :: xh(nh, mh), yh(nh, qh), beta(nph), ref(nph), delta(nh, mh), xd(nh, mh), t
+      real(dp) :: xh(nh, mh), yh(nh, qh), beta(nph), ref(nph), delta(nh, mh), xd(nh, mh), t, &
+                  wd(1, mh, mh)
       integer :: k, info, lrwork, liwork
 
       helix%fcn => fcn_helix
@@ -484,6 +486,16 @@ contains
       xd = xh + delta
       call check(all(abs(xd(:, 1) - ref(1)*cos(xd(:, 3))) <= 1.0e-3_dp) .and. &
                  all(abs(xd(:, 2) - ref(2)*sin(xd(:, 3))) <= 1.0e-3_dp), 'implicit, responses, equations')
+
+      ! The default weights, as a full matrix. Its size differs from the number of responses
+      wd = 0.0_dp
+      do k = 1, mh
+         wd(1, k, k) = 1.0_dp
+      end do
+      beta = [1.5_dp, 1.3_dp]
+      call odr(helix, nh, mh, qh, nph, beta, yh, xh, wd=wd, job=1, iprint=0, info=info)
+      call check(info == 2, 'implicit, responses, weights, info', info)
+      call check(all(abs(beta - ref) <= 1.0e-6_dp), 'implicit, responses, weights, solution')
 
       ! Continue from an incomplete fit
       beta = [1.5_dp, 1.3_dp]
@@ -517,6 +529,32 @@ contains
       end do
 
    end subroutine test_default_scales
+
+   subroutine test_unused_scales()
+   !! Invalid scales and steps are ignored if they are not needed: those of DELTA for OLS, and all
+   !! steps if the derivatives are supplied by the user.
+
+      real(dp), parameter :: bad(2) = [1.0_dp, -1.0_dp]
+      real(dp) :: beta(np), ref(np), bad_d(1, m)
+      integer :: info, info_ref
+
+      bad_d = reshape(bad, [1, m])
+
+      ref = start
+      call odr(model, n, m, q, np, ref, y, x, job=2, iprint=0, info=info_ref)
+      call check(converged(info_ref), 'unused scales, OLS, reference', info_ref)
+      beta = start
+      call odr(model, n, m, q, np, beta, y, x, job=2, scld=bad_d, stpd=bad_d, iprint=0, info=info)
+      call check(info == info_ref .and. all(abs(beta - ref) <= 0.0_dp), 'unused scales, OLS', info)
+
+      ref = start
+      call odr(model, n, m, q, np, ref, y, x, job=30, iprint=0, info=info_ref)
+      call check(converged(info_ref), 'unused steps, reference', info_ref)
+      beta = start
+      call odr(model, n, m, q, np, beta, y, x, job=30, stpb=bad, stpd=bad_d, iprint=0, info=info)
+      call check(info == info_ref .and. all(abs(beta - ref) <= 0.0_dp), 'unused steps', info)
+
+   end subroutine test_unused_scales
 
    subroutine test_weights()
    !! All ways of storing the same weights and scales give the same solution.
@@ -1259,8 +1297,10 @@ contains
          close (unit)
       end do
       call check(nlines(1) == 0, 'no report')
-      ! Even levels give long reports
+      ! Even levels give long reports. Standard output does not affect what is written to the file
       call check(nlines(2) > 0 .and. nlines(3) > nlines(2), 'short and long reports')
+      call check(all(nlines([4, 6]) == nlines(2)) .and. all(nlines([5, 7]) == nlines(3)), &
+                 'reports also written to standard output')
 
    end subroutine test_print_levels
 
