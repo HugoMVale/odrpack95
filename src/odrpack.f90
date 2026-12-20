@@ -185,11 +185,6 @@ module odrpack
          !! Norm of the scaled estimated parameters.
       real(dp), pointer :: rnorms => null()
          !! Saved norm of the weighted errors.
-
-      integer :: lrwkmin = 0
-         !! Minimum acceptable length of the real work array.
-      integer :: liwkmin = 0
-         !! Minimum acceptable length of the integer work array.
    end type workspace_t
 
    type :: options_t
@@ -422,8 +417,6 @@ contains
 
       isodr = mod(job_, 10) <= 1
       restart = job_ >= 10000
-      lrwork = 0
-      liwork = 0
 
       ! Ensure the problem size is valid
       info_ = 0
@@ -593,8 +586,7 @@ contains
             call print_error_inputs( &
                lunerr_, info_, d(1), d(2), d(3), d(4), d(5), &
                n, m, q, &
-               1, 1, 1, 1, 1, 1, &
-               lrwork, liwork)
+               1, 1, 1, 1, 1, 1)
          end if
          if (present(info)) info = info_
 
@@ -750,7 +742,7 @@ contains
                             job, ndigit, taufac, sstol, partol, maxit, &
                             iprint, 0, lunerr, lunrpt, &
                             stpb, stpd, ldstpd, sclb, scld, ldscld, &
-                            lrwork, liwork, tempret, info, lower, upper)
+                            tempret, info, lower, upper)
             if (info /= 0) return
          end if
          call odrsolve(head, firstitr, printpen, &
@@ -800,7 +792,7 @@ contains
                             job, ndigit, taufac, sstol, cnvtol, maxit_, &
                             iprint_, print_final, lunerr, lunrpt, &
                             stpb, stpd, ldstpd, sclb, scld, ldscld, &
-                            lrwork, liwork, tempret, info, lower, upper)
+                            tempret, info, lower, upper)
             if (info /= 0) return
          end if
 
@@ -884,7 +876,7 @@ contains
       job, ndigit, taufac, sstol, partol, maxit, &
       iprint, iprstop, lunerr, lunrpt, &
       stpb, stpd, ldstpd, sclb, scld, ldscld, &
-      lrwork, liwork, tempret, info, lower, upper)
+      tempret, info, lower, upper)
    !! Perform error checking and initialization for a new fit. If `info` is nonzero on return,
    !! an error was found.
 
@@ -965,12 +957,8 @@ contains
          !! Scaling values for `delta`.
       integer, intent(in) :: ldscld
          !! Leading dimension of array `scld`.
-      integer, intent(in) :: lrwork
-         !! Length of array `rwork`.
       real(dp), intent(inout) :: tempret(:, :)
          !! Temporary work array for holding return values before copying to a lower rank array.
-      integer, intent(in) :: liwork
-         !! Length of array `iwork`.
       integer, intent(out) :: info
          !! Variable designating why the computations were stopped.
       real(dp), intent(in) :: lower(np)
@@ -1002,12 +990,10 @@ contains
 
          ! Perform error checking
          info = 0
-         call check_inputs(n, m, np, q, &
+         call check_inputs(n, m, np, &
                            opt%isodr, opt%anajac, &
                            beta, ifixb, &
-                           ldifx, ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, &
-                           lrwork, ws%lrwkmin, liwork, ws%liwkmin, &
-                           sclb, scld, stpb, stpd, &
+                           sclb, scld, ldscld, stpb, stpd, ldstpd, &
                            info, &
                            lower, upper)
          if (info > 0) then
@@ -1168,7 +1154,6 @@ contains
                (info, lunerr, &
                 n, m, np, q, &
                 ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, &
-                ws%lrwkmin, ws%liwkmin, &
                 ws%fjacb, ws%fjacd, &
                 ws%diff, ws%msgb, opt%isodr, ws%msgd, &
                 ws%xplusd, ws%nrow, ws%neta, ws%ntol)
@@ -2011,23 +1996,23 @@ contains
       ! Locations in the work arrays: each component has the name of its location, without the `i`
       integer :: msgbi, msgdi, jpvti, istopi, nnzwi, nppi, idfi, jobi, iprinti, lunerri, &
                  lunrpti, nrowi, ntoli, netai, maxiti, niteri, nfevi, njevi, int2i, iranki, &
-                 ldtti, boundi
+                 ldtti, boundi, liwkmin
       integer :: deltai, fi, xplusdi, fni, sdi, vcvi, rvari, wssi, wssdeli, wssepsi, rcondi, &
                  etai, olmavgi, taui, alphai, actrsi, pnormi, rnormsi, prersi, partoli, sstoli, &
                  taufaci, epsmaci, beta0i, betaci, betasi, betani, si, ssi, ssfi, qrauxi, ui, &
                  fsi, fjacbi, we1i, diffi, deltasi, deltani, ti, tti, omegai, fjacdi, wrk1i, &
-                 wrk2i, wrk3i, wrk4i, wrk5i, wrk6i, wrk7i, loweri, upperi
+                 wrk2i, wrk3i, wrk4i, wrk5i, wrk6i, wrk7i, loweri, upperi, lrwkmin
 
       call loc_iwork(m, q, np, msgbi, msgdi, jpvti, istopi, nnzwi, nppi, idfi, jobi, iprinti, &
                      lunerri, lunrpti, nrowi, ntoli, netai, maxiti, niteri, nfevi, njevi, &
-                     int2i, iranki, ldtti, boundi, ws%liwkmin)
+                     int2i, iranki, ldtti, boundi, liwkmin)
 
       call loc_rwork(n, m, q, np, ldwe, ld2we, isodr, deltai, fi, xplusdi, fni, sdi, vcvi, &
                      rvari, wssi, wssdeli, wssepsi, rcondi, etai, olmavgi, taui, alphai, &
                      actrsi, pnormi, rnormsi, prersi, partoli, sstoli, taufaci, epsmaci, &
                      beta0i, betaci, betasi, betani, si, ssi, ssfi, qrauxi, ui, fsi, fjacbi, &
                      we1i, diffi, deltasi, deltani, ti, tti, omegai, fjacdi, wrk1i, wrk2i, &
-                     wrk3i, wrk4i, wrk5i, wrk6i, wrk7i, loweri, upperi, ws%lrwkmin)
+                     wrk3i, wrk4i, wrk5i, wrk6i, wrk7i, loweri, upperi, lrwkmin)
 
       ws%msgb(1:q*np + 1) => iwork(msgbi:msgbi + q*np)
       ws%msgd(1:q*m + 1) => iwork(msgdi:msgdi + q*m)

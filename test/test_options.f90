@@ -1046,7 +1046,7 @@ contains
 
       ! A failed allocation cannot be provoked with `odr`
       open (newunit=unit_err, status='scratch')
-      call print_error_inputs(unit_err, 81000, 8, 1, 0, 0, 0, n, m, q, 1, 1, 1, 1, 1, 1, 1, 1)
+      call print_error_inputs(unit_err, 81000, 8, 1, 0, 0, 0, n, m, q, 1, 1, 1, 1, 1, 1)
       call check(count_lines(unit_err) == 2, 'messages, allocation')
       call check(has_line(unit_err, ' ERROR :  TEMPRET could not be allocated.'), &
                  'messages, allocation, text')

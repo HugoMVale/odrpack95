@@ -2955,15 +2955,14 @@ contains
    end subroutine check_jac_value
 
    pure subroutine check_inputs &
-      (n, m, np, q, &
+      (n, m, np, &
        isodr, anajac, &
        beta, ifixb, &
-       ldifx, ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, &
-       lrwork, lrwkmin, liwork, liwkmin, &
-       sclb, scld, stpb, stpd, &
+       sclb, scld, ldscld, stpb, stpd, ldstpd, &
        info, &
        lower, upper)
    !! Check input parameters, indicating errors found using nonzero values of argument `info`.
+   !! The problem size and the shapes of the arrays must be valid; `odr` checks them.
 
       use odrpack_kinds, only: zero
 
@@ -2973,8 +2972,6 @@ contains
          !! Number of columns of data in the explanatory variable.
       integer, intent(in) :: np
          !! Number of function parameters.
-      integer, intent(in) :: q
-         !! Number of responses per observation.
       logical, intent(in) :: isodr
          !! Variable designating whether the solution is by ODR (`.true.`) or by OLS (`.false.`).
       logical, intent(in) :: anajac
@@ -2984,28 +2981,10 @@ contains
          !! Function parameters.
       integer, intent(in) :: ifixb(np)
          !! Values designating whether the elements of `beta` are fixed at their input values or not.
-      integer, intent(in) :: ldifx
-         !! Leading dimension of array `ifixx`.
       integer, intent(in) :: ldscld
          !! Leading dimension of array `scld`.
       integer, intent(in) :: ldstpd
          !! Leading dimension of array `stpd`.
-      integer, intent(in) :: ldwe
-      !! Leading dimension of array `we`.
-      integer, intent(in) :: ld2we
-         !! Second dimension of array `we`.
-      integer, intent(in) :: ldwd
-         !! Leading dimension of array `wd`.
-      integer, intent(in) :: ld2wd
-         !! Second dimension of array `wd`.
-      integer, intent(in) :: lrwork
-         !! Length of vector `rwork`.
-      integer, intent(in) :: lrwkmin
-         !! Minimum acceptable length of array `rwork`.
-      integer, intent(in) :: liwork
-         !! Length of vector `iwork`.
-      integer, intent(in) :: liwkmin
-         !! Minimum acceptable length of array `iwork`.
       real(dp), intent(in) :: sclb(np)
          !! Scaling values for `beta`.
       real(dp), intent(in) :: scld(ldscld, m)
@@ -3021,42 +3000,13 @@ contains
       real(dp), intent(in) :: upper(np)
          !! Upper bound on `beta`.
 
-      ! Local scalars
-      integer :: npp
-
-      ! Variable Definitions (alphabetically)
-      !  NPP:     The number of function parameters being estimated.
-
       info = 0
 
-      ! Find actual number of parameters being estimated
-      if ((np <= 0) .or. (ifixb(1) < 0)) then
-         npp = np
-      else
-         npp = count(ifixb /= 0)
-      end if
-
-      ! Check problem specification parameters
-      if (n <= 0) info = info + 1000
-      if (m <= 0) info = info + 100
-      if (npp <= 0 .or. npp > n) info = info + 10
-      if (q <= 0) info = info + 1
-      if (info /= 0) then
-         info = info + 10000
+      ! Check that there are parameters to be estimated
+      if (ifixb(1) >= 0 .and. all(ifixb == 0)) then
+         info = 10010
          return
       end if
-
-      ! Check dimension specification parameters
-      if (too_small(ldwe, n) .or. too_small(ld2we, q)) info = info + 100
-      if (isodr) then
-         if (too_small(ldwd, n) .or. too_small(ld2wd, m)) info = info + 200
-         if (too_small(ldifx, n)) info = info + 10
-         if (too_small(ldstpd, n)) info = info + 20
-         if (too_small(ldscld, n)) info = info + 40
-      end if
-      if (lrwork < lrwkmin) info = info + 1
-      if (liwork < liwkmin) info = info + 2
-      if (info /= 0) info = info + 20000
 
       ! Check DELTA scaling
       if (isodr .and. scld(1, 1) > zero) then
@@ -3083,18 +3033,6 @@ contains
       end if
 
    contains
-
-      pure logical function too_small(ld, nmin) result(res)
-      !! Whether a dimension is neither one nor large enough.
-
-         integer, intent(in) :: ld
-            !! Dimension.
-         integer, intent(in) :: nmin
-            !! Smallest acceptable value, other than one.
-
-         res = ld /= 1 .and. ld < nmin
-
-      end function too_small
 
       pure subroutine add_error(info, code)
       !! Add an error in the scales or step sizes to `info`.

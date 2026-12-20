@@ -25,6 +25,8 @@ their module are no longer accessible, nor exported by the shared library: `chec
 `print_report_initial` and `print_report_iter`. Names that these modules import, such as `dp`, must be taken from their own modules.
 * **Internal procedures**: `solve_trl` (in `odrpack_core`) only solves systems with upper triangular matrices without zeros on the
 diagonal (`job = 2` and `job = 4`), the only ones needed. Fits take about 5 to 13% less time if the model is fast to evaluate.
+* **Internal procedures**: `check_inputs` (in `odrpack_core`), `print_errors` and `print_error_inputs` (in `odrpack_reports`) no longer
+check or report array dimensions, and have fewer arguments. `odr` already checked the dimensions before calling them.
 
 ### Added
 

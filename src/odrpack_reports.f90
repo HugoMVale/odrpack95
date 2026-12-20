@@ -1446,7 +1446,6 @@ contains
       (info, lunerr, &
        n, m, np, q, &
        ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, &
-       lrwkmin, liwkmin, &
        fjacb, fjacd, &
        diff, msgb, isodr, msgd, &
        xplusd, nrow, neta, ntol)
@@ -1476,10 +1475,6 @@ contains
          !! Leading dimension of array `wd`.
       integer, intent(in) :: ld2wd
          !! Second dimension of array `wd`.
-      integer, intent(in) :: lrwkmin
-         !! Minimum acceptable length of array `rwork`.
-      integer, intent(in) :: liwkmin
-         !! Minimum acceptable length of array `iwork`.
       real(dp), intent(in) :: fjacb(n, np, q)
          !! Jacobian with respect to `beta`.
       real(dp), intent(in) :: fjacd(n, m, q)
@@ -1534,13 +1529,11 @@ contains
 
          ! Print appropriate messages for errors in
          !         problem specification parameters
-         !         dimension specification parameters
          !         number of good digits in X
          !         weights
          call print_error_inputs(lunerr, info, d1, d2, d3, d4, d5, &
                                  n, m, q, &
-                                 ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, &
-                                 lrwkmin, liwkmin)
+                                 ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd)
 
       elseif ((d1 == 4) .or. (msgb(1) >= 0)) then
 
@@ -1592,8 +1585,7 @@ contains
    impure subroutine print_error_inputs &
       (lunerr, info, d1, d2, d3, d4, d5, &
        n, m, q, &
-       ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd, &
-       lrwkmin, liwkmin)
+       ldscld, ldstpd, ldwe, ld2we, ldwd, ld2wd)
    !! Print error reports.
 
       integer, intent(in) :: lunerr
@@ -1628,10 +1620,6 @@ contains
          !! Leading dimension of array `wd`.
       integer, intent(in) :: ld2wd
          !! Second dimension of array `wd`.
-      integer, intent(in) :: lrwkmin
-         !! Minimum acceptable length of array `rwork`.
-      integer, intent(in) :: liwkmin
-         !! Minimum acceptable length of array `iwork`.
 
       ! Local scalars
       integer :: i
@@ -1655,18 +1643,6 @@ contains
          if (d3 /= 0) write (lunerr, 1200)
          if (d4 /= 0) write (lunerr, 1300)
          if (d5 /= 0) write (lunerr, 1400)
-
-      case (2)
-         ! Errors in dimension specification parameters
-         if (any(d2 == [1, 3])) write (lunerr, 2110)
-         if (any(d2 == [2, 3])) write (lunerr, 2120)
-         if (any(d3 == [1, 3, 5, 7])) write (lunerr, 2210)
-         if (any(d3 == [2, 3, 6, 7])) write (lunerr, 2220)
-         if (any(d3 == [4, 5, 6, 7])) write (lunerr, 2230)
-         if (any(d4 == [1, 3])) write (lunerr, 2310)
-         if (any(d4 == [2, 3])) write (lunerr, 2320)
-         if (any(d5 == [1, 3])) write (lunerr, 2410) lrwkmin
-         if (any(d5 == [2, 3])) write (lunerr, 2420) liwkmin
 
       case (3)
          ! Errors in scale values
@@ -1755,27 +1731,6 @@ contains
          (/' ERROR :  NP is less than one or NP is greater than N.')
 1400  format &
          (/' ERROR :  Q is less than one.')
-2110  format &
-         (/' ERROR :  SIZE(X, 1) is different from N.')
-2120  format &
-         (/' ERROR :  SIZE(Y, 1) is different from N.')
-2210  format &
-         (/' ERROR :  LDIFX is less than N and LDIFX is not equal to one.')
-2220  format &
-         (/' ERROR :  LDSCLD is less than N and LDSCLD is not equal to one.')
-2230  format &
-         (/' ERROR :  LDSTPD is less than N and LDSTPD is not equal to one.')
-2310  format &
-         (/' ERROR :  LDWE is less than N and LDWE is not equal to one or'/ &
-           '          or LD2WE is less than Q and LD2WE is not equal to one.')
-2320  format &
-         (/' ERROR :  LDWD is less than N and LDWD is not equal to one.')
-2410  format &
-         (/' ERROR :  LRWORK is less than ', I7, ','/ &
-           '          the smallest acceptable dimension of array RWORK.')
-2420  format &
-         (/' ERROR :  LIWORK is less than ', I7, ','/ &
-           '          the smallest acceptable dimension of array IWORK.')
 3110  format &
          (/' ERROR :  SCLD(I,J) <= 0 for some I = 1, ..., N and J = 1, ..., M.'/ &
            '          When SCLD(1,1) > 0 and LDSCLD = N then each of'/ &
