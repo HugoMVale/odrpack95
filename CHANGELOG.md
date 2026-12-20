@@ -34,6 +34,9 @@ diagonal (`job = 2` and `job = 4`), the only ones needed. Fits take about 5 to 1
 check or report array dimensions, and have fewer arguments. `odr` already checked the dimensions before calling them.
 * **Internal procedures**: `set_flags` (in `odrpack_core`) was replaced by the function `decode_options`, which returns the options encoded
 in `job` and `iprint` as a value of type `options_t`. `print_reports` (in `odrpack_reports`) has these options as a new argument.
+* **Tests**: Many Fortran tests were added, and the existing ones simplified. `test_error_detection` was merged into the new
+`test_options`, `test_solution` is much shorter, with the same 23 cases, and common procedures are in the module `test_utils`. The
+tests no longer write report files to `test/`.
 
 ### Added
 
