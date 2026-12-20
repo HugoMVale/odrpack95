@@ -1534,6 +1534,15 @@ contains
                ! Compute scaled actual reduction
                if (p1*rnormn < rnorm) then
                   actred = one - (rnormn/rnorm)**2
+                  ! If the step is too small to change the solution, there is no reduction. Otherwise,
+                  ! rounding errors (x87, FMA) could be mistaken for progress
+                  if (all(ws%betan(1:ws%npp) == ws%betac(1:ws%npp))) then
+                     if (.not. opt%isodr) then
+                        actred = zero
+                     elseif (all(ws%deltan == ws%delta)) then
+                        actred = zero
+                     end if
+                  end if
                else
                   actred = -one
                end if

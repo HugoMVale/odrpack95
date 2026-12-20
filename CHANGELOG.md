@@ -83,6 +83,9 @@ relative differences in the report and, rarely, the outcome of the check could h
 * **Derivative check**: If `beta` starts close to a bound, one function evaluation was counted as a Jacobian evaluation in the report.
 * **Implicit models**: If a very large number of steps in a row were rejected, the size of the trust region became zero, which caused
 a division by zero. The program crashed if floating-point exceptions were trapped.
+* **Implicit models**: If about 80 or more steps in a row were rejected, the fit could stop with `info = 60000` instead of going on with the
+next penalty value. This was caused by rounding, and only seen in builds with FMA instructions (e.g. `-march=native`) or x87 arithmetic.
+For all models, the reduction of a step that does not change the solution is now exactly zero. Rarely, `info` is 3 instead of 2.
 * **Implicit models**: The standard deviations were wrong if the fit ended with a numerical error (`info = 6xxxx`), because the Jacobian
 was not weighted.
 * **Confidence intervals**: The 95% confidence intervals in the printed reports were slightly too wide for 7 or more degrees of freedom
