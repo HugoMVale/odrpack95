@@ -30,6 +30,7 @@ EXPORTS
     __odrpack_core_MOD_check_inputs
     __odrpack_core_MOD_check_jac
     __odrpack_core_MOD_check_jac_value
+    __odrpack_core_MOD_decode_options
     __odrpack_core_MOD_derstep
     __odrpack_core_MOD_esubi
     __odrpack_core_MOD_eta_fcn
@@ -50,7 +51,6 @@ EXPORTS
     __odrpack_core_MOD_scale_mat
     __odrpack_core_MOD_scale_vec
     __odrpack_core_MOD_select_row
-    __odrpack_core_MOD_set_flags
     __odrpack_core_MOD_set_ifix
     __odrpack_core_MOD_solve_trl
     __odrpack_core_MOD_trust_region_bounded

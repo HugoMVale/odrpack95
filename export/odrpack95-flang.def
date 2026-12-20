@@ -7,6 +7,7 @@ EXPORTS
     _QModrpack_corePcheck_inputs
     _QModrpack_corePcheck_jac
     _QModrpack_corePcheck_jac_value
+    _QModrpack_corePdecode_options
     _QModrpack_corePderstep
     _QModrpack_corePesubi
     _QModrpack_corePeta_fcn
@@ -27,7 +28,6 @@ EXPORTS
     _QModrpack_corePscale_mat
     _QModrpack_corePscale_vec
     _QModrpack_corePselect_row
-    _QModrpack_corePset_flags
     _QModrpack_corePset_ifix
     _QModrpack_corePsolve_trl
     _QModrpack_corePtrust_region_bounded

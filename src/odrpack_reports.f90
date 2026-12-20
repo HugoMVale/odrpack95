@@ -62,7 +62,7 @@ contains
        tau, pnorm, alpha, f, rcond, irank, info, istop)
    !! Generate computation reports.
 
-      use odrpack_core, only: set_flags
+      use odrpack_core, only: decode_options, options_t
 
       integer, intent(in) :: ipr
          !! Variable indicating what is to be printed.
@@ -194,38 +194,21 @@ contains
 
       ! Local scalars
       real(dp) :: penalty
-      logical :: anajac, cdjac, chkjac, dovcv, implicit, initd, isodr, redoj, restart
+      type(options_t) :: opt
       character(len=3) :: typ
 
       ! Variable Definitions (alphabetically)
-      !  ANAJAC:   The variable designating whether the Jacobians are computed by finite
-      !            differences (FALSE) or not (TRUE).
-      !  CDJAC:    The variable designating whether the Jacobians are computed by central
-      !            differences (TRUE) or by forward differences (FALSE).
-      !  CHKJAC:   The variable designating whether the user supplied Jacobians are to be checked
-      !            (TRUE) or not (FALSE).
-      !  DOVCV:    The variable designating whether the covariance matrix was to be computed
-      !            (TRUE) or not (FALSE).
-      !  IMPLICIT: The variable designating whether the solution is by implicit ODR (TRUE)
-      !            or explicit ODR (FALSE).
-      !  INITD:    The variable designating whether DELTA is initialized to zero (TRUE) or
-      !            to the values in the first N by M elements of array RWORK (FALSE).
-      !  ISODR:    The variable designating whether the solution is by ODR (TRUE) or by
-      !            OLS (FALSE).
+      !  OPT:      The options encoded in JOB.
       !  PENALTY:  The penalty parameter for an implicit model.
-      !  REDOJ:    The variable designating whether the Jacobian matrix is to be recomputed for
-      !            the computation of the covariance matrix (TRUE) or not (FALSE).
-      !  RESTART:  The variable designating whether the call is a restart (TRUE) or not
-      !            (FALSE).
       !  TYP:      The string "ODR" or "OLS".
 
-      call set_flags(job, restart, initd, dovcv, redoj, anajac, cdjac, chkjac, isodr, implicit)
+      opt = decode_options(job, 0)
       penalty = abs(we(1, 1, 1))
 
       if (head) then
          call print_header(head, lunrpt)
       end if
-      if (isodr) then
+      if (opt%isodr) then
          typ = 'ODR'
       else
          typ = 'OLS'
@@ -236,7 +219,8 @@ contains
          write (lunrpt, 1200) typ
          call print_report_initial &
             (ipr, lunrpt, &
-             anajac, cdjac, chkjac, initd, restart, isodr, implicit, dovcv, redoj, &
+             opt%anajac, opt%cdjac, opt%chkjac, opt%initd, opt%restart, opt%isodr, opt%implicit, &
+             opt%dovcv, opt%redoj, &
              msgb(1), msgb(2), msgd(1), msgd(2), n, m, np, q, npp, nnzw, x, &
              ifixx, ldifx, delta, wd, ldwd, ld2wd, tt, ldtt, stpd, ldstpd, &
              y, we, ldwe, ld2we, penalty, beta, ifixb, ssf, stpb, lower, &
@@ -250,7 +234,7 @@ contains
             write (lunrpt, 1300) typ
          end if
          call print_report_iter &
-            (ipr, lunrpt, firstitr, implicit, printpen, &
+            (ipr, lunrpt, firstitr, opt%implicit, printpen, &
              penalty, &
              niter, nfev, wss(1), actred, prered, alpha, tau, pnorm, np, beta)
 
@@ -260,7 +244,7 @@ contains
          write (lunrpt, 1400) typ
          call print_report_final &
             (ipr, lunrpt, &
-             isodr, implicit, didvcv, dovcv, redoj, anajac, &
+             opt%isodr, opt%implicit, didvcv, opt%dovcv, opt%redoj, opt%anajac, &
              n, m, np, q, npp, &
              info, niter, nfev, njev, irank, rcond, istop, &
              wss(1), wss(2), wss(3), penalty, rvar, idf, &

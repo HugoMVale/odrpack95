@@ -3,7 +3,7 @@ module odrpack
 !! regression (ODR) or ordinary linear or nonlinear least squares (OLS) solution.
 
    use odrpack_kinds, only: dp
-   use odrpack_core, only: odrpack_model, workspace_dimensions
+   use odrpack_core, only: decode_options, odrpack_model, options_t, workspace_dimensions
    use odrpack_reports, only: stop_message
    use iso_fortran_env, only: output_unit
    implicit none
@@ -187,43 +187,6 @@ module odrpack
          !! Saved norm of the weighted errors.
    end type workspace_t
 
-   type :: options_t
-   !! Options encoded in the digits of `job` and `iprint`.
-      logical :: restart
-         !! Variable designating whether the call is a restart (`.true.`) or not (`.false.`).
-      logical :: initd
-         !! Variable designating whether `delta` is to be initialized to zero (`.true.`) or to the
-         !! values already in the work space (`.false.`).
-      logical :: dovcv
-         !! Variable designating whether the covariance matrix is to be computed (`.true.`) or not
-         !! (`.false.`).
-      logical :: redoj
-         !! Variable designating whether the Jacobian matrix is to be recomputed for the
-         !! computation of the covariance matrix (`.true.`) or not (`.false.`).
-      logical :: anajac
-         !! Variable designating whether the Jacobians are supplied by the user (`.true.`) or
-         !! computed by finite differences (`.false.`).
-      logical :: cdjac
-         !! Variable designating whether the Jacobians are computed by central differences
-         !! (`.true.`) or by forward differences (`.false.`).
-      logical :: chkjac
-         !! Variable designating whether the user-supplied Jacobians are to be checked (`.true.`)
-         !! or not (`.false.`).
-      logical :: isodr
-         !! Variable designating whether the solution is by ODR (`.true.`) or by OLS (`.false.`).
-      logical :: implicit
-         !! Variable designating whether the solution is by implicit ODR (`.true.`) or explicit
-         !! ODR (`.false.`).
-      integer :: print_initial
-         !! Level of the initial summary.
-      integer :: print_iter
-         !! Level of the iteration reports.
-      integer :: print_freq
-         !! Number of iterations between iteration reports.
-      integer :: print_final
-         !! Level of the final summary.
-   end type options_t
-
 contains
 
    impure subroutine odr( &
@@ -390,7 +353,7 @@ contains
       real(dp), pointer :: rwork_(:), lower_(:), upper_(:), sclb_(:), scld_(:, :), stpb_(:), &
                            stpd_(:, :), we_(:, :, :), wd_(:, :, :)
 
-      logical :: isodr, restart
+      type(options_t) :: opt
 
       ! Set default values for optional scalar arguments. Except for JOB and the logical units,
       ! negative values stand for the defaults set later on.
@@ -415,8 +378,7 @@ contains
       if (lunerr_ == 6) lunerr_ = output_unit
       if (lunrpt_ == 6) lunrpt_ = output_unit
 
-      isodr = mod(job_, 10) <= 1
-      restart = job_ >= 10000
+      opt = decode_options(job_, 0)
 
       ! Ensure the problem size is valid
       info_ = 0
@@ -431,9 +393,9 @@ contains
       end if
 
       ! Check that necessary arguments are passed for JOB
-      if (mod(job_, 10000) >= 1000 .and. .not. present(delta)) info_ = info_ + 1000
-      if (restart .and. .not. present(rwork)) info_ = info_ + 100
-      if (restart .and. .not. present(iwork)) info_ = info_ + 10
+      if (.not. opt%initd .and. .not. present(delta)) info_ = info_ + 1000
+      if (opt%restart .and. .not. present(rwork)) info_ = info_ + 100
+      if (opt%restart .and. .not. present(iwork)) info_ = info_ + 10
       if (info_ /= 0) then
          info_ = info_ + 70000
          call finish_with_input_error()
@@ -441,7 +403,7 @@ contains
       end if
 
       ! Determine the size of the work arrays, and allocate those not provided by the user
-      call workspace_dimensions(n, m, q, np, isodr, lrwork, liwork)
+      call workspace_dimensions(n, m, q, np, opt%isodr, lrwork, liwork)
       stat = 0
       allocate (tempret(max(n, np), max(q, m)), stat=stat(1))
       ! Work arrays whose elements cannot be counted with a default integer are not possible
@@ -530,7 +492,7 @@ contains
       else
          iwork_ => iwork_local
       end if
-      if (.not. restart) then
+      if (.not. opt%restart) then
          rwork_ = zero
          iwork_ = 0
          if (present(delta)) rwork_(1:n*m) = reshape(delta, [n*m])
@@ -1945,26 +1907,6 @@ contains
       end function weighted_sumsq
 
    end subroutine odrsolve
-
-   pure type(options_t) function decode_options(job, iprint) result(res)
-   !! Decode the digits of `job` and `iprint`.
-
-      use odrpack_core, only: set_flags
-
-      integer, intent(in) :: job
-         !! Variable controlling problem initialization and computational method.
-      integer, intent(in) :: iprint
-         !! Print control variable, without default values.
-
-      call set_flags(job, res%restart, res%initd, res%dovcv, res%redoj, res%anajac, res%cdjac, &
-                     res%chkjac, res%isodr, res%implicit)
-
-      res%print_initial = mod(iprint, 10000)/1000
-      res%print_iter = mod(iprint, 1000)/100
-      res%print_freq = mod(iprint, 100)/10
-      res%print_final = mod(iprint, 10)
-
-   end function decode_options
 
    subroutine bind_workspace( &
       ws, n, m, q, np, ldwe, ld2we, isodr, rwork, iwork)

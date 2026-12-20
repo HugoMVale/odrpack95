@@ -27,6 +27,8 @@ their module are no longer accessible, nor exported by the shared library: `chec
 diagonal (`job = 2` and `job = 4`), the only ones needed. Fits take about 5 to 13% less time if the model is fast to evaluate.
 * **Internal procedures**: `check_inputs` (in `odrpack_core`), `print_errors` and `print_error_inputs` (in `odrpack_reports`) no longer
 check or report array dimensions, and have fewer arguments. `odr` already checked the dimensions before calling them.
+* **Internal procedures**: `set_flags` (in `odrpack_core`) was replaced by the function `decode_options`, which returns the options encoded
+in `job` and `iprint` as a value of type `options_t`.
 
 ### Added
 

@@ -7,12 +7,12 @@ module odrpack_core
    private
 
    ! Types and interfaces
-   public :: fcn_t, odrpack_model
+   public :: fcn_t, odrpack_model, options_t
 
    ! Procedures used by the other modules of the library
-   public :: check_inputs, check_jac, derstep, eta_fcn, eval_jac, fctrw, hstep, loc_iwork, &
-             loc_rwork, move_beta, pack_vec, ppf_tstudent, scale_beta, scale_delta, scale_mat, &
-             select_row, set_flags, trust_region_bounded, unpack_vec, vcv_beta, workspace_dimensions
+   public :: check_inputs, check_jac, decode_options, derstep, eta_fcn, eval_jac, fctrw, hstep, &
+             loc_iwork, loc_rwork, move_beta, pack_vec, ppf_tstudent, scale_beta, scale_delta, &
+             scale_mat, select_row, trust_region_bounded, unpack_vec, vcv_beta, workspace_dimensions
 
    ! Procedures that are only public for the unit tests
    public :: check_jac_value, esubi, fctr, jac_cdiff, jac_fwdiff, lcstep, scale_vec, set_ifix, &
@@ -66,6 +66,43 @@ module odrpack_core
       procedure(fcn_t), nopass, pointer :: fcn => null()
       type(c_ptr) :: data = c_null_ptr
    end type
+
+   type :: options_t
+   !! Options encoded in the digits of `job` and `iprint`.
+      logical :: restart
+         !! Variable designating whether the call is a restart (`.true.`) or not (`.false.`).
+      logical :: initd
+         !! Variable designating whether `delta` is to be initialized to zero (`.true.`) or to the
+         !! values already in the work space (`.false.`).
+      logical :: dovcv
+         !! Variable designating whether the covariance matrix is to be computed (`.true.`) or not
+         !! (`.false.`).
+      logical :: redoj
+         !! Variable designating whether the Jacobian matrix is to be recomputed for the
+         !! computation of the covariance matrix (`.true.`) or not (`.false.`).
+      logical :: anajac
+         !! Variable designating whether the Jacobians are supplied by the user (`.true.`) or
+         !! computed by finite differences (`.false.`).
+      logical :: cdjac
+         !! Variable designating whether the Jacobians are computed by central differences
+         !! (`.true.`) or by forward differences (`.false.`).
+      logical :: chkjac
+         !! Variable designating whether the user-supplied Jacobians are to be checked (`.true.`)
+         !! or not (`.false.`).
+      logical :: isodr
+         !! Variable designating whether the solution is by ODR (`.true.`) or by OLS (`.false.`).
+      logical :: implicit
+         !! Variable designating whether the solution is by implicit ODR (`.true.`) or explicit
+         !! ODR (`.false.`).
+      integer :: print_initial
+         !! Level of the initial summary.
+      integer :: print_iter
+         !! Level of the iteration reports.
+      integer :: print_freq
+         !! Number of iterations between iteration reports.
+      integer :: print_final
+         !! Level of the final summary.
+   end type options_t
 
 contains
 
@@ -1366,37 +1403,13 @@ contains
 
    end subroutine fctrw
 
-   pure subroutine set_flags( &
-      job, restart, initd, dovcv, redoj, anajac, cdjac, chkjac, isodr, implicit)
-   !! Set flags indicating conditions specified by `job`.
+   pure type(options_t) function decode_options(job, iprint) result(res)
+   !! Decode the digits of `job` and `iprint`.
 
       integer, intent(in) :: job
          !! Variable controlling problem initialization and computational method.
-      logical, intent(out) :: restart
-         !! Variable designating whether the call is a restart (`.true.`) or not (`.false.`).
-      logical, intent(out) :: initd
-         !! Variable designating whether `delta` is to be initialized to zero (`.true.`)
-         !! or to the first `n` by `m` elements of array `rwork` (`.false.`).
-      logical, intent(out) :: dovcv
-         !! Variable designating whether the covariance matrix is to be computed (`.true.`)
-         !! or not (`.false.`).
-      logical, intent(out) :: redoj
-         !! Variable designating whether the Jacobian matrix is to be recomputed for the
-         !! computation of the covariance matrix (`.true.`) or not (`.false.`).
-      logical, intent(out) :: anajac
-         !! Variable designating whether the Jacobians are computed by finite differences
-         !! (`.false.`) or not (`.true.`).
-      logical, intent(out) :: cdjac
-         !! Variable designating whether the Jacobians are computed by central differences
-         !! (`.true.`) or by forward differences (`.false.`).
-      logical, intent(out) :: chkjac
-         !! Variable designating whether the user-supplied Jacobians are to be checked
-         !! (`.true.`) or not (`.false.`).
-      logical, intent(out) :: isodr
-         !! Variable designating whether the solution is by ODR (`.true.`) or by OLS (`.false.`).
-      logical, intent(out) :: implicit
-         !! Variable designating whether the solution is by implicit ODR (`.true.`)
-         !! or explicit ODR (`.false.`).
+      integer, intent(in) :: iprint
+         !! Print control variable, without default values.
 
       ! Local scalars
       integer :: digits(4), i
@@ -1407,17 +1420,22 @@ contains
 
       digits = [(mod(max(job, 0)/10**(i - 1), 10), i=1, 4)]
 
-      restart = job >= 10000
-      initd = digits(4) == 0
-      dovcv = digits(3) <= 1
-      redoj = digits(3) == 0
-      anajac = digits(2) >= 2
-      cdjac = digits(2) == 1
-      chkjac = digits(2) == 2
-      isodr = digits(1) <= 1
-      implicit = digits(1) == 1
+      res%restart = job >= 10000
+      res%initd = digits(4) == 0
+      res%dovcv = digits(3) <= 1
+      res%redoj = digits(3) == 0
+      res%anajac = digits(2) >= 2
+      res%cdjac = digits(2) == 1
+      res%chkjac = digits(2) == 2
+      res%isodr = digits(1) <= 1
+      res%implicit = digits(1) == 1
 
-   end subroutine set_flags
+      res%print_initial = mod(iprint, 10000)/1000
+      res%print_iter = mod(iprint, 1000)/100
+      res%print_freq = mod(iprint, 100)/10
+      res%print_final = mod(iprint, 10)
+
+   end function decode_options
 
    real(dp) pure function hstep(itype, neta, i, j, stp, ldstp) result(res)
    !! Set relative step size for finite difference derivatives.
