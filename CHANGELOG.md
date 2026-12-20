@@ -3,7 +3,7 @@
 Notable changes in each release, most recent first. For older releases, see the
 [release page](https://github.com/HugoMVale/odrpack95/releases).
 
-## Unreleased
+## 3.5.0 (2026-12-20)
 
 Fits that ended normally with 3.4.0 give the same parameters, unless a case listed below applies. However, `info`, the standard
 deviations, the number of function evaluations and the texts of the reports can differ. Programs that check for exact values of
