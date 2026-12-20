@@ -1652,10 +1652,11 @@ contains
          end if
 
       case (7)
-         ! Errors in JOB
+         ! Missing arguments
          if (d2 /= 0) write (lunerr, 5000)
          if (d3 /= 0) write (lunerr, 5100)
          if (d4 /= 0) write (lunerr, 5200)
+         if (d5 /= 0) write (lunerr, 5300)
 
       case (8)
          ! Errors in array allocation
@@ -1755,6 +1756,8 @@ contains
          (/' ERROR :  JOB requires the optional argument RWORK and RWORK is not present.')
 5200  format &
          (/' ERROR :  JOB requires the optional argument IWORK and IWORK is not present.')
+5300  format &
+         (/' ERROR :  The model function MODEL%FCN is not given.')
 6000  format &
          (/' ERROR :  LOWER(K) > UPPER(K) for some K.'/ &
            '          Adjust the bounds so that LOWER(K) <= UPPER(K) holds for all K.')
@@ -2220,10 +2223,13 @@ contains
                      "or a discontinuity in the derivatives")
             call add_questionable(causes)
          case (7)
-            call add(causes, "`job` inconsistent with passed arguments")
+            if (digits(1) == 0 .or. any(digits(2:4) /= 0)) then
+               call add(causes, "`job` inconsistent with passed arguments")
+            end if
             if (digits(4) /= 0) call add(causes, "`delta` not present")
             if (digits(3) /= 0) call add(causes, "`rwork` not present")
             if (digits(2) /= 0) call add(causes, "`iwork` not present")
+            if (digits(1) /= 0) call add(causes, "model function not given")
          case (8)
             if (digits(4) /= 0) call add(causes, "array allocation failed for `tempret`")
             if (digits(3) /= 0) call add(causes, "array allocation failed for `rwork`")

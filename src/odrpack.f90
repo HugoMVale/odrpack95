@@ -392,10 +392,11 @@ contains
          return
       end if
 
-      ! Check that necessary arguments are passed for JOB
+      ! Check that the model function and the arguments necessary for JOB are passed
       if (.not. opt%initd .and. .not. present(delta)) info_ = info_ + 1000
       if (opt%restart .and. .not. present(rwork)) info_ = info_ + 100
       if (opt%restart .and. .not. present(iwork)) info_ = info_ + 10
+      if (.not. associated(model%fcn)) info_ = info_ + 1
       if (info_ /= 0) then
          info_ = info_ + 70000
          call finish_with_input_error()

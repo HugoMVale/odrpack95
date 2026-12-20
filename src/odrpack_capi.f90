@@ -1,8 +1,8 @@
 module odrpack_capi
    !! C-bindings for 'odrpack'.
 
-   use iso_c_binding, only: c_bool, c_char, c_double, c_f_pointer, c_int, c_null_char, &
-                            c_ptr, c_size_t, c_null_ptr, c_funptr, c_f_procpointer
+   use iso_c_binding, only: c_associated, c_bool, c_char, c_double, c_f_pointer, c_int, &
+                            c_null_char, c_ptr, c_size_t, c_null_ptr, c_funptr, c_f_procpointer
    implicit none
 
    interface
@@ -140,7 +140,8 @@ contains
       type(odrpack_model) :: model
       procedure(fcn_t), pointer :: fcn_ptr
 
-      call c_f_procpointer(fcn, fcn_ptr)
+      nullify (fcn_ptr)
+      if (c_associated(fcn)) call c_f_procpointer(fcn, fcn_ptr)
 
       model%fcn => fcn_ptr
       model%data = data
@@ -268,7 +269,8 @@ contains
       type(odrpack_model) :: model
       procedure(fcn_t), pointer :: fcn_ptr
 
-      call c_f_procpointer(fcn, fcn_ptr)
+      nullify (fcn_ptr)
+      if (c_associated(fcn)) call c_f_procpointer(fcn, fcn_ptr)
 
       model%fcn => fcn_ptr
       model%data = data

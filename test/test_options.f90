@@ -1000,6 +1000,7 @@ contains
 
       use odrpack_reports, only: print_error_inputs
 
+      type(odrpack_model) :: no_model
       real(dp) :: beta(np), stpd(n, m)
       integer :: job, info, unit_err, unit_rpt
 
@@ -1043,6 +1044,19 @@ contains
       call odr(model, n, m, q, np, beta, y, x, stpd=stpd, iprint=1, lunerr=unit_err, info=info)
       call check(info == 32000, 'messages, stpd')
       call check(has_line(unit_err, ' ERROR :  STPD(I,J) <= 0 for some I'), 'messages, stpd, text')
+      close (unit_err)
+
+      ! No model function
+      open (newunit=unit_err, status='scratch')
+      do job = 0, 2
+         beta = start
+         call odr(no_model, n, m, q, np, beta, y, x, job=job, iprint=1, lunerr=unit_err, info=info)
+         call check(info == 70001 .and. all(abs(beta - start) <= 0.0_dp), 'messages, no model')
+      end do
+      call check(has_line(unit_err, ' ERROR :  The model function MODEL%FCN is not given.'), &
+                 'messages, no model, text')
+      call odr(no_model, n, m, q, np, beta, y, x, job=1000, iprint=0, info=info)
+      call check(info == 71001, 'messages, no model and no delta')
       close (unit_err)
 
       ! A failed allocation cannot be provoked with `odr`

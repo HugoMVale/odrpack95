@@ -21,6 +21,9 @@ program test_stop_message
               "or a discontinuity in the derivatives; problem is not full rank at solution.")
    call check(70110, "Fatal errors detected: `job` inconsistent with passed arguments; "// &
               "`rwork` not present; `iwork` not present.")
+   call check(70001, "Fatal errors detected: model function not given.")
+   call check(71001, "Fatal errors detected: `job` inconsistent with passed arguments; "// &
+              "`delta` not present; model function not given.")
    call check(91100, "Fatal errors detected: `upper(i) < lower(i)` for some `i`; "// &
               "initial `beta` outside of bounds.")
 

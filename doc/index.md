@@ -86,7 +86,7 @@ digit. For example, `info = 1001` means convergence, but the derivatives given b
 | 50300 | The model changed `fjacd` in an OLS fit |
 | 60000 | Numerical error, often caused by poor scales or weights, or by a discontinuity in the derivatives. The digits of questionable results can be added |
 | 60001 | The finite difference steps did not fit between the bounds during the iterations |
-| 70000 | Arguments needed for `job` are missing: `+ 1000` for `delta`, `+ 100` for `rwork`, `+ 10` for `iwork` |
+| 70000 | Arguments are missing: `+ 1000` for `delta`, `+ 100` for `rwork` and `+ 10` for `iwork`, if needed for `job`; `+ 1` for the model function |
 | 80000 | Arrays could not be allocated: `+ 1000` for internal arrays, `+ 100` for `rwork`, `+ 10` for `iwork`. The value added can be a multiple |
 | 90000 | Invalid bounds: `+ 1000` for `upper < lower`, `+ 100` if `beta` starts outside the bounds, `+ 10` if they are too close to estimate `ndigit`, `+ 20` if they are too close for finite differences |
 | 100000 | Arrays with incorrect dimensions: the sum of `1` (`beta`), `2` (`y`), `4` (`x`), `8` (`delta`), `16` (`we`), `32` (`wd`), `64` (`ifixb`), `128` (`ifixx`), `256` (`stpb`), `512` (`stpd`), `1024` (`sclb`), `2048` (`scld`), `4096` (`rwork`), `8192` (`iwork`), `16384` (`upper`) and `32768` (`lower`) |

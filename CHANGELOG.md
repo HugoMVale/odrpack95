@@ -13,6 +13,8 @@ deviations, the number of function evaluations and the texts of the reports can 
 
 * **Reports**: The final report no longer shows confidence intervals if there are no degrees of freedom (e.g. `n = np`). They had a width
 of zero. A note is printed instead.
+* **Error codes**: If no model function is given, `odr` returns the new code `info = 70001`, also from C if `fcn` is NULL. Previously,
+the program crashed. The last digit can be added to the other codes for missing arguments (e.g. `71001`).
 * **Stop messages**: The messages returned by `stop_message_c` list all conditions encoded in `info`, instead of only the first
 one, and cover the codes for arrays with incorrect dimensions. Some texts were corrected. Messages can be longer than before (up to
 about 310 characters).

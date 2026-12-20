@@ -157,7 +157,7 @@ static void test_bounds(void) {
 static void test_invalid_input(void) {
     int n = 0, m = 1, q = 1, np = 2;
     int ldwe = 1, ld2we = 1, ldwd = 1, ld2wd = 1, ldifx = 1, ldstpd = 1, ldscld = 1;
-    double x[1] = {0.0}, y[1] = {0.0}, beta[2] = {1.0, 1.0};
+    double x[2] = {0.0, 1.0}, y[2] = {0.0, 1.0}, beta[2] = {1.0, 1.0};
     int zero = 0;
     int info = 0;
 
@@ -172,6 +172,19 @@ static void test_invalid_input(void) {
                NULL, NULL, NULL, &info);
 
     CHECK(info >= 10000 && info < 20000);  // fatal error: invalid dimensions
+
+    n = 2;
+    odr_long_c(NULL, NULL,
+               &n, &m, &q, &np, &ldwe, &ld2we, &ldwd, &ld2wd, &ldifx, &ldstpd, &ldscld,
+               &zero, &zero,
+               beta, y, x,
+               NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+               NULL, NULL, NULL,
+               NULL, NULL,
+               NULL, NULL, NULL, NULL, NULL, NULL,
+               NULL, NULL, NULL, &info);
+
+    CHECK(info == 70001);  // fatal error: no model function
 }
 
 int main(void) {
