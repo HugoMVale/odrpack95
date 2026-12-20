@@ -126,7 +126,8 @@ jobs:
       - name: Test with Coverage
         run: |
           meson setup build_coverage --buildtype=debug -Dblas_option=refblas -Db_coverage=true \
-            -Dfortran_args=-fprofile-abs-path -Dc_args=-fprofile-abs-path \
+            -Dfortran_args="-fprofile-abs-path -fprofile-update=atomic" \
+            -Dc_args="-fprofile-abs-path -fprofile-update=atomic" \
             -Dbuild_tests=true -Dbuild_examples=true
           meson compile -C build_coverage
           meson test -C build_coverage --print-errorlogs
