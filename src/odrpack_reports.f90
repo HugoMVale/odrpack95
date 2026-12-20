@@ -1521,7 +1521,7 @@ contains
 1100  format &
          (//' The correct form of the call statement is '// &
            '       call odr'/ &
-           '      +     (fcn,'/ &
+           '      +     (model,'/ &
            '      +     n, m, q, np,'/ &
            '      +     beta,'/ &
            '      +     y, x,'/ &

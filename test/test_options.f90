@@ -1044,6 +1044,7 @@ contains
       call odr(model, n, m, q, np, beta, y, x, stpd=stpd, iprint=1, lunerr=unit_err, info=info)
       call check(info == 32000, 'messages, stpd')
       call check(has_line(unit_err, ' ERROR :  STPD(I,J) <= 0 for some I'), 'messages, stpd, text')
+      call check(has_line(unit_err, '(model,'), 'messages, call statement')
       close (unit_err)
 
       ! No model function
