@@ -42,6 +42,7 @@ program test_core
    call test_scaling()
    call test_set_ifix()
    call test_move_beta()
+   call test_workspace_dimensions()
    call test_check_inputs()
    call test_narrow_bounds()
    call test_status_jacobian()
@@ -362,6 +363,48 @@ contains
       call check(abs(beta(1) - expected) <= tol, 'move_beta, beta')
 
    end subroutine move
+
+   subroutine test_workspace_dimensions()
+   !! `workspace_dimensions` has its own formulas, which must agree with the layout of the arrays.
+
+      use odrpack_core, only: loc_iwork, loc_rwork, workspace_dimensions
+      integer, parameter :: sizes(5) = [1, 2, 3, 4, 17]
+      integer :: i, j, k, l, n, m, q, np, lrwork, liwork, idx(52)
+      logical :: isodr, equal
+
+      equal = .true.
+      do i = 1, 2*size(sizes)
+         n = sizes((i + 1)/2)
+         isodr = mod(i, 2) == 0
+         do j = 1, size(sizes)
+            m = sizes(j)
+            do k = 1, size(sizes)
+               q = sizes(k)
+               do l = 1, size(sizes)
+                  np = sizes(l)
+                  call workspace_dimensions(n, m, q, np, isodr, lrwork, liwork)
+                  ! The last location is the smallest acceptable length
+                  call loc_iwork(m, q, np, &
+                                 idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), &
+                                 idx(9), idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), &
+                                 idx(17), idx(18), idx(19), idx(20), idx(21), idx(22), idx(23))
+                  equal = equal .and. liwork == idx(23)
+                  call loc_rwork(n, m, q, np, n, q, isodr, &
+                                 idx(1), idx(2), idx(3), idx(4), idx(5), idx(6), idx(7), idx(8), &
+                                 idx(9), idx(10), idx(11), idx(12), idx(13), idx(14), idx(15), idx(16), &
+                                 idx(17), idx(18), idx(19), idx(20), idx(21), idx(22), idx(23), idx(24), &
+                                 idx(25), idx(26), idx(27), idx(28), idx(29), idx(30), idx(31), idx(32), &
+                                 idx(33), idx(34), idx(35), idx(36), idx(37), idx(38), idx(39), idx(40), &
+                                 idx(41), idx(42), idx(43), idx(44), idx(45), idx(46), idx(47), idx(48), &
+                                 idx(49), idx(50), idx(51), idx(52))
+                  equal = equal .and. lrwork == idx(52)
+               end do
+            end do
+         end do
+      end do
+      call check(equal, 'workspace_dimensions, layout')
+
+   end subroutine test_workspace_dimensions
 
    subroutine test_check_inputs()
    !! Error codes of `check_inputs`. `odr` checks the problem size and the shapes of the arrays.
