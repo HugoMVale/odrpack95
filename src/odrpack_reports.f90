@@ -48,7 +48,7 @@ contains
    end subroutine print_header
 
    impure subroutine print_reports &
-      (ipr, lunrpt, &
+      (ipr, lunrpt, opt, &
        head, printpen, firstitr, didvcv, iflag, &
        n, m, np, q, npp, nnzw, &
        msgb, msgd, beta, y, x, delta, &
@@ -62,12 +62,14 @@ contains
        tau, pnorm, alpha, f, rcond, irank, info, istop)
    !! Generate computation reports.
 
-      use odrpack_core, only: decode_options, options_t
+      use odrpack_core, only: options_t
 
       integer, intent(in) :: ipr
          !! Variable indicating what is to be printed.
       integer, intent(in) :: lunrpt
          !! Logical unit number used for computation reports.
+      type(options_t), intent(in) :: opt
+         !! Options encoded in `job` and `iprint`.
       logical, intent(inout) :: head
          !! Variable designating whether the heading is to be printed (`.true.`) or not (`.false.`).
       logical, intent(in) :: printpen
@@ -194,15 +196,12 @@ contains
 
       ! Local scalars
       real(dp) :: penalty
-      type(options_t) :: opt
       character(len=3) :: typ
 
       ! Variable Definitions (alphabetically)
-      !  OPT:      The options encoded in JOB.
       !  PENALTY:  The penalty parameter for an implicit model.
       !  TYP:      The string "ODR" or "OLS".
 
-      opt = decode_options(job, 0)
       penalty = abs(we(1, 1, 1))
 
       if (head) then
@@ -218,9 +217,7 @@ contains
       if (iflag == 1) then
          write (lunrpt, 1200) typ
          call print_report_initial &
-            (ipr, lunrpt, &
-             opt%anajac, opt%cdjac, opt%chkjac, opt%initd, opt%restart, opt%isodr, opt%implicit, &
-             opt%dovcv, opt%redoj, &
+            (ipr, lunrpt, opt, &
              msgb(1), msgb(2), msgd(1), msgd(2), n, m, np, q, npp, nnzw, x, &
              ifixx, ldifx, delta, wd, ldwd, ld2wd, tt, ldtt, stpd, ldstpd, &
              y, we, ldwe, ld2we, penalty, beta, ifixb, ssf, stpb, lower, &
@@ -243,8 +240,7 @@ contains
 
          write (lunrpt, 1400) typ
          call print_report_final &
-            (ipr, lunrpt, &
-             opt%isodr, opt%implicit, didvcv, opt%dovcv, opt%redoj, opt%anajac, &
+            (ipr, lunrpt, opt, didvcv, &
              n, m, np, q, npp, &
              info, niter, nfev, njev, irank, rcond, istop, &
              wss(1), wss(2), wss(3), penalty, rvar, idf, &
@@ -263,8 +259,7 @@ contains
    end subroutine print_reports
 
    impure subroutine print_report_initial &
-      (ipr, lunrpt, &
-       anajac, cdjac, chkjac, initd, restart, isodr, implicit, dovcv, redoj, &
+      (ipr, lunrpt, opt, &
        msgb1, msgb, msgd1, msgd, &
        n, m, np, q, npp, nnzw, &
        x, ifixx, ldifx, delta, wd, ldwd, ld2wd, tt, ldtt, stpd, ldstpd, &
@@ -273,37 +268,14 @@ contains
    !! Generate initial summary report.
 
       use odrpack_kinds, only: zero
-      use odrpack_core, only: hstep
+      use odrpack_core, only: hstep, options_t
 
       integer, intent(in) :: ipr
          !! Value indicating the report to be printed.
       integer, intent(in) :: lunrpt
          !! Logical unit number for the computation reports.
-      logical, intent(in) :: anajac
-         !! Variable designating whether the Jacobians are computed by finite differences
-         !! (`.false.`) or not (`.true.`).
-      logical, intent(in) :: cdjac
-         !! Variable designating whether the Jacobians are computed by central differences
-         !! (`.true.`) or forward differences (`.false.`).
-      logical, intent(in) :: chkjac
-         !! Variable designating whether the user-supplied Jacobians are to be checked
-         !! (`.true.`) or not (`.false.`).
-      logical, intent(in) :: initd
-         !! Variable designating whether `delta` is initialized to zero (`.true.`)
-         !! or to the values in the first `n` by `m` elements of array `rwork` (`.false.`).
-      logical, intent(in) :: restart
-         !! Variable designating whether the call is a restart (`.true.`) or not (`.false.`).
-      logical, intent(in) :: isodr
-         !! Variable designating whether the solution is by ODR (`.true.`) or by OLS (`.false.`).
-      logical, intent(in) :: implicit
-         !! Variable designating whether the solution is by implicit ODR (`.true.`)
-         !! or explicit ODR (`.false.`).
-      logical, intent(in) :: dovcv
-         !! Variable designating whether the covariance matrix is to be computed (`.true.`)
-         !! or not (`.false.`).
-      logical, intent(in) :: redoj
-         !! Variable designating whether the Jacobian matrix is to be recomputed for the
-         !! computation of the covariance matrix (`.true.`) or not (`.false.`).
+      type(options_t), intent(in) :: opt
+         !! Options encoded in `job` and `iprint`.
       integer, intent(in) :: msgb1
          !! Error checking results for the Jacobian with respect to `beta`.
       integer, intent(in) :: msgb(q, np)
@@ -432,13 +404,13 @@ contains
          write (jobc, '(I0)') job
       end if
       write (lunrpt, 1100) trim(jobc)
-      if (restart) then
+      if (opt%restart) then
          write (lunrpt, 1110) job1
       else
          write (lunrpt, 1111) job1
       end if
-      if (isodr) then
-         if (initd) then
+      if (opt%isodr) then
+         if (opt%initd) then
             write (lunrpt, 1120) job2
          else
             write (lunrpt, 1121) job2
@@ -446,9 +418,9 @@ contains
       else
          write (lunrpt, 1122) job2, job5
       end if
-      if (dovcv) then
+      if (opt%dovcv) then
          write (lunrpt, 1130) job3
-         if (redoj) then
+         if (opt%redoj) then
             write (lunrpt, 1131)
          else
             write (lunrpt, 1132)
@@ -456,9 +428,9 @@ contains
       else
          write (lunrpt, 1133) job3
       end if
-      if (anajac) then
+      if (opt%anajac) then
          write (lunrpt, 1140) job4
-         if (chkjac) then
+         if (opt%chkjac) then
             if (msgb1 >= 1 .or. msgd1 >= 1) then
                write (lunrpt, 1141)
             else
@@ -467,13 +439,13 @@ contains
          else
             write (lunrpt, 1143)
          end if
-      elseif (cdjac) then
+      elseif (opt%cdjac) then
          write (lunrpt, 1144) job4
       else
          write (lunrpt, 1145) job4
       end if
-      if (isodr) then
-         if (implicit) then
+      if (opt%isodr) then
+         if (opt%implicit) then
             write (lunrpt, 1150) job5
          else
             write (lunrpt, 1151) job5
@@ -492,24 +464,24 @@ contains
       write (lunrpt, 1400) sstol, partol, int_text(maxit, 5)
 
       ! Print initial sum of squares
-      if (implicit) then
+      if (opt%implicit) then
          write (lunrpt, 1500) wssdel
-         if (isodr) then
+         if (opt%isodr) then
             write (lunrpt, 1510) wss, wsseps, penalty
          end if
       else
          write (lunrpt, 1600) wss
-         if (isodr) then
+         if (opt%isodr) then
             write (lunrpt, 1610) wssdel, wsseps
          end if
       end if
 
       if (ipr >= 2) then
 
-         assess = chkjac .and. (msgb1 >= 1 .or. msgd1 >= 1)
+         assess = opt%chkjac .and. (msgb1 >= 1 .or. msgd1 >= 1)
          if (assess) then
             titles = ['Derivative', 'Assessment', '          ']
-         elseif (anajac) then
+         elseif (opt%anajac) then
             titles = ' '
          else
             titles = ['Derivative', ' Step Size', '    (STPB)']
@@ -520,7 +492,7 @@ contains
          write (lunrpt, 4100) titles
          do j = 1, np
             sclb = merge(abs(ssf(1)), ssf(j), ssf(1) < zero)
-            if (.not. anajac) then
+            if (.not. opt%anajac) then
                deriv = step_size(1, j, stpb, 1)
             elseif (assess) then
                deriv = assessment(msgb(:, j))
@@ -532,8 +504,8 @@ contains
          end do
 
          ! Print explanatory variable data
-         if (isodr) then
-            if (.not. (assess .or. anajac)) titles(3) = '    (STPD)'
+         if (opt%isodr) then
+            if (.not. (assess .or. opt%anajac)) titles(3) = '    (STPD)'
             write (lunrpt, 2010)
             write (lunrpt, 2100) titles
          else
@@ -543,8 +515,8 @@ contains
          do j = 1, m
             do i = 1, n, max(n - 1, 1)
                label = index_label(i, j, m)
-               if (isodr) then
-                  if (.not. anajac) then
+               if (opt%isodr) then
+                  if (.not. opt%anajac) then
                      deriv = step_size(i, j, stpd, ldstpd)
                   elseif (assess .and. i == 1) then
                      deriv = assessment(msgd(:, j))
@@ -563,7 +535,7 @@ contains
          end do
 
          ! Print response variable data and observation error weights
-         if (.not. implicit) then
+         if (.not. opt%implicit) then
             write (lunrpt, 3000)
             write (lunrpt, 3100)
             do l = 1, q
@@ -764,7 +736,7 @@ contains
          real(dp), intent(in) :: stp(ldstp, *)
             !! Relative step sizes.
 
-         write (res, '(1P, E13.5)') hstep(merge(1, 0, cdjac), neta, i, j, stp, ldstp)
+         write (res, '(1P, E13.5)') hstep(merge(1, 0, opt%cdjac), neta, i, j, stp, ldstp)
 
       end function step_size
 
@@ -947,8 +919,7 @@ contains
    end subroutine print_report_iter
 
    impure subroutine print_report_final &
-      (ipr, lunrpt, &
-       isodr, implicit, didvcv, dovcv, redoj, anajac, &
+      (ipr, lunrpt, opt, didvcv, &
        n, m, np, q, npp, &
        info, niter, nfev, njev, irank, rcond, istop, &
        wss, wssdel, wsseps, penalty, rvar, idf, &
@@ -956,29 +927,17 @@ contains
        lower, upper)
    !! Generate final summary report.
 
-      use odrpack_core, only: ppf_tstudent
+      use odrpack_core, only: options_t, ppf_tstudent
 
       integer, intent(in) :: ipr
          !! Variable indicating what is to be printed.
       integer, intent(in) :: lunrpt
          !! Logical unit number used for computation reports.
-      logical, intent(in) :: isodr
-         !! Variable designating whether the solution is by ODR (`.true.`) or by OLS (`.false.`).
-      logical, intent(in) :: implicit
-         !! Variable designating whether the solution is by implicit ODR (`.true.`)
-         !! or explicit ODR (`.false.`).
+      type(options_t), intent(in) :: opt
+         !! Options encoded in `job` and `iprint`.
       logical, intent(in) :: didvcv
          !! Variable designating whether the covariance matrix was computed (`.true.`)
          !! or not (`.false.`).
-      logical, intent(in) :: dovcv
-         !! Variable designating whether the covariance matrix was to be computed
-         !! (`.true.`) or not (`.false.`).
-      logical, intent(in) :: redoj
-         !! Variable designating whether the Jacobian matrix is to be recomputed for the
-         !! computation of the covariance matrix (`.true.`) or not (`.false.`).
-      logical, intent(in) :: anajac
-         !! Variable designating whether the Jacobians are computed by finite differences
-         !! (`.false.`) or not (`.true.`).
       integer, intent(in) :: n
          !! Number of observations.
       integer, intent(in) :: m
@@ -1103,20 +1062,20 @@ contains
       ! Print misc. stopping info
       write (lunrpt, 1300) int_text(niter, 5)
       write (lunrpt, 1310) int_text(nfev, 5)
-      if (anajac) write (lunrpt, 1320) int_text(njev, 5)
+      if (opt%anajac) write (lunrpt, 1320) int_text(njev, 5)
       write (lunrpt, 1330) irank
       write (lunrpt, 1340) rcond
       write (lunrpt, 1350) int_text(istop, 5)
 
       ! Print final sum of squares
-      if (implicit) then
+      if (opt%implicit) then
          write (lunrpt, 2000) wssdel
-         if (isodr) then
+         if (opt%isodr) then
             write (lunrpt, 2010) wss, wsseps, penalty
          end if
       else
          write (lunrpt, 2100) wss
-         if (isodr) then
+         if (opt%isodr) then
             write (lunrpt, 2110) wssdel, wsseps
          end if
       end if
@@ -1140,9 +1099,9 @@ contains
                write (lunrpt, 8500) j, beta(j), lower(j), upper(j), status(ifixb2(j))
             end if
          end do
-         if (.not. redoj) write (lunrpt, 7310)
+         if (.not. opt%redoj) write (lunrpt, 7310)
       else
-         if (dovcv) then
+         if (opt%dovcv) then
             if (d1 <= 5) then
                write (lunrpt, 7410)
             else
@@ -1170,15 +1129,15 @@ contains
 
       if (ipr == 1) return
 
-      neps = merge(0, q, implicit)
-      ndelta = merge(m, 0, isodr)
+      neps = merge(0, q, opt%implicit)
+      ndelta = merge(m, 0, opt%isodr)
 
-      if (neps + ndelta <= 4 .and. (isodr .or. q >= 2)) then
+      if (neps + ndelta <= 4 .and. (opt%isodr .or. q >= 2)) then
 
          ! Print EPSILON's and DELTA's together in a table, as there are few columns
-         if (implicit) then
+         if (opt%implicit) then
             write (lunrpt, 4100)
-         elseif (isodr) then
+         elseif (opt%isodr) then
             write (lunrpt, 4110)
          else
             write (lunrpt, 4120)

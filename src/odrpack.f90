@@ -1729,7 +1729,7 @@ contains
          ncopies = merge(2, 1, level >= 3 .and. ws%lunrpt /= ludflt)
 
          do i = 1, ncopies
-            call print_reports(ipr(i), lunit(i), &
+            call print_reports(ipr(i), lunit(i), opt, &
                                head, printpen, firstitr, didvcv, stage, &
                                n, m, np, q, ws%npp, ws%nnzw, &
                                ws%msgb, ws%msgd, beta, y, x, ws%delta, &
