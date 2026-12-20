@@ -9,6 +9,19 @@ module odrpack_reports
 
 contains
 
+   pure function int_length(i) result(res)
+   !! Number of characters needed to write an integer.
+
+      integer, intent(in) :: i
+         !! Integer.
+      integer :: res
+      character(len=11) :: digits
+
+      write (digits, '(I0)') i
+      res = len_trim(digits)
+
+   end function int_length
+
    pure function int_text(i, width) result(res)
    !! Text for an integer, aligned to the right. Longer numbers take more space than `width`.
    !! The result has a length known to the caller (not deferred), because gfortran keeps the
@@ -24,19 +37,6 @@ contains
       res = adjustr(res)
 
    end function int_text
-
-   pure function int_length(i) result(res)
-   !! Number of characters needed to write an integer.
-
-      integer, intent(in) :: i
-         !! Integer.
-      integer :: res
-      character(len=11) :: digits
-
-      write (digits, '(I0)') i
-      res = len_trim(digits)
-
-   end function int_length
 
    impure subroutine print_header(head, lunit)
    !! Print report heading.
