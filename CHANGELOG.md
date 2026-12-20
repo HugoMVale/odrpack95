@@ -23,6 +23,8 @@ shared library. They were only used internally; use `loc_rwork` and `loc_iwork` 
 their module are no longer accessible, nor exported by the shared library: `check_jac_curv`, `check_jac_fp`, `check_jac_zero`, `fpvb`,
 `fpvd`, `ppf_normal`, `trust_region` and `vevtr`, and `print_error_derivative`, `print_error_fcn`, `print_report_final`,
 `print_report_initial` and `print_report_iter`. Names that these modules import, such as `dp`, must be taken from their own modules.
+* **Internal procedures**: `solve_trl` (in `odrpack_core`) only solves systems with upper triangular matrices without zeros on the
+diagonal (`job = 2` and `job = 4`), the only ones needed. Fits take about 5 to 13% less time if the model is fast to evaluate.
 
 ### Added
 
@@ -90,8 +92,6 @@ evaluations and degrees of freedom above 99999 (9999 for iterations in the itera
 above 999. They are now printed in full.
 * **Reports**: If the starting values were returned because they are an exact solution, or because the computations were stopped, the
 final report gave `MAXIT=0` as the reason.
-* **Triangular systems**: `solve_trl` (in `odrpack_core`) read out of bounds with `job = 3`, and did not set all unknowns of zero
-diagonal elements to zero with `job = 2`. Fits are not affected.
 * **Bounds**: If `beta` was out of bounds, errors in the scales or step sizes (`info = 3xxxx`) were hidden by `info = 90100`. They are
 now reported first.
 * **Bounds**: Fits with equal or very close bounds on a fixed parameter were rejected (`info = 90020`), although no derivative is needed.

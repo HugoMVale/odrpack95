@@ -101,46 +101,31 @@ contains
    end subroutine test_ppf_tstudent
 
    subroutine test_solve_trl()
-   !! Solve systems with all combinations of zero and nonzero diagonal elements. The unknowns
-   !! of the zero elements are set to zero; the others satisfy their equations. The elements that
-   !! must not be used (other triangle, additional row of T and element of B) are very large.
+   !! Solve systems with an upper triangular matrix and with its transpose. The elements that must
+   !! not be used (lower triangle, additional row of T and element of B) are very large.
 
       use odrpack_core, only: solve_trl
-      integer, parameter :: n = 3
+      integer, parameter :: nmax = 3, jobs(2) = [2, 4]
       real(dp), parameter :: unused = 1.0e30_dp
-      real(dp) :: t(n + 1, n), a(n, n), b(n), x(n + 1)
-      integer :: i, j, job, mask
-      logical :: lower
+      real(dp) :: t(nmax + 1, nmax), a(nmax, nmax), b(nmax), x(nmax + 1)
+      integer :: i, j, k, n
 
       b = [4.0_dp, -3.0_dp, 7.0_dp]
-      do job = 1, 4
-         lower = job == 1 .or. job == 3
-         do mask = 0, 2**n - 1
+      do n = 1, nmax
+         do k = 1, size(jobs)
             t = unused
             a = 0.0_dp
             do j = 1, n
-               do i = 1, n
-                  if (i == j) then
-                     a(i, j) = merge(1.0_dp + j, 0.0_dp, btest(mask, j - 1))
-                  elseif (lower .eqv. i > j) then
-                     a(i, j) = i + 0.5_dp*j
-                  else
-                     cycle
-                  end if
+               do i = 1, j
+                  a(i, j) = merge(1.0_dp + j, i + 0.5_dp*j, i == j)
                   t(i, j) = a(i, j)
                end do
             end do
-            if (job >= 3) a = transpose(a)
-            x(1:n) = b
-            x(n + 1) = unused
-            call solve_trl(n, t, n + 1, x(1:n), job)
-            do j = 1, n
-               if (btest(mask, j - 1)) then
-                  call check(abs(dot_product(a(j, :), x(1:n)) - b(j)) <= tol, 'solve_trl, equation')
-               else
-                  call check(abs(x(j)) <= 0.0_dp, 'solve_trl, zero diagonal')
-               end if
-            end do
+            if (jobs(k) == 4) a = transpose(a)
+            x = unused
+            x(1:n) = b(1:n)
+            call solve_trl(n, t, nmax + 1, x(1:n), jobs(k))
+            call check(all(abs(matmul(a(1:n, 1:n), x(1:n)) - b(1:n)) <= tol), 'solve_trl')
          end do
       end do
 
