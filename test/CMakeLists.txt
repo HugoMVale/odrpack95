@@ -18,8 +18,6 @@ if(NOT (BUILD_SHARED AND WIN32 AND CMAKE_Fortran_COMPILER_ID STREQUAL "LLVMFlang
     )
 endif()
 
-get_filename_component(PROJECT_SOURCE_DIR_ABS "${CMAKE_SOURCE_DIR}" ABSOLUTE)
-
 # Helpers shared by the tests
 add_library(test_utils STATIC test_utils.f90)
 target_link_libraries(test_utils PUBLIC odrpack95)
@@ -32,8 +30,4 @@ foreach(t IN LISTS tests)
     target_link_libraries(${testname} PRIVATE test_utils)
 
     add_test(NAME ${t} COMMAND ${testname})
-
-    set_tests_properties(${t} PROPERTIES
-        WORKING_DIRECTORY "${PROJECT_SOURCE_DIR_ABS}"
-    )
 endforeach()
