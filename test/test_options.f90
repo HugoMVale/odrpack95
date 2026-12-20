@@ -195,6 +195,7 @@ program test_options
    call test_print_levels()
    call test_report_one_observation()
    call test_report_large_numbers()
+   call test_report_many_rows()
    call test_report_many_columns()
 
    close (lun)
@@ -1225,6 +1226,45 @@ contains
       close (unit)
 
    end subroutine test_report_large_numbers
+
+   subroutine test_report_many_rows()
+   !! Numbers of rows and degrees of freedom with more than five digits are printed in full.
+
+      integer, parameter :: nl = 100001
+      type(odrpack_model) :: line
+      real(dp), allocatable :: xl(:, :), yl(:, :)
+      real(dp) :: beta(1)
+      integer :: k, info, unit
+
+      allocate (xl(nl, 1), yl(nl, 1))
+      line%fcn => fcn_line
+      ! The last row is the first one without zeros, and is used to check the derivatives
+      xl = 0.0_dp
+      xl(nl, 1) = 2.0_dp
+      do k = 1, nl
+         yl(k, 1) = 2*xl(k, 1) + 0.01_dp*mod(k, 3)
+      end do
+      open (newunit=unit, status='scratch')
+      beta = 1.0_dp
+      call odr(line, nl, 1, 1, 1, beta, yl, xl, job=22, iprint=1002, lunrpt=unit, lunerr=unit, &
+               info=info)
+      call check(info >= 1 .and. info <= 3, 'many rows, info')
+      call check(has_line(unit, '            N = 100001          (number with nonzero weight = 100001)'), &
+                 'many rows, n')
+      call check(has_line(unit, 'of observation 100001'), 'many rows, derivative check')
+      call check(has_line(unit, '           100001'), 'many rows, index')
+      call check(.not. has_line(unit, '**,') .and. .not. has_line(unit, '= **'), 'many rows, asterisks')
+      close (unit)
+
+      ! Rows without zeros count as degrees of freedom
+      xl = 2.0_dp
+      open (newunit=unit, status='scratch')
+      beta = 1.0_dp
+      call odr(line, nl, 1, 1, 1, beta, yl, xl, job=2, iprint=1, lunrpt=unit, lunerr=unit, info=info)
+      call check(has_line(unit, 'Degrees of Freedom               =100000'), 'many rows, degrees of freedom')
+      close (unit)
+
+   end subroutine test_report_many_rows
 
    subroutine test_report_many_columns()
    !! Column and response numbers with more than two digits are printed in full in the long initial

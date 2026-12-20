@@ -9,6 +9,21 @@ module odrpack_reports
 
 contains
 
+   pure function int_text(i, width) result(res)
+   !! Text for an integer, aligned to the right. Longer numbers take more space than `width`.
+
+      integer, intent(in) :: i
+         !! Integer.
+      integer, intent(in) :: width
+         !! Minimum width.
+      character(len=:), allocatable :: res
+      character(len=11) :: digits
+
+      write (digits, '(I0)') i
+      res = repeat(' ', max(width - len_trim(digits), 0))//trim(digits)
+
+   end function int_text
+
    impure subroutine print_header(head, lunit)
    !! Print report heading.
 
@@ -417,7 +432,8 @@ contains
       !  TITLES:  The three lines of the heading of the column DERIV.
 
       ! Print problem size specification
-      write (lunrpt, 1000) n, nnzw, q, m, np, npp
+      write (lunrpt, 1000) int_text(n, 5), int_text(nnzw, 5), int_text(q, 5), int_text(m, 5), &
+         int_text(np, 5), int_text(npp, 5)
 
       ! Print control values
       job1 = job/10000
@@ -489,7 +505,7 @@ contains
       write (lunrpt, 1300) taufac
 
       ! Print stopping criteria
-      write (lunrpt, 1400) sstol, partol, maxit
+      write (lunrpt, 1400) sstol, partol, int_text(maxit, 5)
 
       ! Print initial sum of squares
       if (implicit) then
@@ -580,12 +596,12 @@ contains
 
 1000  format &
          (/' --- Problem Size:'/ &
-           '            N = ', I5, &
-           '          (number with nonzero weight = ', I5, ')'/ &
-           '            Q = ', I5/ &
-           '            M = ', I5/ &
-           '           NP = ', I5, &
-           '          (number unfixed = ', I5, ')')
+           '            N = ', A, &
+           '          (number with nonzero weight = ', A, ')'/ &
+           '            Q = ', A/ &
+           '            M = ', A/ &
+           '           NP = ', A, &
+           '          (number unfixed = ', A, ')')
 1100  format &
          (/' --- Control Values:'/ &
            '          JOB = ', A/ &
@@ -653,7 +669,7 @@ contains
            '   (sum of squares stopping tolerance)'/ &
            '       PARTOL = ', 1P, E12.2, &
            '   (parameter stopping tolerance)'/ &
-           '        MAXIT = ', I5, &
+           '        MAXIT = ', A, &
            '          (maximum number of iterations)')
 1500  format &
          (/' --- Initial Sum of Squared Weighted Deltas =', &
@@ -871,25 +887,25 @@ contains
          ratio = zero
       end if
       if (ipr == 1) then
-         write (lunrpt, 1141) niter, nfev, wss, actred, prered, &
+         write (lunrpt, 1141) int_text(niter, 4), nfev, wss, actred, prered, &
             ratio, gn
       else
          j = 1
          k = min(3, np)
          if (j == k) then
-            write (lunrpt, 1141) niter, nfev, wss, actred, prered, &
-               ratio, gn, j, beta(j)
+            write (lunrpt, 1141) int_text(niter, 4), nfev, wss, actred, prered, &
+               ratio, gn, int_text(j, 3), beta(j)
          else
-            write (lunrpt, 1142) niter, nfev, wss, actred, prered, &
-               ratio, gn, j, k, (beta(l), l=j, k)
+            write (lunrpt, 1142) int_text(niter, 4), nfev, wss, actred, prered, &
+               ratio, gn, int_text(j, 3), int_text(k, 3), (beta(l), l=j, k)
          end if
          if (np > 3) then
             do j = 4, np, 3
                k = min(j + 2, np)
                if (j == k) then
-                  write (lunrpt, 1151) j, beta(j)
+                  write (lunrpt, 1151) int_text(j, 3), beta(j)
                else
-                  write (lunrpt, 1152) j, k, (beta(l), l=j, k)
+                  write (lunrpt, 1152) int_text(j, 3), int_text(k, 3), (beta(l), l=j, k)
                end if
             end do
          end if
@@ -936,13 +952,13 @@ contains
 1133  format &
          (/' Penalty Parameter Value = ', 1P, E10.1)
 1141  format &
-         (1X, I4, I8, 1X, 1P, E12.5, 2E13.4, E11.3, 3X, A3, 7X, I3, 3E16.8)
+         (1X, A, I8, 1X, 1P, E12.5, 2E13.4, E11.3, 3X, A3, 7X, A, 3E16.8)
 1142  format &
-         (1X, I4, I8, 1X, 1P, E12.5, 2E13.4, E11.3, 3X, A3, 1X, I3, ' To', I3, 3E16.8)
+         (1X, A, I8, 1X, 1P, E12.5, 2E13.4, E11.3, 3X, A3, 1X, A, ' To', A, 3E16.8)
 1151  format &
-         (76X, I3, 1P, E16.8)
+         (76X, A, 1P, E16.8)
 1152  format &
-         (70X, I3, ' To', I3, 1P, 3E16.8)
+         (70X, A, ' To', A, 1P, 3E16.8)
 
    end subroutine print_report_iter
 
@@ -1101,12 +1117,12 @@ contains
       end if
 
       ! Print misc. stopping info
-      write (lunrpt, 1300) niter
-      write (lunrpt, 1310) nfev
-      if (anajac) write (lunrpt, 1320) njev
+      write (lunrpt, 1300) int_text(niter, 5)
+      write (lunrpt, 1310) int_text(nfev, 5)
+      if (anajac) write (lunrpt, 1320) int_text(njev, 5)
       write (lunrpt, 1330) irank
       write (lunrpt, 1340) rcond
-      write (lunrpt, 1350) istop
+      write (lunrpt, 1350) int_text(istop, 5)
 
       ! Print final sum of squares
       if (implicit) then
@@ -1121,7 +1137,7 @@ contains
          end if
       end if
       if (didvcv) then
-         write (lunrpt, 2200) sqrt(rvar), idf
+         write (lunrpt, 2200) sqrt(rvar), int_text(idf, 5)
       end if
 
       ! Print estimated BETA's, and, if, full rank, their standard errors
@@ -1184,18 +1200,18 @@ contains
             ('      DELTA(I,', j, ')', j=1, ndelta)
          write (lunrpt, '()')
          do i = 1, n
-            write (lunrpt, 4130) i, f(i, 1:neps), delta(i, 1:ndelta)
+            write (lunrpt, 4130) int_text(i, 5), f(i, 1:neps), delta(i, 1:ndelta)
          end do
 
       else
 
          ! Print EPSILON's and DELTA's separately
          do l = 1, neps
-            write (lunrpt, 4200) l
+            write (lunrpt, 4200) int_text(l, 3)
             call print_vector(f(:, l))
          end do
          do j = 1, ndelta
-            write (lunrpt, 4300) j
+            write (lunrpt, 4300) int_text(j, 3)
             call print_vector(delta(:, j))
          end do
 
@@ -1277,13 +1293,13 @@ contains
           '                               incorrectly specified', &
           ' user input.')
 1300  format &
-         ('        NITER = ', I5, &
+         ('        NITER = ', A, &
           '          (number of iterations)')
 1310  format &
-         ('         NFEV = ', I5, &
+         ('         NFEV = ', A, &
           '          (number of function evaluations)')
 1320  format &
-         ('         NJEV = ', I5, &
+         ('         NJEV = ', A, &
           '          (number of jacobian evaluations)')
 1330  format &
          ('        IRANK = ', I5, &
@@ -1292,7 +1308,7 @@ contains
          ('        RCOND = ', 1P, E12.2, &
           '   (inverse condition number)')
 1350  format &
-         ('        ISTOP = ', I5, &
+         ('        ISTOP = ', A, &
           '          (returned by user from', &
           ' subroutine FCN)')
 2000  format &
@@ -1309,7 +1325,7 @@ contains
           '         Sum of Squared Weighted Epsilons = ', 1P, E17.8)
 2200  format &
          (/' --- Residual Standard Deviation          = ', 1P, E17.8/ &
-           '         Degrees of Freedom               =', I5)
+           '         Degrees of Freedom               =', A)
 3000  format &
          (/' --- Estimated BETA(J), J = 1, ..., NP:')
 4100  format &
@@ -1320,11 +1336,11 @@ contains
          (/' --- Estimated EPSILON(I), I = 1, ..., N:')
 4125  format &
          (/'         I', *(A, I1, A))
-4130  format(5X, I5, 1P, 5E16.8)
+4130  format(5X, A, 1P, 5E16.8)
 4200  format &
-         (/' --- Estimated EPSILON(I,', I3, '), I = 1, ..., N:')
+         (/' --- Estimated EPSILON(I,', A, '), I = 1, ..., N:')
 4300  format &
-         (/' --- Estimated DELTA(I,', I3, '), I = 1, ..., N:')
+         (/' --- Estimated DELTA(I,', A, '), I = 1, ..., N:')
 7300  format &
          (/'                     BETA      LOWER     UPPER      S.D. ', &
            ' ___ 95% Confidence ___'/ &
@@ -1401,9 +1417,9 @@ contains
          do i = 1, size(v), 4
             k = min(i + 3, size(v))
             if (i == k) then
-               write (lunrpt, 8100) i, v(i)
+               write (lunrpt, 8100) int_text(i, 5), v(i)
             else
-               write (lunrpt, 8200) i, k, v(i:k)
+               write (lunrpt, 8200) int_text(i, 5), int_text(k, 5), v(i:k)
             end if
          end do
 
@@ -1412,9 +1428,9 @@ contains
 7200     format &
             (/'           Index           Value -------------->'/)
 8100     format &
-            (11X, I5, 1P, E16.8)
+            (11X, A, 1P, E16.8)
 8200     format &
-            (3X, I5, ' to', I5, 1P, 4E16.8)
+            (3X, A, ' to', A, 1P, 4E16.8)
 
       end subroutine print_vector
 
@@ -1947,7 +1963,7 @@ contains
       do l = 1, q
 
          write (resp, merge('(I2)', '(I0)', l <= 99)) l
-         write (lunerr, 2100) trim(resp), nrow
+         write (lunerr, 2100) trim(resp), int_text(nrow, 5)
          write (lunerr, 2200)
 
          do i = 1, np
@@ -1958,15 +1974,15 @@ contains
                flag = ' '
             end if
             if (k <= -1) then
-               write (lunerr, 3100) i
+               write (lunerr, 3100) int_text(i, 3)
             elseif (k == 0) then
-               write (lunerr, 3200) i, fjacb(nrow, i, l), diff(l, i), flag
+               write (lunerr, 3200) int_text(i, 3), fjacb(nrow, i, l), diff(l, i), flag
             elseif (k == 8) then
-               write (lunerr, 3400) i, fjacb(nrow, i, l), flag, k
+               write (lunerr, 3400) int_text(i, 3), fjacb(nrow, i, l), flag, k
             elseif (k == 9) then
-               write (lunerr, 3500) i, flag, k
+               write (lunerr, 3500) int_text(i, 3), flag, k
             elseif (k >= 1) then
-               write (lunerr, 3300) i, fjacb(nrow, i, l), diff(l, i), flag, &
+               write (lunerr, 3300) int_text(i, 3), fjacb(nrow, i, l), diff(l, i), flag, &
                   k
             end if
          end do
@@ -2015,7 +2031,7 @@ contains
 
       ! Print out row of explanatory variable which was checked.
 
-      write (lunerr, 8100) nrow
+      write (lunerr, 8100) int_text(nrow, 5)
 
       do j = 1, m
          label = element('X(', j)
@@ -2027,22 +2043,22 @@ contains
 1000  format &
          (//' *** Derivative checking report for fit by method of ', A3, &
            ' ***'/)
-2100  format(/'     For response ', A, ' of observation ', I5/)
+2100  format(/'     For response ', A, ' of observation ', A/)
 2200  format('                      ', '         User', &
              '               ', '                '/ &
              '                      ', '     Supplied', &
              '     Relative', '    Derivative '/ &
              '        Derivative WRT', '        Value', &
              '   Difference', '    Assessment '/)
-3100  format('             BETA(', I3, ')', '       ---   ', &
+3100  format('             BETA(', A, ')', '       ---   ', &
              '       ---   ', '    Unchecked')
-3200  format('             BETA(', I3, ')', 1P, 2E13.2, 3X, A1, &
+3200  format('             BETA(', A, ')', 1P, 2E13.2, 3X, A1, &
              'Verified')
-3300  format('             BETA(', I3, ')', 1P, 2E13.2, 3X, A1, &
+3300  format('             BETA(', A, ')', 1P, 2E13.2, 3X, A1, &
              'Questionable (see note ', I1, ')')
-3400  format('             BETA(', I3, ')', 1P, 1E13.2, 13X, 3X, A1, &
+3400  format('             BETA(', A, ')', 1P, 1E13.2, 13X, 3X, A1, &
              'Questionable (see note ', I1, ')')
-3500  format('             BETA(', I3, ')', 1P, 13X, 13X, 3X, A1, &
+3500  format('             BETA(', A, ')', 1P, 13X, 13X, 3X, A1, &
              'Small bounds (see note ', I1, ')')
 4100  format(A, '       ---   ', &
              '       ---   ', '    Unchecked')
@@ -2116,7 +2132,7 @@ contains
            I5)
 8100  format &
          (/'     Row number at which derivatives were checked        ', &
-           I5// &
+           A// &
            '       -values of the explanatory variables at this row'/)
 8110  format &
          (A, 1X, 1P, 3E16.8)
@@ -2133,8 +2149,8 @@ contains
             !! Column.
          character(len=len(name) + 16) :: res
 
-         write (res, '(A, '//merge('I2', 'I5', nrow <= 99)//', ",", '// &
-                merge('I2', 'I0', j <= 99)//', ")")') name, nrow, j
+         write (res, '(A, A, ",", A, ")")') name, int_text(nrow, merge(2, 5, nrow <= 99)), &
+            int_text(j, 2)
          res = adjustr(res)
 
       end function element

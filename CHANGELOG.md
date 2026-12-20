@@ -80,6 +80,9 @@ derivatives are checked if it is above 99. The message for `info = 6xxxx` had a 
 incorrect values of `stpd` had a misplaced space.
 * **Reports**: Asterisks were printed instead of the column numbers of `x` and `y` above 99, in the long initial report and in the report
 of the derivative check.
+* **Reports**: Asterisks were printed instead of numbers that did not fit into their columns: numbers of rows, iterations, function
+evaluations and degrees of freedom above 99999 (9999 for iterations in the iteration report), and numbers of parameters and columns
+above 999. They are now printed in full.
 * **Triangular systems**: `solve_trl` (in `odrpack_core`) read out of bounds with `job = 3`, and did not set all unknowns of zero
 diagonal elements to zero with `job = 2`. Fits are not affected.
 * **Bounds**: If `beta` was out of bounds, errors in the scales or step sizes (`info = 3xxxx`) were hidden by `info = 90100`. They are
