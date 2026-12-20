@@ -185,6 +185,7 @@ program test_options
    call test_many_responses()
    call test_negative_ifixb()
    call test_fixed_x()
+   call test_start_at_zero()
    call test_start_at_bounds()
    call test_equal_bounds()
    call test_fixed_at_bounds()
@@ -202,6 +203,7 @@ program test_options
    call test_report_no_change()
    call test_report_no_freedom()
    call test_report_many_columns()
+   call test_report_narrow_bounds()
 
    close (lun)
 
@@ -617,6 +619,10 @@ contains
          call check(any(mod(info_ref, 1000) == [1, 2, 3]) .and. info == info_ref, &
                     'negative ifixb, info')
          call check(all(abs(beta - ref) <= 0.0_dp), 'negative ifixb, solution')
+         ! If the first element is negative, the others do not matter
+         beta = start
+         call odr(model, n, m, q, np, beta, y, x, ifixb=[-1, 0], job=jobs(k), iprint=0, info=info)
+         call check(info == info_ref .and. all(abs(beta - ref) <= 0.0_dp), 'negative first ifixb')
       end do
 
    end subroutine test_negative_ifixb
@@ -664,6 +670,25 @@ contains
       end do
 
    end subroutine test_fixed_x
+
+   subroutine test_start_at_zero()
+   !! The precision of the model can be estimated if all its values are zero.
+
+      type(odrpack_model) :: line
+      real(dp) :: beta(1), xl(5, 1)
+      integer :: j, info
+
+      line%fcn => fcn_line
+      xl(:, 1) = [1.0_dp, 2.0_dp, 3.0_dp, 4.0_dp, 5.0_dp]
+      do j = 0, 2, 2
+         ! ODR and OLS
+         beta = 0.0_dp
+         call odr(line, 5, 1, 1, 1, beta, 2*xl, xl, job=j, iprint=0, info=info)
+         call check(converged(info), 'start at zero, info', info)
+         call check(abs(beta(1) - 2.0_dp) <= 1.0e-6_dp, 'start at zero, solution')
+      end do
+
+   end subroutine test_start_at_zero
 
    subroutine test_start_at_bounds()
    !! Near the bounds, the finite difference steps are moved inwards.
@@ -856,19 +881,34 @@ contains
    !! Codes returned for invalid values of the arguments.
 
       real(dp) :: beta(np), we(1, q, q), wen(n, q, q), wd(1, m, m), wdn(n, m, m), bad(np), far(np)
-      real(dp) :: bad_d(1, m)
+      real(dp) :: bad_d(1, m), ones(n, m)
       integer :: info, k
 
       bad = [1.0_dp, -1.0_dp]
       bad_d = reshape(bad, [1, m])
       far = 100.0_dp
+      beta = start
+
+      ! Problem size
+      call odr(model, 0, 0, -1, 0, beta, y, x, iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 11111, 'n, m, np and q')
+
+      ! Arguments required by JOB
+      call odr(model, n, m, q, np, beta, y, x, job=10000, iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 70110, 'restart without rwork and iwork')
+      call odr(model, n, m, q, np, beta, y, x, job=1000, iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 71000, 'initialized delta without delta')
 
       ! Scales
-      beta = start
       call odr(model, n, m, q, np, beta, y, x, sclb=bad, iprint=1, lunrpt=lun, lunerr=lun, info=info)
       call check(info == 30100, 'sclb')
       call odr(model, n, m, q, np, beta, y, x, scld=bad_d, iprint=1, lunrpt=lun, lunerr=lun, info=info)
       call check(info == 30200, 'scld')
+      ! Zero is not allowed either, in any row
+      ones = 1.0_dp
+      ones(n, m) = 0.0_dp
+      call odr(model, n, m, q, np, beta, y, x, scld=ones, iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 30200, 'scld, last row')
       call odr(model, n, m, q, np, beta, y, x, scld=spread(bad, 1, n), sclb=bad, iprint=1, &
                lunrpt=lun, lunerr=lun, info=info)
       call check(info == 30300, 'sclb and scld')
@@ -878,6 +918,11 @@ contains
       call check(info == 31000, 'stpb')
       call odr(model, n, m, q, np, beta, y, x, stpd=bad_d, iprint=1, lunrpt=lun, lunerr=lun, info=info)
       call check(info == 32000, 'stpd')
+      call odr(model, n, m, q, np, beta, y, x, stpd=ones, iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 32000, 'stpd, last row')
+      call odr(model, n, m, q, np, beta, y, x, stpd=ones, scld=ones, iprint=1, lunrpt=lun, &
+               lunerr=lun, info=info)
+      call check(info == 32200, 'stpd and scld')
       call odr(model, n, m, q, np, beta, y, x, stpb=bad, stpd=spread(bad, 1, n), sclb=bad, &
                iprint=1, lunrpt=lun, lunerr=lun, info=info)
       call check(info == 33100, 'stpb, stpd and sclb')
@@ -922,9 +967,17 @@ contains
       call check(info == 30010, 'we, matrix')
       call odr(model, n, m, q, np, beta, y, x, we=wen, iprint=1, lunrpt=lun, lunerr=lun, info=info)
       call check(info == 30010, 'we, matrix per observation')
+      we(1, q, q) = -1.0_dp
+      call odr(model, n, m, q, np, beta, y, x, we=we, iprint=1, lunrpt=lun, lunerr=lun, info=info)
+      call check(info == 30010, 'we, matrix with a negative diagonal element')
       call odr(model, n, m, q, np, beta, y, x, we=reshape(bad, [1, 1, q]), iprint=1, lunrpt=lun, &
                lunerr=lun, info=info)
       call check(info == 30010, 'we, diagonal')
+      wen = 1.0_dp
+      wen(n, 1, q) = -1.0_dp
+      call odr(model, n, m, q, np, beta, y, x, we=wen(:, 1:1, :), iprint=1, lunrpt=lun, lunerr=lun, &
+               info=info)
+      call check(info == 30010, 'we, diagonal per observation')
       wen = 0.0_dp
       wen(1, 1, :) = 1.0_dp
       call odr(model, n, m, q, np, beta, y, x, we=wen(:, 1:1, :), iprint=1, lunrpt=lun, lunerr=lun, &
@@ -941,6 +994,10 @@ contains
       call odr(model, n, m, q, np, beta, y, x, wd=reshape([1.0_dp, 0.0_dp], [1, 1, m]), iprint=1, &
                lunrpt=lun, lunerr=lun, info=info)
       call check(info == 30001, 'wd, diagonal')
+      wdn(n, 1, m) = -1.0_dp
+      call odr(model, n, m, q, np, beta, y, x, wd=wdn(:, 1:1, :), iprint=1, lunrpt=lun, lunerr=lun, &
+               info=info)
+      call check(info == 30001, 'wd, diagonal per observation')
       call odr(model, n, m, q, np, beta, y, x, we=we, wd=wd, iprint=1, lunrpt=lun, lunerr=lun, info=info)
       call check(info == 30011, 'we and wd')
 
@@ -1111,6 +1168,13 @@ contains
          open (newunit=unit, status='scratch')
          call odr(model, n, m, q, np, a1, y, a2, we=a3, lower=a1, iprint=iprint, lunerr=unit, info=info)
          call check(info == 100000 + 1 + 4 + 16 + 32768, 'shapes, info')
+         close (unit)
+
+         ! Only the last dimension is wrong
+         open (newunit=unit, status='scratch')
+         call odr(model, n, m, q, np, beta, y, x, we=a3(1:1, 1:1, 1:1), wd=a3(1:1, 1:1, 1:1), &
+                  iprint=iprint, lunerr=unit, info=info)
+         call check(info == 100000 + 16 + 32, 'shapes, last dimension')
          close (unit)
       end do
 
@@ -1345,5 +1409,24 @@ contains
       close (unit)
 
    end subroutine test_report_many_columns
+
+   subroutine test_report_narrow_bounds()
+   !! If the bounds are too narrow to check a derivative, this is reported, and the fit goes on.
+
+      real(dp), parameter :: width(np) = [1.0e-6_dp, 10.0_dp]
+      real(dp) :: beta(np)
+      integer :: info, unit
+
+      open (newunit=unit, status='scratch')
+      beta = start
+      call odr(model, n, m, q, np, beta, y, x, job=20, ndigit=12, lower=start - width, &
+               upper=start + width, iprint=1001, lunrpt=unit, lunerr=unit, info=info)
+      call check(info/1000 == 1 .and. converged(mod(info, 1000)), 'narrow bounds, info', info)
+      call check(all(abs(beta - start) <= width), 'narrow bounds, solution')
+      call check(has_line(unit, 'A=1 ==> derivatives are questionable.'), 'narrow bounds, reason')
+      call check(has_line(unit, 'Small bounds (see note 9)'), 'narrow bounds, derivative check')
+      close (unit)
+
+   end subroutine test_report_narrow_bounds
 
 end program test_options

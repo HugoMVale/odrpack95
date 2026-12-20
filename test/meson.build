@@ -11,7 +11,6 @@ tests = [
 # runtime is linked statically into both the program and the DLL, so units cannot be shared.
 if not (get_option('build_shared') and os == 'windows' and fc.get_id() == 'llvm-flang')
   tests += [
-    'error_detection',
     'solution',
     'abnormal_stop',
     'scaling',

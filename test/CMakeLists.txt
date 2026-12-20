@@ -11,7 +11,6 @@ set(tests
 # runtime is linked statically into both the program and the DLL, so units cannot be shared.
 if(NOT (BUILD_SHARED AND WIN32 AND CMAKE_Fortran_COMPILER_ID STREQUAL "LLVMFlang"))
     list(APPEND tests
-        error_detection
         solution
         abnormal_stop
         scaling

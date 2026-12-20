@@ -44,7 +44,6 @@ program test_core
    call test_set_ifix()
    call test_move_beta()
    call test_workspace_dimensions()
-   call test_check_inputs()
    call test_narrow_bounds()
    call test_status_jacobian()
    call test_status_start()
@@ -380,52 +379,6 @@ contains
       call check(equal, 'workspace_dimensions, layout')
 
    end subroutine test_workspace_dimensions
-
-   subroutine test_check_inputs()
-   !! Error codes of `check_inputs`. `odr` checks the problem size and the shapes of the arrays.
-
-      integer, parameter :: n = 5
-
-      ! Valid inputs, with the smallest and with the full leading dimensions
-      call inputs(1, 1, [1, 1], 0, 0, 0)
-      call inputs(n, n, [1, 1], 0, 0, 0)
-      ! Some and all parameters fixed. A negative first element means that none is fixed
-      call inputs(1, 1, [0, 1], 0, 0, 0)
-      call inputs(1, 1, [-1, 0], 0, 0, 0)
-      call inputs(1, 1, [0, 0], 0, 0, 10010)
-      ! Zero in the last element of SCLD and STPD
-      call inputs(1, 1, [1, 1], 1, 0, 30200)
-      call inputs(n, 1, [1, 1], n, 0, 30200)
-      call inputs(1, 1, [1, 1], 0, 1, 32000)
-      call inputs(1, n, [1, 1], 0, n, 32000)
-      call inputs(n, n, [1, 1], n, n, 32200)
-
-   end subroutine test_check_inputs
-
-   subroutine inputs(ldscld, ldstpd, ifixb, izero_scld, izero_stpd, expected)
-   !! Check the code returned by `check_inputs`. The given row of the last column of `scld` and
-   !! `stpd` is set to zero, unless it is 0.
-
-      use odrpack_core, only: check_inputs
-      integer, intent(in) :: ldscld, ldstpd, ifixb(2), izero_scld, izero_stpd, expected
-      integer, parameter :: n = 5, m = 2
-      real(dp) :: beta(2), big(2), scl(2), scld(ldscld, m), stpd(ldstpd, m)
-      integer :: info
-
-      beta = 1.0_dp
-      big = huge(1.0_dp)
-      scl = -1.0_dp
-      scld = 1.0_dp
-      stpd = 1.0_dp
-      if (izero_scld > 0) scld(izero_scld, m) = 0.0_dp
-      if (izero_stpd > 0) stpd(izero_stpd, m) = 0.0_dp
-      ! The value on entry does not matter
-      info = -1
-      call check_inputs(n, m, 2, .true., .false., beta, ifixb, &
-                        scl, scld, ldscld, scl, stpd, ldstpd, info, -big, big)
-      call check(info == expected, 'check_inputs')
-
-   end subroutine inputs
 
    subroutine test_narrow_bounds()
    !! The step does not fit between the bounds, in any direction.
