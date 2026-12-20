@@ -20,5 +20,12 @@ foreach example : examples
         workdir: meson.project_build_root(),
         suite: 'examples',
       )
+    else
+      test(
+        'example@0@'.format(example),
+        exe,
+        workdir: meson.project_build_root(),
+        suite: 'examples',
+      )
     endif
 endforeach

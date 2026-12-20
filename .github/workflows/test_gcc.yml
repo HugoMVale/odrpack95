@@ -9,7 +9,7 @@ jobs:
     steps:
     
       - name: Set up Fortran
-        uses: gha3mi/setup-fortran-conda@latest
+        uses: gha3mi/setup-fortran-conda@v0.18.4
         with:
           compiler: gfortran
           compiler-version: 14
@@ -37,7 +37,7 @@ jobs:
                 
     steps:
       - name: Set up Fortran
-        uses: gha3mi/setup-fortran-conda@latest
+        uses: gha3mi/setup-fortran-conda@v0.18.4
         with:
           compiler: ${{ matrix.compiler }}
           compiler-version: ${{ matrix.compiler-version }}
@@ -61,10 +61,6 @@ jobs:
           meson setup build_shared -Dbuild_shared=true -Dblas_option=refblas -Dbuild_tests=true
           meson compile -C build_shared
           meson test -C build_shared --print-errorlogs
-
-      - name: Run Examples (Release)
-        run: |
-          ./build_release/example/example5
 
   runtime_checks:
     runs-on: ubuntu-latest
@@ -116,6 +112,30 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./coverage.xml
           verbose: false
+
+  cmake:
+    runs-on: ubuntu-latest
+    needs: test_quick
+    strategy:
+      fail-fast: false
+      matrix:
+        shared: ["ON", "OFF"]
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran cmake
+
+      - name: Test with CMake
+        run: |
+          cmake -B build_cmake -DBUILD_SHARED=${{ matrix.shared }} -DBLAS_OPTION=refblas \
+            -DBUILD_TESTS=ON -DBUILD_EXAMPLES=ON
+          cmake --build build_cmake --parallel
+          ctest --test-dir build_cmake --output-on-failure
 
   # Use the installed library, without the source code
   install:
