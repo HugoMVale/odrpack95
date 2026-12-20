@@ -4,7 +4,6 @@ on: [push, pull_request, workflow_dispatch]
 
 jobs:
 
-  # Quick test in Ubuntu with fpm
   test_quick:
     runs-on: ubuntu-latest
     steps:
@@ -23,8 +22,7 @@ jobs:
           flang --version
           fpm test --profile debug --compiler flang-new
         
-  # Matrix test with meson
-  test_matrix:
+  test_matrix_meson:
     name: ${{ matrix.os }}-${{ matrix.compiler }}-${{ matrix.compiler-version }}
     runs-on: ${{ matrix.os }}
     needs: test_quick
@@ -61,7 +59,3 @@ jobs:
           meson setup build_shared --backend=ninja -Dbuild_shared=true -Dblas_option=refblas -Dbuild_tests=true
           meson compile -C build_shared
           meson test -C build_shared --print-errorlogs
-
-   
-# fpm+windows+flang: fails  
-# flang-new: error: unsupported option '-fPIC' for target 'x86_64-pc-windows-msvc'
