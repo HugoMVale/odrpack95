@@ -30,6 +30,9 @@ their module are no longer accessible, nor exported by the shared library: `chec
 with `stop_message_c`.
 * **Installation**: Meson and CMake now also install the C header and the Fortran modules, and Meson the static library. Previously,
 the installed library could not be used without the source code.
+* **Documentation**: The values of `job`, `iprint` and `info` are explained in [doc/index.md](/doc/index.md). The descriptions of `vcv`
+now tell that it must still be multiplied by the residual variance, and those of `rwork` and `iwork` that their sizes must be exact.
+The README has an example.
 
 ### Fixed
 

@@ -1600,7 +1600,8 @@ contains
       integer, intent(out) :: sdi
          !! Starting location in array `rwork` of array `sd(np)`.
       integer, intent(out) :: vcvi
-         !! Starting location in array `rwork` of array `vcv(np**2)`.
+         !! Starting location in array `rwork` of array `vcv(np**2)`, the covariance matrix before it
+         !! is multiplied by `rvar`.
       integer, intent(out) :: rvari
          !! Location in array `rwork` of variable `rvar`.
       integer, intent(out) :: wssi
@@ -3346,7 +3347,8 @@ contains
        wrk6, omega, u, qraux, jpvt, &
        s, t, irank, rcond, rss, idf, rvar, ifixb, &
        wrk1, wrk2, wrk3, wrk4, wrk5, wrk, lwrk, istopc)
-   !! Compute covariance matrix of estimated parameters.
+   !! Compute covariance matrix of estimated parameters. The matrix must still be multiplied by the
+   !! residual variance `rvar`, which is already included in the standard deviations.
 
       use odrpack_kinds, only: zero
       use linpack, only: dpodi

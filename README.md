@@ -53,6 +53,55 @@ are not affected by the bounds: a parameter at a bound is still treated as free.
 * **Computations stopped during the iterations** (e.g., by the user). The values returned are those of the best point found
 so far, instead of those of the last point tried.
 
+## Usage
+
+This program fits `y = b1*exp(b2*x)` to data with errors in both `x` and `y`:
+
+```fortran
+module model_m
+   use iso_c_binding, only: c_ptr
+   use iso_fortran_env, only: dp => real64
+   implicit none
+contains
+   subroutine fcn(n, m, q, np, ldifx, beta, xplusd, ifixb, ifixx, ideval, &
+                  f, fjacb, fjacd, istop, data)
+      integer, intent(in) :: n, m, q, np, ldifx, ideval, ifixb(np), ifixx(ldifx, m)
+      real(dp), intent(in) :: beta(np), xplusd(n, m)
+      real(dp), intent(out) :: f(n, q), fjacb(n, np, q), fjacd(n, m, q)
+      integer, intent(out) :: istop
+      type(c_ptr), intent(in), value :: data
+
+      istop = 0
+      if (mod(ideval, 10) > 0) f(:, 1) = beta(1)*exp(beta(2)*xplusd(:, 1))
+   end subroutine fcn
+end module model_m
+
+program main
+   use iso_fortran_env, only: dp => real64
+   use odrpack, only: odr, odrpack_model, stop_message
+   use model_m, only: fcn
+   implicit none
+   type(odrpack_model) :: model
+   real(dp) :: beta(2), x(4, 1), y(4, 1)
+   integer :: info
+
+   model%fcn => fcn
+   x(:, 1) = [0.982_dp, 1.998_dp, 4.978_dp, 6.01_dp]
+   y(:, 1) = [2.7_dp, 7.4_dp, 148.0_dp, 403.0_dp]
+   beta = [2.0_dp, 0.5_dp]  ! starting values
+
+   call odr(model, n=4, m=1, q=1, np=2, beta=beta, y=y, x=x, iprint=0, info=info)
+
+   print *, beta
+   print *, info, stop_message(info)
+end program main
+```
+
+* [Options and results](/doc/index.md) explains the options `job` and `iprint`, the values of `info`, and how to get further results
+such as the standard deviations.
+* The [examples](/example) show how to give derivatives, weights and bounds, and how to fit implicit and multiresponse models. There are
+also [examples in C](/c/example).
+
 ## Build instructions
 
 ### Dependencies

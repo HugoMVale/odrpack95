@@ -89,7 +89,8 @@ module odrpack
          !! Pivot vector during the iterations; afterwards, values designating whether the elements
          !! of `beta` are fixed, estimated or dropped. `Shape: (np)`.
       real(dp), pointer, contiguous :: vcv(:, :) => null()
-         !! Covariance matrix of the estimated `beta`s. `Shape: (np, np)`.
+         !! Covariance matrix of the estimated `beta`s, not yet multiplied by the residual variance
+         !! `rvar`. `Shape: (np, np)`.
       real(dp), pointer, contiguous :: sd(:) => null()
          !! Standard deviations of the estimated `beta`s. `Shape: (np)`.
 
@@ -248,6 +249,8 @@ contains
       lower, upper)
    !! Driver routine for finding the weighted explicit or implicit orthogonal distance
    !! regression (ODR) or ordinary linear or nonlinear least squares (OLS) solution.
+   !! The options and results encoded as numbers (`job`, `iprint` and `info`) are explained in
+   !! `doc/index.md`. Page numbers refer to the User's Reference Guide for ODRPACK95.
       ! Authors:
       !   Boggs, Paul T.
       !     Applied and Computational Mathematics Division
@@ -319,7 +322,15 @@ contains
          !! Values designating whether the elements of `x` are fixed at their input values
          !! or not. `Shape: ({1,n}, m)`. See p. 27.
       integer, intent(in), optional :: job
-         !! Variable controlling problem initialization and computational method.
+         !! Variable controlling problem initialization and computational method, with decimal
+         !! digits `EDCBA`. The default is `0`.
+         !!  `A`: Explicit ODR (`0`), implicit ODR (`1`) or OLS (`2`).
+         !!  `B`: Derivatives by forward (`0`) or central (`1`) finite differences, or given by the
+         !!       user and checked (`2`) or not checked (`3`).
+         !!  `C`: Covariance matrix from derivatives at the solution (`0`), from those of the last
+         !!       iteration (`1`), or not calculated (`2`).
+         !!  `D`: `delta` starts at zero (`0`) or at the values given (`1`).
+         !!  `E`: New fit (`0`) or restart (`1`).
       integer, intent(in), optional :: ndigit
          !! Number of accurate digits in the function results, as supplied by the user.
       real(dp), intent(in), optional :: taufac
@@ -332,7 +343,12 @@ contains
          !! Maximum number of iterations allowed. If zero, no iterations are done, except for
          !! implicit models, for which the default value (100) is used.
       integer, intent(in), optional :: iprint
-         !! Print control variable.
+         !! Print control variable, with decimal digits `DCBA`. The default is `2001`. If zero,
+         !! nothing is printed, not even error messages.
+         !!  `A`: Final summary: none (`0`), short (`1`) or long (`2`).
+         !!  `B`: Number of iterations between iteration reports.
+         !!  `C`: Iteration reports: none (`0`), short (`1`) or long (`2`).
+         !!  `D`: Initial summary: none (`0`), short (`1`) or long (`2`).
       integer, intent(in), optional :: lunerr
          !! Logical unit number for error messages. Available options are:
          !!  `0`: No output.
@@ -354,13 +370,15 @@ contains
       real(dp), intent(in), optional, target :: scld(:, :)
          !! Scaling values for `delta`. `Shape: ({1,n}, m)`. See p. 32.
       real(dp), intent(inout), optional, target :: rwork(:)
-         !! Real work space.
+         !! Real work space. `Shape: (lrwork)`, exactly as returned by `workspace_dimensions`.
       integer, intent(inout), optional, target :: iwork(:)
-         !! Integer work space.
+         !! Integer work space. `Shape: (liwork)`, exactly as returned by `workspace_dimensions`.
       integer, intent(out), optional :: info
          !! Variable designating why the computations were stopped. If they were stopped during
-         !! the iterations, the results returned are those of the best point found so far. Use
-         !! `stop_message` to get the corresponding message.
+         !! the iterations, the results returned are those of the best point found so far. Values
+         !! from `1` to `3` mean convergence, and `4` that the iteration limit was reached. From
+         !! `10` to `9999`, the last digit has the same meaning, but the results are questionable.
+         !! Other values are errors. Use `stop_message` to get the corresponding message.
       real(dp), intent(in), optional, target :: lower(:)
          !! Lower bound on `beta`. `Shape: (np)`.
       real(dp), intent(in), optional, target :: upper(:)
