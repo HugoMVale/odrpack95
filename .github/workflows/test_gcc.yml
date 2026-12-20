@@ -100,10 +100,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gfortran meson ninja-build
 
+      # no-recursion: the C thread test calls the same (non-recursive) procedures from several threads
       - name: Test with All Run-Time Checks
         run: |
           meson setup build_checks --buildtype=debug -Dblas_option=refblas \
-            -Dfortran_args=-fcheck=all,no-array-temps \
+            -Dfortran_args=-fcheck=all,no-array-temps,no-recursion \
             -Dbuild_tests=true -Dbuild_examples=true
           meson compile -C build_checks
           meson test -C build_checks --print-errorlogs
