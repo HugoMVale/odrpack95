@@ -196,6 +196,7 @@ program test_options
    call test_report_one_observation()
    call test_report_large_numbers()
    call test_report_many_rows()
+   call test_report_no_change()
    call test_report_many_columns()
 
    close (lun)
@@ -1265,6 +1266,26 @@ contains
       close (unit)
 
    end subroutine test_report_many_rows
+
+   subroutine test_report_no_change()
+   !! If the starting values are returned, the reason MAXIT=0 is only given if it applies.
+
+      real(dp) :: beta(np)
+      integer :: k, info, unit
+
+      do k = 1, 2
+         open (newunit=unit, status='scratch')
+         beta = truth
+         call odr(model, n, m, q, np, beta, merge(yexact, y, k == 1), x, job=202, maxit=2 - k, iprint=1, &
+                  lunrpt=unit, lunerr=unit, info=info)
+         call check(info == merge(1, 4, k == 1), 'no change, info')
+         call check(has_line(unit, 'N.B. no change was made to the user supplied parameter values'), &
+                    'no change, report')
+         call check(has_line(unit, 'MAXIT=0') .eqv. k == 2, 'no change, reason')
+         close (unit)
+      end do
+
+   end subroutine test_report_no_change
 
    subroutine test_report_many_columns()
    !! Column and response numbers with more than two digits are printed in full in the long initial

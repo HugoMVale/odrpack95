@@ -1170,8 +1170,11 @@ contains
             call print_vector(beta)
             if (niter >= 1) then
                write (lunrpt, 8800)
-            else
+            elseif (info < 10000 .and. d5 == 4) then
+               ! No iterations were allowed
                write (lunrpt, 8900)
+            else
+               write (lunrpt, 8910)
             end if
          else
             write (lunrpt, 7500)
@@ -1382,6 +1385,9 @@ contains
          (/'     N.B. no change was made to the user supplied parameter', &
            ' values because'/ &
            '          MAXIT=0.')
+8910  format &
+         (/'     N.B. no change was made to the user supplied parameter', &
+           ' values.')
 
    contains
 

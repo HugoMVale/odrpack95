@@ -83,6 +83,8 @@ of the derivative check.
 * **Reports**: Asterisks were printed instead of numbers that did not fit into their columns: numbers of rows, iterations, function
 evaluations and degrees of freedom above 99999 (9999 for iterations in the iteration report), and numbers of parameters and columns
 above 999. They are now printed in full.
+* **Reports**: If the starting values were returned because they are an exact solution, or because the computations were stopped, the
+final report gave `MAXIT=0` as the reason.
 * **Triangular systems**: `solve_trl` (in `odrpack_core`) read out of bounds with `job = 3`, and did not set all unknowns of zero
 diagonal elements to zero with `job = 2`. Fits are not affected.
 * **Bounds**: If `beta` was out of bounds, errors in the scales or step sizes (`info = 3xxxx`) were hidden by `info = 90100`. They are
