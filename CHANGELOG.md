@@ -96,6 +96,9 @@ an undefined number of digits. Valid bounds could be rejected (`info = 90020`), 
 with an incomplete Jacobian, and `beta` could be returned out of bounds. They now stop at once, and return the best point found.
 * **Restart**: Values of `job` with more than five digits (e.g. `100000`) cleared the work arrays before the restart, so `beta` was
 returned as zeros.
+* **Work arrays**: If a problem needs more than 2147483646 elements in a work array (about 17 GB), the integer with its size overflowed
+and the program crashed. `odr` now returns `info = 80100` (`rwork`) or `80010` (`iwork`), and `workspace_dimensions` the largest
+integer.
 * **Error messages**: For implicit models, messages about invalid inputs and the results of the derivative check were not printed if
 only the final summary was requested (e.g. `iprint = 1`).
 * **Error messages**: For invalid dimensions, the heading was written to `lunrpt` instead of `lunerr`, even with `lunrpt = 0`.

@@ -4305,7 +4305,8 @@ contains
    end subroutine move_beta
 
    pure subroutine workspace_dimensions(n, m, q, np, isodr, lrwork, liwork)
-   !! Calculate the dimensions of the workspace arrays.
+   !! Calculate the dimensions of the workspace arrays. Dimensions that are too large for a default
+   !! integer are returned as `huge(1)`; such problems cannot be solved.
 
       integer, intent(in) :: n
          !! Number of observations.
@@ -4322,15 +4323,22 @@ contains
       integer, intent(out) :: liwork
          !! Length of `iwork` array.
 
-      if (isodr) then
-         lrwork = 18 + 13*np + np**2 + m + m**2 + 4*n*q + 6*n*m + 2*n*q*np + &
-                  2*n*q*m + q**2 + 5*q + q*(np + m) + n*q**2
-      else
-         lrwork = 18 + 13*np + np**2 + m + m**2 + 4*n*q + 2*n*m + 2*n*q*np + &
-                  5*q + q*(np + m) + n*q**2
-      end if
+      ! Local scalars
+      real(dp) :: rn, rm, rq, rnp, length
 
-      liwork = 20 + 2*np + q*(np + m)
+      ! All results up to `huge(1)` are exact in double precision
+      rn = n
+      rm = m
+      rq = q
+      rnp = np
+
+      length = 18 + 13*rnp + rnp**2 + rm + rm**2 + 4*rn*rq + 2*rn*rm + 2*rn*rq*rnp + &
+               5*rq + rq*(rnp + rm) + rn*rq**2
+      if (isodr) length = length + 4*rn*rm + 2*rn*rq*rm + rq**2
+      lrwork = int(min(length, real(huge(1), dp)))
+
+      length = 20 + 2*rnp + rq*(rnp + rm)
+      liwork = int(min(length, real(huge(1), dp)))
 
    end subroutine workspace_dimensions
 

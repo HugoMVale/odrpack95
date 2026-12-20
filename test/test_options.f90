@@ -190,6 +190,7 @@ program test_options
    call test_steps_out_of_bounds()
    call test_unrequested_fjacd()
    call test_input_errors()
+   call test_large_problem()
    call test_error_messages()
    call test_shape_errors()
    call test_print_levels()
@@ -967,6 +968,31 @@ contains
       call check(all(abs(beta - start) <= 1.0e-12_dp), 'start unchanged')
 
    end subroutine test_input_errors
+
+   subroutine test_large_problem()
+   !! Problems whose work arrays are too large for default integers are rejected.
+
+      integer, parameter :: nl = 100000, npl = 11000
+      type(odrpack_model) :: line
+      real(dp), allocatable :: xl(:, :), bl(:)
+      integer :: info, lrwork, liwork
+
+      ! 18 + 13*np + np**2 + m + m**2 + 4*n*q + 2*n*m + 2*n*q*np + 5*q + q*(np + m) + n*q**2
+      call workspace_dimensions(nl, 1, 1, 10000, .false., lrwork, liwork)
+      call check(lrwork == 2100840026 .and. liwork == 30021, 'large problem, largest size')
+      call workspace_dimensions(nl, 1, 1, npl, .false., lrwork, liwork)
+      call check(lrwork == huge(1) .and. liwork == 33021, 'large problem, size of rwork')
+      call workspace_dimensions(1, 50000, 50000, 1, .true., lrwork, liwork)
+      call check(lrwork == huge(1) .and. liwork == huge(1), 'large problem, size of iwork')
+
+      line%fcn => fcn_line
+      allocate (xl(nl, 1), bl(npl))
+      xl = 1.0_dp
+      bl = 1.0_dp
+      call odr(line, nl, 1, 1, npl, bl, xl, xl, job=2, iprint=0, info=info)
+      call check(info == 80100, 'large problem, info')
+
+   end subroutine test_large_problem
 
    subroutine test_error_messages()
    !! Input errors are written to `lunerr` only, for explicit and implicit models.

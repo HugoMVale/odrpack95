@@ -433,8 +433,17 @@ contains
       call workspace_dimensions(n, m, q, np, isodr, lrwork, liwork)
       stat = 0
       allocate (tempret(max(n, np), max(q, m)), stat=stat(1))
-      if (.not. present(rwork)) allocate (rwork_local(lrwork), stat=stat(2))
-      if (.not. present(iwork)) allocate (iwork_local(liwork), stat=stat(3))
+      ! Work arrays whose elements cannot be counted with a default integer are not possible
+      if (lrwork == huge(1)) then
+         stat(2) = 1
+      elseif (.not. present(rwork)) then
+         allocate (rwork_local(lrwork), stat=stat(2))
+      end if
+      if (liwork == huge(1)) then
+         stat(3) = 1
+      elseif (.not. present(iwork)) then
+         allocate (iwork_local(liwork), stat=stat(3))
+      end if
       if (any(stat /= 0)) then
          info_ = 80000 + 1000*mod(stat(1), 10) + 100*mod(stat(2), 10) + 10*mod(stat(3), 10)
          call finish_with_input_error()
